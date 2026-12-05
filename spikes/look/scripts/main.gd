@@ -104,8 +104,10 @@ func _toon(albedo: Color, hull: bool = true, smooth: bool = false) -> ShaderMate
 
 func _build_materials() -> void:
 	_outline_plain = ShaderMaterial.new()
+	_outline_plain.render_priority = 100  # after the post quad (-100), see FINDINGS
 	_outline_plain.shader = HULL
 	_outline_smooth = ShaderMaterial.new()
+	_outline_smooth.render_priority = 100
 	_outline_smooth.shader = HULL
 	_outline_smooth.set_shader_parameter("use_smooth_normal", true)
 
@@ -160,6 +162,7 @@ func _build_camera_and_post() -> void:
 	add_child(_cam)
 	_post = ShaderMaterial.new()
 	_post.shader = POST
+	_post.render_priority = -100
 	var quad := QuadMesh.new()
 	quad.size = Vector2(2, 2)
 	_post_mi = MeshInstance3D.new()

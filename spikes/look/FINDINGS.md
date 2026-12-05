@@ -5,7 +5,7 @@ Test project: `spikes/look/` (own `project.godot`, gl_compatibility). Run: `godo
 
 ## Verdict
 Everything below works on desktop (Metal GL 4.1) and in Chrome WebGL2 (no-threads template) with no shader warnings in the console and
-visually identical output (`desktop_mid_hull.jpg` vs `web_chrome_mid_hull.jpg`, `desktop_far_both.jpg` vs `web_chrome_far_both.jpg`, `desktop_near_both.jpg` vs `web_chrome_near_both.jpg`).
+visually identical output (`desktop_mid_both.jpg` vs `web_chrome_mid_both.jpg`, `desktop_far_both.jpg` vs `web_chrome_far_both_hud_fps.jpg`, `desktop_near_both.jpg` vs `web_chrome_near_both.jpg`; compared by eye, not pixel-diffed).
 Not verified: Safari (a `screencapture` only caught other windows; no Safari result is claimed), mobile GPUs, Firefox.
 
 ## Recommended recipe (defaults in the shaders)
@@ -17,6 +17,7 @@ Not verified: Safari (a `screencapture` only caught other windows; no Safari res
 Honest bar check: the recipe is stylized light and color over real-proportion shapes, not yet "pumped": this test content is placeholder (flat boxes, blob trees), so the buildings read as toy blocks. Bands only show on curved surfaces (trees, rider, hills); flat walls get one band (`desktop_bands_and_outline_strength_sheet.jpg`). Outline 2.5 px plus post is cartoony (sheet, bottom right); stay at 1 to 1.5 px. Strength 0 and bands 0..6 all hold up (sheet).
 
 ## Pitfalls found
+- Render order: the post quad copies the screen, so a transparent hull drawn before it is erased (hull + post looked like post alone until fixed). Post quad `render_priority -100`, hull `render_priority 100`: hull is drawn after, ungraded, and `outline_strength` alpha works.
 - Hull on open surfaces (terrain, road, sea) draws every back-facing slope as a dark slab. Closed meshes only.
 - Never collapse single hull vertices (e.g. `POSITION=(2,2,2,1)` below a min width): triangles stretch across the screen. Zero the growth instead. Also skip growth when `clip.w < 0.5` (behind camera).
 - Hull needs smoothed normals on hard-edged boxes: store them in CUSTOM0 (SurfaceTool `set_custom_format`), `use_smooth_normal=true`. Radial normals worked cleanly on buildings.
@@ -33,10 +34,10 @@ Honest bar check: the recipe is stylized light and color over real-proportion sh
 
 ## Numbers
 - Web release no-threads: `index.wasm` 39.5 MB raw (10.1 MB gzip), `index.pck` 41.8 KB, `index.js` 280 KB.
-- Chrome 158 (M-series, 1778x1000 CSS px at DPR 2): 117 to 120 FPS (8.3 to 8.6 ms), capped by 120 Hz vsync, with hull + post + grade, 300 trees, 40 buildings, 2 shadow cascades, so per-effect cost is not resolved. Time from engine start to first frame about 1.4 s locally (`lookStats.ttff`); network time not measured. Desktop FPS not measured.
+- Chrome 158 (M-series, 1778x1000 CSS px at DPR 2): 117 to 120 FPS (mid camera, hull + grade, vsync-capped at 120 Hz) and about 83 FPS (12 ms) in the far view with hull + post edges + grade (HUD shot), 300 trees, 40 buildings, 2 shadow cascades, so per-effect cost is not isolated; the far view is the heaviest (full-screen post at 4 depth + 4 color taps). Time from engine start to first frame about 1.4 s locally (`lookStats.ttff`); network time not measured. Desktop FPS not measured.
 
 ## Applying in the game
 - `toon.gdshader` on every world material (terrain, road, sea, buildings, trees, rider). `outline_hull.gdshader` as `next_pass` on closed meshes only; share two material instances (plain, smooth-normal).
 - One `QuadMesh(2x2)` with `post_outline_grade.gdshader` as a child of the Camera3D (`extra_cull_margin` large, shadows off). It renders last; keep UI in a CanvasLayer.
 - Environment from `look_environment.tres` (`LookEnv.make()`); sliders drive uniforms: `band_count`, `band_softness`, `outline_strength`, `width_px`, `saturation`, `contrast`, `fog_density`.
-- Evidence: shots are in `shots/` (desktop_* from windowed runs at 1280x720, web_chrome_* from Chrome via MCP; `web_chrome_mid_hud_fps.jpg` shows the on-screen FPS label).
+- Evidence: shots are in `shots/` (desktop_* from windowed runs at 1280x720, web_chrome_* from Chrome via MCP; `web_chrome_far_both_hud_fps.jpg` shows the on-screen FPS label).
