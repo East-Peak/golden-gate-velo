@@ -1,79 +1,133 @@
 class_name TreeModels
 extends RefCounted
-## Trees built in code, true size, from a trunk and displaced canopy masses with smooth normals.
-## Kinds: Monterey cypress (broad, wind-flattened crown), Monterey pine (tall bare trunk, crown
-## clumps up top), blue-gum eucalyptus (tall, narrow, hanging tufts), a round street/specimen
-## tree and a shrub. Near models are for the first couple hundred meters; far models are single
-## blobs. All meshes are closed and carry smooth normals in CUSTOM0 for the outline hull.
+## Trees built in code at true size: a trunk (or a few limbs) and canopy masses, each mass a
+## gently displaced ellipsoid with smooth ellipsoid normals so the toon bands do the stylizing.
+## Kinds: Monterey cypress (broad, layered, flat-topped, deep green), Monterey pine (tall bare
+## trunk, clumped crown), blue-gum eucalyptus (pale trunk, tall narrow gray-green crown), a round
+## street tree and a shrub. Three levels of detail (TreeLodPlan says where each is drawn):
+##   NEAR  the full model, outlined, for the first ~150 m
+##   MID   two masses and a trunk, a few dozen triangles
+##   FAR   one generic crown shared by every kind, shaped and colored per instance (far_shape)
+## Instanced meshes carry their color in UV (r, g) and UV2.x (b); the instance color is a tint.
+## All meshes are closed and carry smooth normals in CUSTOM0 for the outline hull.
 
 enum Kind { CYPRESS, PINE, EUCALYPTUS, STREET, SHRUB }
 
-const BARK := Color(0.30, 0.22, 0.17)
-const BARK_GUM := Color(0.62, 0.58, 0.52)
+const BARK := Color(0.29, 0.22, 0.17)
+const BARK_GUM := Color(0.80, 0.76, 0.68)
+## [shadow side, sunlit top] per kind, sRGB.
 const CANOPY := {
-	Kind.CYPRESS: [Color(0.22, 0.42, 0.20), Color(0.36, 0.58, 0.24)],
-	Kind.PINE: [Color(0.24, 0.45, 0.21), Color(0.40, 0.60, 0.26)],
-	Kind.EUCALYPTUS: [Color(0.30, 0.42, 0.28), Color(0.50, 0.62, 0.40)],
-	Kind.STREET: [Color(0.30, 0.50, 0.20), Color(0.48, 0.64, 0.26)],
-	Kind.SHRUB: [Color(0.26, 0.38, 0.17), Color(0.44, 0.54, 0.24)],
+	Kind.CYPRESS: [Color(0.16, 0.29, 0.15), Color(0.33, 0.50, 0.22)],
+	Kind.PINE: [Color(0.18, 0.32, 0.16), Color(0.37, 0.53, 0.24)],
+	Kind.EUCALYPTUS: [Color(0.34, 0.41, 0.32), Color(0.60, 0.66, 0.52)],
+	Kind.STREET: [Color(0.22, 0.38, 0.16), Color(0.46, 0.60, 0.26)],
+	Kind.SHRUB: [Color(0.22, 0.33, 0.16), Color(0.42, 0.52, 0.24)],
 }
+## Far crown per kind: [crown width m, tree height m, crown base as a share of the height].
+const FAR_SHAPE := {
+	Kind.CYPRESS: [15.0, 23.0, 0.32],
+	Kind.PINE: [11.0, 25.0, 0.50],
+	Kind.EUCALYPTUS: [9.0, 30.0, 0.42],
+	Kind.STREET: [8.0, 11.0, 0.32],
+	Kind.SHRUB: [2.6, 2.0, 0.0],
+}
+const FAR_CROWN_BASE := 0.4  # the generic far mesh's crown spans this share of the height to the top
 
 static var _cache := {}
 
 
-static func mesh(kind: int, far: bool) -> ArrayMesh:
-	var key := kind * 2 + (1 if far else 0)
+static func mesh(kind: int, lod: int) -> ArrayMesh:
+	var key := kind * 3 + lod
 	if not _cache.has(key):
-		_cache[key] = _build(kind, far)
+		_cache[key] = _build(kind, lod)
 	return _cache[key]
 
 
-static func _build(kind: int, far: bool) -> ArrayMesh:
+## The single far mesh: a unit crown (width 1, height 1, base at FAR_CROWN_BASE), neutral gray
+## shading from bottom to top; far instances are scaled and tinted to their kind.
+static func far_mesh() -> ArrayMesh:
+	if not _cache.has("far"):
+		var b := _Builder.new()
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 7
+		var mid := (1.0 + FAR_CROWN_BASE) * 0.5
+		var half := (1.0 - FAR_CROWN_BASE) * 0.5
+		b.blob(Vector3(0, mid, 0), Vector3(0.5, half, 0.5), Color(0.72, 0.72, 0.72), Color(1.0, 1.0, 1.0), rng, 0.0, 0)
+		_cache["far"] = b.to_mesh()
+	return _cache["far"]
+
+
+## Per-instance scale (x/z, y) that turns far_mesh() into this kind's crown at size factor `s`.
+static func far_scale(kind: int, s: float) -> Vector2:
+	var shape: Array = FAR_SHAPE[kind]
+	var height: float = shape[1] * s
+	# stretch the generic crown down to this kind's own crown base
+	var crown: float = height * (1.0 - shape[2])
+	return Vector2(shape[0] * s, crown / (1.0 - FAR_CROWN_BASE))
+
+
+## Far instance color: the kind's mid canopy tone.
+static func far_color(kind: int) -> Color:
+	var cols: Array = CANOPY[kind]
+	return (cols[0] as Color).lerp(cols[1], 0.55)
+
+
+static func _build(kind: int, lod: int) -> ArrayMesh:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 1000 + kind
 	var b := _Builder.new()
 	var cols: Array = CANOPY[kind]
 	var lo: Color = cols[0]
 	var hi: Color = cols[1]
-	var d := 0 if far else 1
+	var near := lod == TreeLodPlan.Lod.NEAR
+	var d := 1 if near else 0
+	var bump := 0.10 if near else 0.0
 	match kind:
 		Kind.CYPRESS:
-			if far:
-				b.blob(Vector3(0, 11, 0), Vector3(8, 6, 8), lo, hi, rng, 0.25, 0)
+			# wind-shaped: limbs fan out from a short trunk, crown in flat layered tiers
+			b.trunk(Vector3.ZERO, Vector3(0, 9.0, 0), 0.65, 0.4, BARK, 6 if near else 4)
+			if near:
+				b.trunk(Vector3(0, 5.0, 0), Vector3(-3.6, 11.5, 1.4), 0.38, 0.22, BARK, 5)
+				b.trunk(Vector3(0, 6.0, 0), Vector3(3.8, 12.5, -1.6), 0.36, 0.2, BARK, 5)
+				b.blob(Vector3(-3.6, 12.0, 1.4), Vector3(5.4, 2.6, 5.0), lo, hi, rng, bump, d)
+				b.blob(Vector3(3.8, 13.2, -1.6), Vector3(5.2, 2.5, 4.8), lo, hi, rng, bump, d)
+				b.blob(Vector3(0.6, 16.5, 0.4), Vector3(7.2, 3.0, 6.6), lo, hi, rng, bump, d)
+				b.blob(Vector3(-1.2, 20.0, -0.8), Vector3(5.6, 2.4, 5.2), lo, hi, rng, bump, d)
+				b.blob(Vector3(2.0, 10.8, 3.4), Vector3(3.6, 1.9, 3.4), lo, hi, rng, bump, d)
 			else:
-				b.trunk(Vector3.ZERO, 9.0, 0.55, 0.25, BARK, 5)
-				b.blob(Vector3(-2.5, 9.5, 1.0), Vector3(6.5, 3.4, 6.0), lo, hi, rng, 0.3, d)
-				b.blob(Vector3(3.0, 10.5, -1.5), Vector3(6.0, 3.2, 5.5), lo, hi, rng, 0.3, d)
-				b.blob(Vector3(0.0, 13.5, 0.0), Vector3(8.5, 3.0, 7.5), lo, hi, rng, 0.3, d)
-				b.blob(Vector3(-1.0, 7.0, -3.0), Vector3(4.5, 2.4, 4.5), lo, hi, rng, 0.3, d)
+				b.blob(Vector3(0, 13.0, 0), Vector3(7.4, 3.6, 6.8), lo, hi, rng, bump, d)
+				b.blob(Vector3(-0.6, 18.6, -0.4), Vector3(6.2, 3.4, 5.8), lo, hi, rng, bump, d)
 		Kind.PINE:
-			if far:
-				b.blob(Vector3(0, 21, 0), Vector3(5.5, 5, 5.5), lo, hi, rng, 0.25, 0)
+			b.trunk(Vector3.ZERO, Vector3(0.4, 19.0, 0.2), 0.5, 0.25, BARK, 6 if near else 4)
+			if near:
+				b.blob(Vector3(0.8, 21.5, 0.4), Vector3(4.6, 2.8, 4.3), lo, hi, rng, bump, d)
+				b.blob(Vector3(-2.6, 18.6, -1.0), Vector3(3.8, 2.3, 3.6), lo, hi, rng, bump, d)
+				b.blob(Vector3(2.8, 16.2, 1.8), Vector3(3.4, 2.0, 3.2), lo, hi, rng, bump, d)
+				b.blob(Vector3(-0.8, 14.4, 2.4), Vector3(2.8, 1.7, 2.6), lo, hi, rng, bump, d)
 			else:
-				b.trunk(Vector3.ZERO, 21.0, 0.5, 0.2, BARK, 5)
-				b.blob(Vector3(1.0, 21.0, 0.5), Vector3(5.0, 3.4, 4.6), lo, hi, rng, 0.32, d)
-				b.blob(Vector3(-3.0, 18.5, -1.0), Vector3(4.2, 2.6, 4.0), lo, hi, rng, 0.32, d)
-				b.blob(Vector3(2.5, 16.0, 2.0), Vector3(3.6, 2.2, 3.4), lo, hi, rng, 0.32, d)
+				b.blob(Vector3(0.4, 20.6, 0.2), Vector3(5.0, 3.2, 4.6), lo, hi, rng, bump, d)
+				b.blob(Vector3(0.6, 16.0, 1.2), Vector3(3.6, 2.4, 3.4), lo, hi, rng, bump, d)
 		Kind.EUCALYPTUS:
-			if far:
-				b.blob(Vector3(0, 19, 0), Vector3(3.8, 9, 3.8), lo, hi, rng, 0.25, 0)
+			b.trunk(Vector3.ZERO, Vector3(0.3, 27.0, -0.2), 0.55, 0.2, BARK_GUM, 6 if near else 4)
+			if near:
+				b.trunk(Vector3(0.1, 11.0, 0), Vector3(2.6, 17.0, 1.0), 0.22, 0.12, BARK_GUM, 4)
+				b.blob(Vector3(0.3, 25.0, -0.2), Vector3(3.6, 5.2, 3.4), lo, hi, rng, bump, d)
+				b.blob(Vector3(2.6, 18.0, 1.0), Vector3(2.8, 3.8, 2.6), lo, hi, rng, bump, d)
+				b.blob(Vector3(-2.0, 20.0, -1.2), Vector3(2.8, 4.0, 2.6), lo, hi, rng, bump, d)
+				b.blob(Vector3(-0.4, 15.0, 1.6), Vector3(2.0, 2.6, 2.0), lo, hi, rng, bump, d)
 			else:
-				b.trunk(Vector3.ZERO, 22.0, 0.55, 0.22, BARK_GUM, 5)
-				b.blob(Vector3(0.0, 21.0, 0.0), Vector3(3.2, 6.5, 3.0), lo, hi, rng, 0.35, d)
-				b.blob(Vector3(2.4, 15.5, 1.0), Vector3(2.4, 4.0, 2.4), lo, hi, rng, 0.35, d)
-				b.blob(Vector3(-2.2, 17.5, -1.2), Vector3(2.4, 4.2, 2.3), lo, hi, rng, 0.35, d)
-				b.blob(Vector3(0.8, 26.0, -0.5), Vector3(2.2, 4.0, 2.2), lo, hi, rng, 0.35, d)
+				b.blob(Vector3(0.2, 23.5, -0.1), Vector3(4.0, 6.2, 3.8), lo, hi, rng, bump, d)
+				b.blob(Vector3(0.6, 16.8, 0.4), Vector3(3.0, 3.6, 2.8), lo, hi, rng, bump, d)
 		Kind.STREET:
-			if far:
-				b.blob(Vector3(0, 6, 0), Vector3(3.5, 3.2, 3.5), lo, hi, rng, 0.25, 0)
-			else:
-				b.trunk(Vector3.ZERO, 3.2, 0.2, 0.13, BARK, 5)
-				b.blob(Vector3(0, 6.0, 0), Vector3(3.6, 3.2, 3.6), lo, hi, rng, 0.3, d)
-				b.blob(Vector3(1.6, 5.0, 1.0), Vector3(2.4, 2.0, 2.4), lo, hi, rng, 0.3, d)
+			b.trunk(Vector3.ZERO, Vector3(0, 5.0, 0), 0.24, 0.16, BARK, 6 if near else 4)
+			b.blob(Vector3(0, 7.6, 0), Vector3(3.8, 3.3, 3.8), lo, hi, rng, bump, d)
+			if near:
+				b.blob(Vector3(1.8, 6.4, 1.0), Vector3(2.5, 2.1, 2.5), lo, hi, rng, bump, d)
+				b.blob(Vector3(-1.4, 9.4, -0.8), Vector3(2.4, 1.9, 2.4), lo, hi, rng, bump, d)
 		Kind.SHRUB:
-			b.blob(Vector3(0, 1.1, 0), Vector3(1.8, 1.2, 1.8), lo, hi, rng, 0.3, d)
-			if not far:
-				b.blob(Vector3(1.2, 0.8, 0.6), Vector3(1.1, 0.8, 1.1), lo, hi, rng, 0.3, d)
+			b.blob(Vector3(0, 0.9, 0), Vector3(1.4, 1.0, 1.4), lo, hi, rng, bump, d)
+			if near:
+				b.blob(Vector3(1.0, 0.7, 0.5), Vector3(0.9, 0.7, 0.9), lo, hi, rng, bump, d)
 	return b.to_mesh()
 
 
@@ -90,51 +144,39 @@ class _Builder:
 		uvs.append(Vector2(c.r, c.g))
 		uv2s.append(Vector2(c.b, 0.0))
 
-	## A displaced ellipsoid, colored dark at the bottom to light at the top.
+	## A gently displaced ellipsoid, darker underneath and in the core, lighter on top. Normals are
+	## the ellipsoid's own, so shading stays smooth whatever the facet count.
 	func blob(center: Vector3, radii: Vector3, low: Color, high: Color, rng: RandomNumberGenerator, bump: float, detail: int) -> void:
 		var base := verts.size()
 		var ico := _icosphere(detail)
 		var vs: PackedVector3Array = ico[0]
-		var offsets := PackedFloat32Array()
 		for v in vs:
-			offsets.append(1.0 + (rng.randf() - 0.5) * 2.0 * bump)
-		var local_verts := PackedVector3Array()
-		for i in vs.size():
-			var v := vs[i]
-			var p := center + Vector3(v.x * radii.x, v.y * radii.y, v.z * radii.z) * offsets[i]
-			local_verts.append(p)
-			verts.append(p)
+			var k := 1.0 + (rng.randf() - 0.5) * 2.0 * bump
+			verts.append(center + Vector3(v.x * radii.x, v.y * radii.y, v.z * radii.z) * k)
+			normals.append(Vector3(v.x / radii.x, v.y / radii.y, v.z / radii.z).normalized())
 			var t := clampf(v.y * 0.5 + 0.5, 0.0, 1.0)
-			var shade := 0.88 + 0.24 * rng.randf()
-			var c := low.lerp(high, t * t) * shade
+			var c := low.lerp(high, t * t * (3.0 - 2.0 * t)) * (0.94 + 0.12 * rng.randf())
 			_color(Color(c.r, c.g, c.b))
-			normals.append(Vector3.ZERO)
 		var idx: PackedInt32Array = ico[1]
 		for k in range(0, idx.size(), 3):
-			var i0 := base + idx[k]
-			var i1 := base + idx[k + 1]
-			var i2 := base + idx[k + 2]
-			var n := (verts[i1] - verts[i0]).cross(verts[i2] - verts[i0])
-			normals[i0] += n
-			normals[i1] += n
-			normals[i2] += n
 			# clockwise from outside is front: icosphere faces are listed counter-clockwise, so flip
-			indices.append_array([i0, i2, i1])
-		for i in vs.size():
-			normals[base + i] = normals[base + i].normalized()
+			indices.append_array([base + idx[k], base + idx[k + 2], base + idx[k + 1]])
 
-	## A tapered prism from `at` upward.
-	func trunk(at: Vector3, height: float, r0: float, r1: float, color: Color, sides: int) -> void:
+	## A tapered prism from `a` to `b`, open at both ends (hidden in the ground and the canopy).
+	func trunk(a: Vector3, b: Vector3, r0: float, r1: float, color: Color, sides: int) -> void:
 		var base := verts.size()
+		var axis := (b - a).normalized()
+		var u := axis.cross(Vector3.FORWARD if absf(axis.z) < 0.9 else Vector3.RIGHT).normalized()
+		var w := u.cross(axis)  # same turning sense as the faces below expect (clockwise front)
 		for ring in 2:
 			var r := r0 if ring == 0 else r1
-			var y := 0.0 if ring == 0 else height
+			var at := a if ring == 0 else b
 			for s in sides:
-				var a := TAU * s / sides
-				var dir := Vector3(cos(a), 0, sin(a))
-				verts.append(at + Vector3(dir.x * r, y, dir.z * r))
+				var ang := TAU * s / sides
+				var dir := u * cos(ang) + w * sin(ang)
+				verts.append(at + dir * r)
 				normals.append(dir)
-				var shade := 1.0 if ring == 0 else 1.1
+				var shade := 0.85 if ring == 0 else 1.0
 				_color(Color(color.r * shade, color.g * shade, color.b * shade))
 		for s in sides:
 			var s1 := (s + 1) % sides
@@ -143,7 +185,6 @@ class _Builder:
 			var b0 := base + sides + s
 			var b1 := base + sides + s1
 			indices.append_array([a0, a1, b1, a0, b1, b0])
-		# top cap hidden inside the canopy; bottom cap omitted (below ground)
 
 	func to_mesh() -> ArrayMesh:
 		var smooth := PackedFloat32Array()
