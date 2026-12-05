@@ -1,6 +1,14 @@
 #!/usr/bin/env bash
-# Launch the game windowed. Imports first if the project has never been imported.
-# Extra arguments go to the game, e.g. ./ride --place=presidio
+# Launch the game windowed on the Presidio loop. Imports first if the project has never been imported.
+# Extra arguments go to the game, e.g. ./ride --place=testhill
 cd "$(dirname "$0")" || exit 1
 [ -d .godot/imported ] || godot --headless --path . --import >/dev/null 2>&1
-exec godot --path . -- "$@"
+cat <<'CONTROLS'
+Velodrome: the Presidio loop
+  W / Up      pedal            Shift   sprint (drains the reserve)
+  S / Down    brake            A / D   steer (or the arrow keys)
+  R           back to the road 1-4     drop points (flat, climb, descent, corners)
+  T           tuning panel     F3      fps and draw-call readout
+Gamepad: right trigger pedals, left stick steers.
+CONTROLS
+exec godot --path . --resolution 1280x800 -- "$@"

@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# Serve build/web/ on localhost at a free port and print the URL. Ctrl-C stops it.
+cd "$(dirname "$0")/.." || exit 1
+[ -f build/web/index.html ] || { echo "No build yet: run scripts/web-build first"; exit 1; }
+port=$(python3 -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')
+echo "Serving build/web at http://localhost:$port/index.html  (Ctrl-C to stop)"
+cd build/web || exit 1
+exec python3 -m http.server "$port" --bind 127.0.0.1

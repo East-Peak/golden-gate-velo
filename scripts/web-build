@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# Export the Web build (no-threads template, so no COOP/COEP headers needed) to build/web/ and print sizes.
+cd "$(dirname "$0")/.." || exit 1
+rm -rf build/web && mkdir -p build/web
+godot --headless --path . --import >/dev/null 2>&1
+log=$(mktemp)
+godot --headless --path . --export-release Web build/web/index.html >"$log" 2>&1
+if [ ! -f build/web/index.wasm ] || [ ! -f build/web/index.pck ] || grep -qE "SCRIPT ERROR|ERROR: .*export" "$log"; then
+  grep -E "ERROR|error" "$log" | head -20
+  echo "WEB BUILD FAILED"; rm -f "$log"; exit 1
+fi
+rm -f "$log"
+mb() { awk -v b="$1" 'BEGIN { printf "%.1f MB", b / 1048576 }'; }
+size() { stat -f %z "$1"; }
+gz() { gzip -9 -c "$1" | wc -c | tr -d ' '; }
+total=0; gztotal=0
+for f in build/web/*; do total=$((total + $(size "$f"))); done
+for f in build/web/index.wasm build/web/index.pck build/web/index.js; do gztotal=$((gztotal + $(gz "$f"))); done
+echo "WEB BUILD OK: wasm $(mb "$(size build/web/index.wasm)"), pck $(mb "$(size build/web/index.pck)"), total $(mb "$total"), gzip estimate (wasm+pck+js) $(mb "$gztotal")"
