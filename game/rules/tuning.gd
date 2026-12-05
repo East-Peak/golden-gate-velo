@@ -7,21 +7,21 @@ extends Resource
 @export_range(40.0, 150.0, 0.5) var mass_kg: float = 80.0
 @export_range(0.15, 0.7, 0.005) var cda_m2: float = 0.32
 @export_range(0.002, 0.02, 0.0005) var crr: float = 0.005
-@export_range(0.01, 0.12, 0.0025) var offroad_crr: float = 0.035
+@export_range(0.01, 0.12, 0.0025) var offroad_crr: float = 0.09
 ## Gravity scale on climbs below 1.0 makes a keyboard climb effort instead of a wait.
 @export_range(0.2, 1.0, 0.01) var climb_gravity_scale: float = 0.6
 @export_range(0.5, 1.5, 0.01) var descent_gravity_scale: float = 1.0
-@export_range(80.0, 500.0, 5.0) var launch_force_n: float = 220.0
-## Extra drive at a standstill, as a multiple of rider power, fading out by launch_boost_speed_ms.
-@export_range(0.0, 6.0, 0.05) var launch_boost: float = 2.0
-@export_range(2.0, 20.0, 0.5) var launch_boost_speed_ms: float = 10.0
+@export_range(80.0, 500.0, 5.0) var launch_force_n: float = 300.0
+## Extra drive at a standstill (paved only), as a multiple of rider power, fading out by launch_boost_speed_ms.
+@export_range(0.0, 6.0, 0.05) var launch_boost: float = 4.5
+@export_range(2.0, 20.0, 0.5) var launch_boost_speed_ms: float = 10.5
 @export_range(2.0, 12.0, 0.1) var brake_decel_ms2: float = 6.0
 @export_range(15.0, 55.0, 0.5) var max_lean_deg: float = 38.0
 @export_range(40.0, 500.0, 5.0) var lean_rate_dps: float = 160.0
 @export_range(1.0, 20.0, 0.1) var steer_press_rate: float = 5.0
 @export_range(1.0, 30.0, 0.1) var steer_release_rate: float = 9.0
 ## Share of lean authority left at authority_speed_ms and above: calms the bars at speed.
-@export_range(0.2, 1.0, 0.01) var high_speed_authority: float = 0.55
+@export_range(0.2, 1.0, 0.01) var high_speed_authority: float = 0.7
 @export_range(6.0, 30.0, 0.5) var authority_speed_ms: float = 16.0
 @export_range(0.8, 1.3, 0.01) var wheelbase_m: float = 1.0
 @export_range(5.0, 45.0, 0.5) var max_steer_angle_deg: float = 25.0
@@ -45,7 +45,7 @@ extends Resource
 
 @export_group("Camera")
 @export_range(1.5, 8.0, 0.1) var cam_distance_m: float = 3.6
-@export_range(0.5, 4.0, 0.05) var cam_height_m: float = 1.5
+@export_range(0.5, 6.0, 0.05) var cam_height_m: float = 1.5
 @export_range(0.2, 2.0, 0.05) var cam_look_height_m: float = 1.0
 @export_range(0.0, 0.6, 0.01) var cam_follow_lag_s: float = 0.10
 @export_range(0.0, 1.0, 0.01) var cam_heading_lag_s: float = 0.30
@@ -59,11 +59,20 @@ extends Resource
 @export_range(0.1, 2.0, 0.05) var cam_clearance_m: float = 0.6
 
 @export_group("Look")
+## Picture only: scales displayed heights of terrain, roads, bases and the bike. Effort keeps the true grade.
+@export_range(1.0, 1.5, 0.01) var terrain_exaggeration: float = 1.2
 @export_range(5.0, 85.0, 1.0) var sun_elevation_deg: float = 50.0
 @export_range(0.0, 360.0, 1.0) var sun_azimuth_deg: float = 210.0
 @export_range(0.0, 3.0, 0.05) var sun_energy: float = 1.1
 @export_range(0.0, 2.0, 0.05) var ambient_energy: float = 0.9
 @export_range(0.0, 0.01, 0.0001) var fog_density: float = 0.0015
+## Reserved for the look agent's shader wiring.
+@export_range(0.0, 1.0, 0.01) var outline_strength: float = 0.6
+@export_range(0.5, 6.0, 0.1) var outline_width: float = 1.5
+@export_range(2.0, 8.0, 1.0) var band_count: float = 4.0
+@export_range(0.0, 1.0, 0.01) var band_softness: float = 0.15
+@export_range(0.0, 2.0, 0.01) var saturation: float = 1.1
+@export_range(0.5, 1.5, 0.01) var contrast: float = 1.05
 ## How far the rider tucks when sprinting or descending, 0 upright to 1 deep.
 @export_range(0.0, 1.0, 0.05) var crouch_depth: float = 0.6
 
