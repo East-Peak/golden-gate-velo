@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 # The gate: import, GUT (with a floor on the test count), the ingest's pytest, and the scripted ride
 # on the real Presidio loop. Any SCRIPT ERROR, parse or shader error in any log fails it.
+# The ride has a wall-clock limit (RIDE_LIMIT_S) and is skipped when an earlier stage failed.
 # Windowed checks (camera tour, web build) are separate: scripts/shots --tour, scripts/web-build.
-FLOOR=155   # raise this whenever tests are added; never lower it
+RIDE_LIMIT_S=${RIDE_LIMIT_S:-900}  # wall-clock seconds the scripted ride may take
+FLOOR=170   # raise this whenever tests are added; never lower it
 cd "$(dirname "$0")/.." || exit 1
 logs=$(mktemp -d)
 failed=0
@@ -10,6 +12,18 @@ start=$SECONDS
 clean() { sed 's/\x1b\[[0-9;]*m//g' "$1"; }
 bad_lines() { clean "$1" | grep -E "SCRIPT ERROR|Parse Error|Compile Error|SHADER ERROR|Shader compilation failed|ERROR: .*shader" | head -5; }
 stage() { echo "[$1] $2 ($((SECONDS - t0))s)"; }
+# run_limited SECONDS LOGFILE COMMAND...: output to the log; exit 124 if the wall-clock limit killed it.
+# Only the process started here is ever signaled.
+run_limited() {
+  local limit=$1 log=$2; shift 2
+  local flag="$log.timeout"
+  "$@" >"$log" 2>&1 & local pid=$!
+  ( sleep "$limit"; : >"$flag"; kill "$pid" 2>/dev/null; sleep 5; kill -9 "$pid" 2>/dev/null ) >/dev/null 2>&1 & local dog=$!
+  { wait "$pid"; } 2>/dev/null; local status=$?
+  kill "$dog" 2>/dev/null; wait "$dog" 2>/dev/null
+  [ -e "$flag" ] && status=124
+  return "$status"
+}
 
 t0=$SECONDS
 godot --headless --path . --import >"$logs/import.log" 2>&1; status=$?
@@ -34,10 +48,16 @@ summary=$(tail -1 "$logs/pytest.log")
 if [ "$status" -ne 0 ]; then failed=1; tail -15 "$logs/pytest.log"; stage FAIL "pytest: $summary"; else stage ok "pytest: $summary"; fi
 
 t0=$SECONDS
-godot --headless --path . --fixed-fps 60 -- --autopilot >"$logs/ride.log" 2>&1; status=$?
-errs=$(bad_lines "$logs/ride.log")
-ride=$(clean "$logs/ride.log" | grep "^AUTOPILOT" | head -2)
-if [ "$status" -ne 0 ] || [ -n "$errs" ] || ! echo "$ride" | grep -q "LAP COMPLETE"; then failed=1; echo "$errs"; stage FAIL "ride (exit $status): $ride"; else stage ok "ride: $ride"; fi
+if [ "$failed" -ne 0 ]; then
+  stage SKIP "ride (an earlier stage failed)"
+else
+  run_limited "$RIDE_LIMIT_S" "$logs/ride.log" godot --headless --path . --fixed-fps 60 -- --autopilot; status=$?
+  errs=$(bad_lines "$logs/ride.log")
+  ride=$(clean "$logs/ride.log" | grep "^AUTOPILOT" | head -2)
+  if [ "$status" -eq 124 ]; then failed=1; stage FAIL "ride: killed after the ${RIDE_LIMIT_S}s wall-clock limit (log $logs/ride.log)"
+  elif [ "$status" -ne 0 ] || [ -n "$errs" ] || ! echo "$ride" | grep -q "LAP COMPLETE"; then failed=1; echo "$errs"; stage FAIL "ride (exit $status): $ride"
+  else stage ok "ride: $ride"; fi
+fi
 
 if [ "$failed" -ne 0 ]; then echo "CHECK FAILED ($((SECONDS - start))s, logs in $logs)"; exit 1; fi
 echo "CHECK OK ($((SECONDS - start))s)"
