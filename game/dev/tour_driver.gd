@@ -34,6 +34,12 @@ func run() -> void:
 			continue
 		print("TOUR view ", v.name)
 		_apply(v, bike, cam)
+		if v.kind == "chase":
+			# the camera snaps on respawn to the bike's interpolated pose, which only catches up
+			# with a teleport after a physics tick; snap it again once it has
+			await get_tree().physics_frame
+			await get_tree().physics_frame
+			bike.respawned.emit()
 		print("TOUR applied")
 		for f in SETTLE_FRAMES:
 			await get_tree().process_frame
@@ -53,27 +59,40 @@ func _print_stats(label: String) -> void:
 
 
 func _apply(v: Dictionary, bike: BikeController, cam: ChaseCamera) -> void:
-	if v.kind == "chase":
-		cam.fixed_view = null
-		if v.has("drop"):
-			bike.teleport_to_drop(v.drop)
-		else:
-			var s: float = v.dist
-			var p: Vector3 = _ride.world.route.point_at(s)
-			bike.place_at(p.x, p.z, _ride.world.route.heading_at(s))
-		bike.visual.debug = {}
-	elif v.kind == "free":
+	cam.fixed_view = null
+	bike.visual.debug = {}
+	if v.kind == "free":
 		var e: Vector3 = v.eye
 		var t: Vector3 = v.target
 		cam.fixed_view = Transform3D(Basis.looking_at(t - e, Vector3.UP), e)
-	elif v.kind == "side":
-		cam.fixed_view = null
-		bike.teleport_to_drop(v.drop)
+		return
+	_place(v, bike)
+	if v.kind == "hero":
+		# a close look at bike and rider from an offset in the bike's frame (right, up, back)
 		var origin := bike.global_position + Vector3(0, 0.85, 0)
-		var right := bike.global_transform.basis.x
-		var eye := origin + right * 2.7 + Vector3(0, 0.1, 0)
+		var b := bike.global_transform.basis
+		var off: Vector3 = v.offset
+		var eye := origin + b.x * off.x + Vector3.UP * off.y + b.z * off.z
 		bike.visual.debug = {"pose": "hoods_cruise", "crank": 0.5, "lean": 0.0}
 		cam.fixed_view = Transform3D(Basis.looking_at(origin - eye, Vector3.UP), eye)
+
+
+## Puts the frozen bike at a drop, a route distance, or partway along a named road.
+func _place(v: Dictionary, bike: BikeController) -> void:
+	var route: Route = _ride.world.route
+	if v.has("drop"):
+		bike.teleport_to_drop(v.drop)
+	elif v.has("road"):
+		var pts := _road_points(v.road)
+		var i := clampi(int(pts.size() * float(v.get("nth", 0.5))), 0, pts.size() - 2)
+		var a: Array = pts[i]
+		var b: Array = pts[i + 1]
+		var heading := atan2(b[0] - a[0], -(b[2] - a[2]))
+		bike.place_at(a[0], a[2], heading + (PI if v.get("reverse", false) else 0.0))
+	else:
+		var s: float = v.dist
+		var p: Vector3 = route.point_at(s)
+		bike.place_at(p.x, p.z, route.heading_at(s))
 
 
 ## A point `up` meters above the displayed ground at (x, z).
@@ -82,26 +101,13 @@ func _at(x: float, z: float, up: float) -> Vector3:
 	return Vector3(x, w.visual_y(maxf(w.height_field.height_at(x, z), 0.0)) + up, z)
 
 
-func _on_road(name_part: String, nth: float = 0.5) -> Vector3:
+## The longest piece of a named road, as its [x, y, z] points.
+func _road_points(name_part: String) -> Array:
 	var best: Array = []
 	for road in _ride.world.route.roads:
 		if str(road.name).contains(name_part) and road.points.size() > best.size():
 			best = road.points
-	if best.is_empty():
-		return Vector3.ZERO
-	var p: Array = best[int(best.size() * nth)]
-	return Vector3(p[0], p[1], p[2])
-
-
-func _building(name_part: String) -> Vector2:
-	var list: Array = JSON.parse_string(FileAccess.get_file_as_string(_ride.world.data_dir.path_join("buildings.json")))
-	for b in list:
-		if str(b.name).contains(name_part):
-			var c := Vector2.ZERO
-			for p in b.footprint:
-				c += Vector2(p[0], p[1])
-			return c / b.footprint.size()
-	return Vector2.ZERO
+	return best
 
 
 func _make_views() -> Array[Dictionary]:
@@ -111,18 +117,20 @@ func _make_views() -> Array[Dictionary]:
 	out.append({"kind": "chase", "name": "drop2_climb", "drop": 1, "stats": true})
 	out.append({"kind": "chase", "name": "drop3_descent", "drop": 2, "stats": true})
 	out.append({"kind": "chase", "name": "drop4_corners", "drop": 3, "stats": true})
+	out.append({"kind": "chase", "name": "washington_forest", "road": "Washington Boulevard", "nth": 0.45, "stats": true})
+	out.append({"kind": "chase", "name": "arguello_corners", "road": "Arguello Boulevard", "nth": 0.8, "stats": true})
+	out.append({"kind": "chase", "name": "lincoln_ocean", "road": "Lincoln Boulevard", "nth": 0.55, "stats": true})
+	out.append({"kind": "chase", "name": "route_a", "dist": 3600.0, "stats": true})
+	out.append({"kind": "chase", "name": "route_b", "dist": 5200.0, "stats": true})
+	out.append({"kind": "hero", "name": "hero_side_sun", "drop": 0, "offset": Vector3(2.7, 0.1, 0.0)})
+	out.append({"kind": "hero", "name": "hero_rear_sun", "drop": 0, "offset": Vector3(1.4, 0.5, 2.6)})
+	out.append({"kind": "hero", "name": "hero_side_shade", "road": "Washington Boulevard", "nth": 0.45, "offset": Vector3(2.7, 0.1, 0.0)})
+	out.append({"kind": "hero", "name": "hero_rear_shade", "road": "Washington Boulevard", "nth": 0.45, "offset": Vector3(-1.4, 0.5, 2.6)})
+	out.append({"kind": "free", "name": "main_post", "eye": _at(690.0, 233.0, 1.8), "target": _at(800.0, 170.0, 6.0), "stats": true})
 	out.append({"kind": "free", "name": "mason_west", "eye": _at(380.0, -380.0, 2.2), "target": tower, "stats": true})
 	out.append({"kind": "free", "name": "crissy_shore", "eye": _at(60.0, -500.0, 1.8), "target": _at(-1065.0, -1500.0, 90.0)})
-	out.append({"kind": "chase", "name": "lincoln_climb", "dist": 1950.0})
-	out.append({"kind": "free", "name": "bridge_plaza", "eye": _at(-1010.0, -1180.0, 9.0), "target": _at(-1080.0, -1900.0, 110.0)})
-	var wash := _on_road("Washington", 0.5)
-	out.append({"kind": "free", "name": "washington_forest", "eye": _at(wash.x, wash.z, 2.0), "target": _at(wash.x + 60.0, wash.z + 20.0, 6.0)})
-	var club := _building("Officers' Club")
-	var club_eye: RoadHit = _ride.world.route.nearest_road(club.x, club.y)
-	out.append({"kind": "free", "name": "main_post", "eye": _at(club_eye.x - 30.0, club_eye.z + 30.0, 2.2), "target": _at(club.x, club.y, 7.0)})
-	out.append({"kind": "free", "name": "aerial", "eye": Vector3(1700.0, 800.0, 1500.0), "target": Vector3(-500.0, 0.0, -450.0)})
+	out.append({"kind": "free", "name": "marina_edge", "eye": _at(1250.0, -420.0, 2.0), "target": _at(1700.0, -250.0, 8.0)})
+	out.append({"kind": "free", "name": "bridge_plaza", "eye": _at(-950.0, -1200.0, 6.0), "target": _at(-1080.0, -1900.0, 110.0)})
+	out.append({"kind": "free", "name": "aerial_450", "eye": Vector3(900.0, 450.0, 900.0), "target": Vector3(-500.0, 0.0, -600.0), "stats": true})
 	out.append({"kind": "free", "name": "aerial_bridge", "eye": Vector3(-300.0, 380.0, -250.0), "target": tower})
-	out.append({"kind": "side", "name": "bike_side", "drop": 0})
-	out.append({"kind": "chase", "name": "route_a", "dist": 3600.0})
-	out.append({"kind": "chase", "name": "route_b", "dist": 5200.0})
 	return out
