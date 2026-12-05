@@ -40,6 +40,8 @@ func _ready() -> void:
 		push_error("No readable data in res://data/%s" % place)
 		get_tree().quit(1)
 		return
+	if scripted and not world.world_done:  # review runs look at far places at once, so they wait for all of it
+		await world.world_complete
 	bike = BikeController.new()
 	add_child(bike)
 	bike.setup(tuning, world, args.get("rider", "road_racer"))

@@ -9,8 +9,12 @@ extends Node3D
 ## factor (look_exag), and building colliders are moved with visual_y(). All follow the slider live.
 
 signal progress(text: String, fraction: float)
+## Emitted once every terrain block and tree tile exists (the far ones are meshed after the world is rideable).
+signal world_complete
 
 const CHUNK_CELLS := 48
+## Terrain blocks within this distance of the start are meshed before the ride begins.
+const TERRAIN_FIRST_RADIUS_M := 900.0
 const ROAD_PIXEL_M := 1.5
 const SEA_SIZE_M := 24000.0
 const SEA_CELLS := 120
@@ -31,6 +35,11 @@ var _tuning: Tuning
 var _stretched: Node3D  # terrain + markings
 var _noise: Texture2D
 var _height_tex: Texture2D
+var _terrain_parent: Node3D
+var _terrain_mat: Material
+var _terrain_queue: Array = []  # blocks not yet meshed, nearest the start first
+var world_done := false
+var forest_node: Forest
 
 
 ## Returns false if the data folder is missing or unreadable.
@@ -72,6 +81,7 @@ func build(dir: String, tuning: Tuning) -> bool:
 	apply_tuning()
 	stats.total_ms = Time.get_ticks_msec() - t0
 	progress.emit("Ready", 1.0)
+	finish_world()
 	return true
 
 
@@ -122,15 +132,14 @@ func _build_terrain() -> void:
 	var road_tex := ImageTexture.create_from_image(road_mask.to_image())
 	var ground_tex := ImageTexture.create_from_image(ground_mask.to_image())
 	var grove_tex := ImageTexture.create_from_image(grove_mask.to_image())
-	var mat := Look.terrain_material(ground_tex, grove_tex, road_tex, _noise, rect, road_rect)
-	var parent := Node3D.new()
-	parent.name = "Terrain"
-	_stretched.add_child(parent)
+	_terrain_mat = Look.terrain_material(ground_tex, grove_tex, road_tex, _noise, rect, road_rect)
+	_terrain_parent = Node3D.new()
+	_terrain_parent.name = "Terrain"
+	_stretched.add_child(_terrain_parent)
 	var main := _chunks_with_main_roads()
 	var chunk_rows := ceili((hf.rows - 1.0) / CHUNK_CELLS)
 	var chunk_cols := ceili((hf.cols - 1.0) / CHUNK_CELLS)
-	var blocks := {}  # LodPlan.group_key -> {"detail": [meshes], "far": [meshes], "split": bool}
-	var tris := 0
+	var blocks := {}  # LodPlan.group_key -> [chunk specs]
 	for cr in chunk_rows:
 		for cc in chunk_cols:
 			var col0 := cc * CHUNK_CELLS
@@ -139,31 +148,69 @@ func _build_terrain() -> void:
 			var cz := mini(CHUNK_CELLS, hf.rows - 1 - row0)
 			var center := hf.node_position(col0 + cx / 2, row0 + cz / 2)
 			var dist := route.route_distance(center.x, center.y) - CHUNK_CELLS * hf.spacing * 0.5
-			var step := LodPlan.fit_step(LodPlan.step_for(dist, main.has(cr * 1000 + cc)), cx, cz)
-			var far_step := LodPlan.far_view_step(cx, cz)
+			var spec := {
+				"col0": col0, "row0": row0, "cx": cx, "cz": cz, "center": center,
+				"step": LodPlan.fit_step(LodPlan.step_for(dist, main.has(cr * 1000 + cc)), cx, cz),
+				"far_step": LodPlan.far_view_step(cx, cz),
+			}
 			var key := LodPlan.group_key(cc, cr)
 			if not blocks.has(key):
-				blocks[key] = {"detail": [], "far": [], "split": false}
-			var block: Dictionary = blocks[key]
-			block.detail.append(TerrainChunk.build_mesh(hf, col0, row0, cx, cz, step))
-			block.far.append(block.detail[-1] if far_step <= step else TerrainChunk.build_mesh(hf, col0, row0, cx, cz, far_step))
-			block.split = block.split or far_step > step
-			tris += (cx / step) * (cz / step) * 2
-		progress.emit("Shaping the ground", 0.05 + 0.5 * float(cr + 1) / chunk_rows)
-		await get_tree().process_frame
-	for key in blocks:
-		var block: Dictionary = blocks[key]
-		var split: bool = block.split
-		_add_chunk(parent, TerrainChunk.merge(block.detail), mat, 0.0, LodPlan.DETAIL_VIEW_END_M if split else 0.0)
-		if split:
-			_add_chunk(parent, TerrainChunk.merge(block.far), mat, LodPlan.DETAIL_VIEW_END_M, 0.0)
-	stats.terrain_triangles = tris
+				blocks[key] = []
+			blocks[key].append(spec)
+	var start := route.point_at(0.0)
+	var start_xz := Vector2(start.x, start.z)
+	var ordered: Array = blocks.values()
+	ordered.sort_custom(func(a: Array, b: Array) -> bool: return _block_distance(a, start_xz) < _block_distance(b, start_xz))
 	var apron := MeshInstance3D.new()
 	apron.name = "Apron"
 	apron.mesh = TerrainChunk.build_apron(hf)
-	apron.material_override = mat
+	apron.material_override = _terrain_mat
 	apron.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	parent.add_child(apron)
+	_terrain_parent.add_child(apron)
+	stats.terrain_triangles = 0
+	_terrain_queue = ordered
+	var first := 0
+	while first < ordered.size() and _block_distance(ordered[first], start_xz) <= TERRAIN_FIRST_RADIUS_M:
+		first += 1
+	for i in first:
+		_build_terrain_block(_terrain_queue.pop_front())
+		progress.emit("Shaping the ground", 0.05 + 0.5 * float(i + 1) / maxi(first, 1))
+		await get_tree().process_frame
+
+
+## Meshes the rest of the ground (one block per frame) and then the far trees, nearest the start
+## first, so the world is rideable long before the far hills are done. Emits world_complete.
+func finish_world() -> void:
+	while not _terrain_queue.is_empty():
+		_build_terrain_block(_terrain_queue.pop_front())
+		await get_tree().process_frame
+	if forest_node != null:
+		await forest_node.finish()
+	world_done = true
+	world_complete.emit()
+
+
+func _block_distance(specs: Array, from: Vector2) -> float:
+	var sum := Vector2.ZERO
+	for spec in specs:
+		sum += spec.center
+	return (sum / specs.size()).distance_to(from)
+
+
+func _build_terrain_block(specs: Array) -> void:
+	var hf := height_field
+	var detail: Array = []
+	var far: Array = []
+	var split := false
+	for spec in specs:
+		var mesh := TerrainChunk.build_mesh(hf, spec.col0, spec.row0, spec.cx, spec.cz, spec.step)
+		detail.append(mesh)
+		far.append(mesh if spec.far_step <= spec.step else TerrainChunk.build_mesh(hf, spec.col0, spec.row0, spec.cx, spec.cz, spec.far_step))
+		split = split or spec.far_step > spec.step
+		stats.terrain_triangles += (spec.cx / spec.step) * (spec.cz / spec.step) * 2
+	_add_chunk(_terrain_parent, TerrainChunk.merge(detail), _terrain_mat, 0.0, LodPlan.DETAIL_VIEW_END_M if split else 0.0)
+	if split:
+		_add_chunk(_terrain_parent, TerrainChunk.merge(far), _terrain_mat, LodPlan.DETAIL_VIEW_END_M, 0.0)
 
 
 ## One terrain block mesh, drawn between `begin` and `end` meters from the camera (end 0: no limit).
@@ -249,8 +296,10 @@ func _build_forest() -> void:
 	var forest := Forest.new()
 	forest.name = "Forest"
 	add_child(forest)
-	forest.build(hf, road_mask, ground_mask, grove_mask, footprints, route.roads)
+	var start := route.point_at(0.0)
+	forest.build(hf, road_mask, ground_mask, grove_mask, footprints, route.roads, Vector2(start.x, start.z))
 	stats.trees = forest.count
+	forest_node = forest
 
 
 func _build_landmarks() -> void:

@@ -16,12 +16,18 @@ const SEED := 4242
 const SIZE_MIN := 0.85
 const SIZE_SPREAD := 0.3
 const CANOPY_HEADROOM_M := 36.0  # tallest tree, for culling boxes
+## Tiles this close to the start are meshed before the ride begins; the others after, within a frame budget.
+const FIRST_RADIUS_M := 700.0
+const FRAME_BUDGET_US := 6000
 const MAX_EXAGGERATION := 1.5  # top of the terrain_exaggeration slider
 
 var count := 0
+var _hf: HeightField
+var _queue: Array[Dictionary] = []  # tile layers not yet meshed, nearest the start first
 
 
-func build(hf: HeightField, road_mask: RoadMask, ground: GroundMask, groves: GroveMask, footprints: FootprintMask, roads: Array) -> void:
+## Trees within FIRST_RADIUS_M of `start` get their meshes now; the rest are queued for finish().
+func build(hf: HeightField, road_mask: RoadMask, ground: GroundMask, groves: GroveMask, footprints: FootprintMask, roads: Array, start: Vector2) -> void:
 	var bounds := Rect2(hf.x0, hf.z0, (hf.cols - 1) * hf.spacing, (hf.rows - 1) * hf.spacing)
 	var trees := _scatter(bounds, hf, road_mask, ground, groves, footprints)
 	_add_street_rows(trees, roads, road_mask, footprints, hf)
@@ -33,15 +39,36 @@ func build(hf: HeightField, road_mask: RoadMask, ground: GroundMask, groves: Gro
 		_bucket(near_tiles, TreeLodPlan.tile_key(p, TreeLodPlan.NEAR_TILE_M), t)
 		if t.kind != TreeModels.Kind.SHRUB:
 			_bucket(far_tiles, TreeLodPlan.tile_key(p, TreeLodPlan.FAR_TILE_M), t)
+	var jobs: Array[Dictionary] = []
 	for key in near_tiles:
 		var by_kind := {}
 		for t in near_tiles[key]:
 			_bucket(by_kind, t.kind, t)
+		var center := TreeLodPlan.tile_center(key, TreeLodPlan.NEAR_TILE_M)
 		for kind in by_kind:
 			for lod in [TreeLodPlan.Lod.NEAR, TreeLodPlan.Lod.MID]:
-				_add_layer(key, lod, by_kind[kind], kind, hf)
+				jobs.append({"key": key, "lod": lod, "trees": by_kind[kind], "kind": kind, "d": center.distance_to(start)})
 	for key in far_tiles:
-		_add_layer(key, TreeLodPlan.Lod.FAR, far_tiles[key], -1, hf)
+		var center := TreeLodPlan.tile_center(key, TreeLodPlan.FAR_TILE_M)
+		jobs.append({"key": key, "lod": TreeLodPlan.Lod.FAR, "trees": far_tiles[key], "kind": -1, "d": center.distance_to(start)})
+	jobs.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.d < b.d)
+	_hf = hf
+	_queue = jobs
+	while not _queue.is_empty() and _queue[0].d <= FIRST_RADIUS_M:
+		_run(_queue.pop_front())
+
+
+## Meshes the queued tiles, nearest first, a few milliseconds of work per frame.
+func finish() -> void:
+	while not _queue.is_empty():
+		var t0 := Time.get_ticks_usec()
+		while not _queue.is_empty() and Time.get_ticks_usec() - t0 < FRAME_BUDGET_US:
+			_run(_queue.pop_front())
+		await get_tree().process_frame
+
+
+func _run(job: Dictionary) -> void:
+	_add_layer(job.key, job.lod, job.trees, job.kind, _hf)
 
 
 func _scatter(bounds: Rect2, hf: HeightField, road_mask: RoadMask, ground: GroundMask, groves: GroveMask, footprints: FootprintMask) -> Array:
