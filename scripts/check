@@ -2,7 +2,7 @@
 # The gate: import, GUT (with a floor on the test count), the ingest's pytest, and the scripted ride
 # on the real Presidio loop. Any SCRIPT ERROR, parse or shader error in any log fails it.
 # Windowed checks (camera tour, web build) are separate: scripts/shots --tour, scripts/web-build.
-FLOOR=151   # raise this whenever tests are added; never lower it
+FLOOR=155   # raise this whenever tests are added; never lower it
 cd "$(dirname "$0")/.." || exit 1
 logs=$(mktemp -d)
 failed=0

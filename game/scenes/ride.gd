@@ -4,6 +4,7 @@ extends Node3D
 ##   --shots=<dir>    drive the bike with scripted input and save screenshots there, then quit
 ##   --rider=<variant>  body variant from the fit file (default road_racer)
 ##   --autopilot      ride one lap headless-friendly through the real input actions, report, quit
+##   --bench          windowed: hold each drop point and a high view with vsync off, print fps, quit
 
 const USER_TUNING := "user://tuning.json"
 const START_BEHIND_GATE_M := 14.0
@@ -16,12 +17,13 @@ var hud: Hud
 var panel: TuningPanel
 var lap: LapTimer
 var sim_time: float = 0.0
+var ready_ms: int = 0  # milliseconds from process start to the world being rideable
 var args := {}
 
 
 func _ready() -> void:
 	args = _parse_args()
-	var scripted := args.has("shots") or args.has("autopilot") or args.has("tour")
+	var scripted := args.has("shots") or args.has("autopilot") or args.has("tour") or args.has("bench")
 	if not scripted:
 		tuning.load_json(USER_TUNING)
 	for key in args:  # --t_<tuning name>=<value> overrides one tuning number (look experiments)
@@ -49,11 +51,12 @@ func _ready() -> void:
 	camera.setup(tuning, world, bike)
 	world.look_rig.attach_post(camera)
 	loading.queue_free()
-	print("LAUNCH world build %s ms" % [world.stats])
+	ready_ms = Time.get_ticks_msec()
+	print("LAUNCH world build %s ms; ready to ride %d ms after process start" % [world.stats, ready_ms])
 	hud = Hud.new()
 	add_child(hud)
 	hud.setup(bike, lap)
-	add_child(DebugOverlay.new())
+	add_child(DebugOverlay.new().configured(bike))
 	panel = TuningPanel.new()
 	var layer := CanvasLayer.new()
 	layer.layer = 5
@@ -64,6 +67,8 @@ func _ready() -> void:
 		add_child(ShotsDriver.new().configured(self, args.shots))
 	elif args.has("tour"):
 		add_child(TourDriver.new().configured(self, str(args.tour)))
+	elif args.has("bench"):
+		add_child(BenchDriver.new().configured(self))
 	elif args.has("autopilot"):
 		add_child(AutopilotDriver.new().configured(self))
 
