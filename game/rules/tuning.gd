@@ -1,0 +1,137 @@
+class_name Tuning
+extends Resource
+## Every feel number in the game. The tuning panel is generated from this property list, so a new
+## @export_range here appears as a slider with no other change. Units are in the property names.
+
+@export_group("Bike")
+@export_range(40.0, 150.0, 0.5) var mass_kg: float = 80.0
+@export_range(0.15, 0.7, 0.005) var cda_m2: float = 0.32
+@export_range(0.002, 0.02, 0.0005) var crr: float = 0.005
+@export_range(0.01, 0.12, 0.0025) var offroad_crr: float = 0.035
+## Gravity scale on climbs below 1.0 makes a keyboard climb effort instead of a wait.
+@export_range(0.2, 1.0, 0.01) var climb_gravity_scale: float = 0.6
+@export_range(0.5, 1.5, 0.01) var descent_gravity_scale: float = 1.0
+@export_range(80.0, 500.0, 5.0) var launch_force_n: float = 220.0
+## Extra drive at a standstill, as a multiple of rider power, fading out by launch_boost_speed_ms.
+@export_range(0.0, 6.0, 0.05) var launch_boost: float = 2.0
+@export_range(2.0, 20.0, 0.5) var launch_boost_speed_ms: float = 10.0
+@export_range(2.0, 12.0, 0.1) var brake_decel_ms2: float = 6.0
+@export_range(15.0, 55.0, 0.5) var max_lean_deg: float = 38.0
+@export_range(40.0, 500.0, 5.0) var lean_rate_dps: float = 160.0
+@export_range(1.0, 20.0, 0.1) var steer_press_rate: float = 5.0
+@export_range(1.0, 30.0, 0.1) var steer_release_rate: float = 9.0
+## Share of lean authority left at authority_speed_ms and above: calms the bars at speed.
+@export_range(0.2, 1.0, 0.01) var high_speed_authority: float = 0.55
+@export_range(6.0, 30.0, 0.5) var authority_speed_ms: float = 16.0
+@export_range(0.8, 1.3, 0.01) var wheelbase_m: float = 1.0
+@export_range(5.0, 45.0, 0.5) var max_steer_angle_deg: float = 25.0
+@export_range(0.5, 6.0, 0.1) var low_speed_blend_start_ms: float = 1.5
+@export_range(2.0, 12.0, 0.1) var low_speed_blend_end_ms: float = 6.0
+@export_range(0.4, 1.4, 0.01) var grip_mu: float = 0.85
+@export_range(0.2, 1.0, 0.01) var offroad_grip_scale: float = 0.55
+## Speed lost per second at twice the grip limit; scales with how far over the limit you are.
+@export_range(0.0, 20.0, 0.1) var scrub_decel_ms2: float = 5.0
+
+@export_group("Rider")
+@export_range(80.0, 500.0, 5.0) var steady_watts: float = 260.0
+@export_range(300.0, 1500.0, 10.0) var sprint_watts: float = 750.0
+@export_range(0.05, 2.0, 0.05) var power_ramp_s: float = 0.5
+@export_range(0.05, 2.0, 0.05) var power_release_s: float = 0.25
+@export_range(2.0, 60.0, 0.5) var sprint_reserve_kj: float = 18.0
+## Above this power the reserve drains, below it the reserve refills.
+@export_range(100.0, 400.0, 5.0) var critical_power_w: float = 280.0
+@export_range(0.0, 0.8, 0.01) var sprint_rearm_fraction: float = 0.2
+@export_range(60.0, 110.0, 1.0) var cadence_rpm: float = 85.0
+
+@export_group("Camera")
+@export_range(1.5, 8.0, 0.1) var cam_distance_m: float = 3.6
+@export_range(0.5, 4.0, 0.05) var cam_height_m: float = 1.5
+@export_range(0.2, 2.0, 0.05) var cam_look_height_m: float = 1.0
+@export_range(0.0, 0.6, 0.01) var cam_follow_lag_s: float = 0.10
+@export_range(0.0, 1.0, 0.01) var cam_heading_lag_s: float = 0.30
+## Seconds of current turn rate the camera looks ahead into a corner.
+@export_range(0.0, 1.5, 0.01) var cam_look_ahead_s: float = 0.45
+@export_range(0.0, 40.0, 0.5) var cam_look_ahead_max_deg: float = 14.0
+@export_range(40.0, 100.0, 0.5) var cam_fov_deg: float = 68.0
+@export_range(0.0, 30.0, 0.5) var cam_fov_speed_gain_deg: float = 12.0
+@export_range(0.0, 0.5, 0.01) var cam_roll_fraction: float = 0.08
+@export_range(0.0, 10.0, 0.1) var cam_roll_max_deg: float = 3.5
+@export_range(0.1, 2.0, 0.05) var cam_clearance_m: float = 0.6
+
+@export_group("Look")
+@export_range(5.0, 85.0, 1.0) var sun_elevation_deg: float = 50.0
+@export_range(0.0, 360.0, 1.0) var sun_azimuth_deg: float = 210.0
+@export_range(0.0, 3.0, 0.05) var sun_energy: float = 1.1
+@export_range(0.0, 2.0, 0.05) var ambient_energy: float = 0.9
+@export_range(0.0, 0.01, 0.0001) var fog_density: float = 0.0015
+## How far the rider tucks when sprinting or descending, 0 upright to 1 deep.
+@export_range(0.0, 1.0, 0.05) var crouch_depth: float = 0.6
+
+var _specs: Array[Dictionary] = []
+
+
+## One entry per tunable: {name, group, min, max, step, default}, in declaration order.
+func specs() -> Array[Dictionary]:
+	if _specs.is_empty():
+		_specs = _build_specs()
+	return _specs
+
+
+func to_dict() -> Dictionary:
+	var d := {}
+	for spec in specs():
+		d[spec.name] = get(spec.name)
+	return d
+
+
+## Applies known keys (clamped to their ranges) and ignores the rest, so old saves survive new builds.
+func apply_dict(d: Dictionary) -> void:
+	for spec in specs():
+		if d.has(spec.name):
+			set(spec.name, clampf(float(d[spec.name]), spec.min, spec.max))
+	emit_changed()
+
+
+func reset() -> void:
+	for spec in specs():
+		set(spec.name, spec.default)
+	emit_changed()
+
+
+func to_json() -> String:
+	return JSON.stringify(to_dict(), "\t")
+
+
+func save_json(path: String) -> Error:
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	if f == null:
+		return FileAccess.get_open_error()
+	f.store_string(to_json())
+	return OK
+
+
+func load_json(path: String) -> bool:
+	if not FileAccess.file_exists(path):
+		return false
+	var json := JSON.new()
+	if json.parse(FileAccess.get_file_as_string(path)) != OK or not json.data is Dictionary:
+		return false
+	apply_dict(json.data)
+	return true
+
+
+func _build_specs() -> Array[Dictionary]:
+	var defaults: Resource = (get_script() as GDScript).new()
+	var out: Array[Dictionary] = []
+	var group := ""
+	for p in get_property_list():
+		if p.usage & PROPERTY_USAGE_GROUP:
+			group = p.name
+		elif p.usage & PROPERTY_USAGE_SCRIPT_VARIABLE and p.hint == PROPERTY_HINT_RANGE:
+			var parts: PackedStringArray = p.hint_string.split(",")
+			out.append({
+				"name": p.name, "group": group,
+				"min": float(parts[0]), "max": float(parts[1]), "step": float(parts[2]),
+				"default": defaults.get(p.name),
+			})
+	return out
