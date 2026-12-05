@@ -76,7 +76,15 @@ func respawn() -> void:
 	var heading := hit.heading
 	if cos(heading - state.heading) < 0.0:
 		heading += PI
-	place_at(hit.x, hit.z, wrapf(heading, -PI, PI))
+	place_in_lane(hit.x, hit.z, wrapf(heading, -PI, PI))
+
+
+## Put the rider down on a road point, moved over to the right-hand lane where the road has one.
+func place_in_lane(x: float, z: float, heading: float) -> void:
+	var hit := _route.nearest_road(x, z)
+	var half_width := hit.half_width if hit != null else 0.0
+	var p := Lane.right_lane_point(x, z, heading, half_width)
+	place_at(p.x, p.y, heading)
 
 
 func place_at(x: float, z: float, heading: float) -> void:
@@ -90,7 +98,7 @@ func place_at(x: float, z: float, heading: float) -> void:
 func teleport_to_drop(index: int) -> void:
 	if index >= 0 and index < _route.drops.size():
 		var d: Dictionary = _route.drops[index]
-		place_at(d.x, d.z, deg_to_rad(d.heading_deg))
+		place_in_lane(d.x, d.z, deg_to_rad(d.heading_deg))
 
 
 func _handle_teleport_actions() -> void:

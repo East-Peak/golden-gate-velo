@@ -100,7 +100,7 @@ func _notification(what: int) -> void:
 func _start_on_route(length: float) -> void:
 	var s := fposmod(-START_BEHIND_GATE_M, length)
 	var p := world.route.point_at(s)
-	bike.place_at(p.x, p.z, world.route.heading_at(s))
+	bike.place_in_lane(p.x, p.z, world.route.heading_at(s))
 
 
 func _parse_args() -> Dictionary:
