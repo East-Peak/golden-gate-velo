@@ -5,7 +5,7 @@ extends Node3D
 ## elbow to the grip, the back is slightly rounded and the head is up. Rig-local space is the
 ## fit's own (x forward, y up, z right) mapped by fp() into Godot axes, origin at the bottom bracket.
 
-const JERSEY := Color(0.66, 0.07, 0.09)
+const JERSEY := Color(0.55, 0.012, 0.02)
 const BIBS := Color(0.07, 0.07, 0.09)
 const SKIN := Color(0.74, 0.53, 0.39)
 const SOCK := Color(0.88, 0.88, 0.87)
