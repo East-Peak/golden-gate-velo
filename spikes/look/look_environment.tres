@@ -1,0 +1,36 @@
+[gd_resource type="Environment" format=3]
+
+[ext_resource type="Shader" path="res://shaders/sky_stylized.gdshader" id="1_ahlmu"]
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_1mtgm"]
+shader = ExtResource("1_ahlmu")
+shader_parameter/zenith_color = null
+shader_parameter/horizon_color = null
+shader_parameter/ground_color = null
+shader_parameter/horizon_sharp = null
+shader_parameter/gradient_steps = null
+shader_parameter/cloud_color = null
+shader_parameter/cloud_shade = null
+shader_parameter/cloud_coverage = null
+shader_parameter/cloud_scale = null
+shader_parameter/sun_color = null
+shader_parameter/sun_size = null
+
+[sub_resource type="Sky" id="Sky_l1dvk"]
+sky_material = SubResource("ShaderMaterial_1mtgm")
+radiance_size = 1
+
+[resource]
+background_mode = 2
+sky = SubResource("Sky_l1dvk")
+ambient_light_source = 2
+ambient_light_color = Color(0.62, 0.68, 0.85, 1)
+ambient_light_energy = 0.28
+fog_enabled = true
+fog_light_color = Color(0.78, 0.88, 0.95, 1)
+fog_density = 0.0007
+fog_sky_affect = 0.0
+fog_height = 18.0
+fog_height_density = 0.004
+adjustment_contrast = 1.08
+adjustment_saturation = 1.2
