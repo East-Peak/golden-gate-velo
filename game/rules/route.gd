@@ -78,6 +78,11 @@ func route_progress(x: float, z: float) -> float:
 	return _cum[s] + n.t * (_cum[s + 1] - _cum[s])
 
 
+## Straight-line distance from (x, z) to the marked loop.
+func route_distance(x: float, z: float) -> float:
+	return _route_index.nearest(Vector2(x, z)).dist
+
+
 func point_at(dist: float) -> Vector3:
 	var d := fposmod(dist, length())
 	var i := clampi(_cum.bsearch(d, false) - 1, 0, _route_pts.size() - 2)

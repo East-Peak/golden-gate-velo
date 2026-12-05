@@ -1,27 +1,108 @@
 class_name Look
 extends RefCounted
-## The one place surface looks are made. Everything in the scene asks for its material here, so the
-## look agent can swap in the cel shader by changing these functions and nothing else.
+## The one place surface looks are made. Everything in the scene asks for its material here. All
+## lit materials share the toon shader family and the global Look uniforms, so the sliders in
+## Tuning drive every material at once through apply_tuning().
+
+const SHADER_DIR := "res://game/shaders/"
+const EXAG_NONE := 0
+const EXAG_INSTANCE := 1
+const EXAG_VERTEX := 2
 
 static var _cache := {}
 
 
-## A flat-colored opaque material.
+## Pushes the Look sliders into the shader globals every material reads.
+static func apply_tuning(t: Tuning) -> void:
+	RenderingServer.global_shader_parameter_set("look_band_count", t.band_count)
+	RenderingServer.global_shader_parameter_set("look_band_softness", t.band_softness)
+	RenderingServer.global_shader_parameter_set("look_exag", t.terrain_exaggeration)
+	RenderingServer.global_shader_parameter_set("look_outline_strength", t.outline_strength)
+	RenderingServer.global_shader_parameter_set("look_outline_width", t.outline_width)
+	RenderingServer.global_shader_parameter_set("look_saturation", t.saturation)
+	RenderingServer.global_shader_parameter_set("look_contrast", t.contrast)
+	RenderingServer.global_shader_parameter_set("look_fog_density", t.fog_density)
+
+
+static func shader(name: String) -> Shader:
+	return load(SHADER_DIR + name + ".gdshader")
+
+
+## A flat-colored lit material with a thin outline: bike, rider, props. Closed meshes only.
 static func material(color: Color) -> Material:
-	var key := color.to_html()
+	var key := "flat" + color.to_html()
 	if not _cache.has(key):
-		var m := StandardMaterial3D.new()
-		m.albedo_color = color
-		m.roughness = 1.0
+		var m := ShaderMaterial.new()
+		m.shader = shader("toon")
+		m.set_shader_parameter("albedo", color)
+		m.set_shader_parameter("use_vertex_color", false)
+		m.next_pass = hull(false, EXAG_NONE)
 		_cache[key] = m
 	return _cache[key]
 
 
-## For meshes that carry their own color per vertex (terrain, ribbons).
-static func vertex_color_material() -> Material:
-	if not _cache.has("vertex"):
-		var m := StandardMaterial3D.new()
-		m.vertex_color_use_as_albedo = true
-		m.roughness = 1.0
-		_cache["vertex"] = m
-	return _cache["vertex"]
+## For meshes that carry their own color per vertex (or per MultiMesh instance). `outlined` adds
+## the hull pass, which needs a closed mesh (smooth_normals: normals stored in CUSTOM0).
+static func vertex_color_material(exag_mode: int = EXAG_NONE, outlined: bool = false, smooth_normals: bool = false) -> Material:
+	var key := "vcol%d%s%s" % [exag_mode, outlined, smooth_normals]
+	if not _cache.has(key):
+		var m := ShaderMaterial.new()
+		m.shader = shader("toon")
+		m.set_shader_parameter("exag_mode", exag_mode)
+		m.set_shader_parameter("color_from_uv", exag_mode == EXAG_INSTANCE)
+		if outlined:
+			m.next_pass = hull(smooth_normals, exag_mode)
+		_cache[key] = m
+	return _cache[key]
+
+
+static func hull(smooth_normals: bool, exag_mode: int) -> Material:
+	var key := "hull%s%d" % [smooth_normals, exag_mode]
+	if not _cache.has(key):
+		var m := ShaderMaterial.new()
+		m.shader = shader("outline_hull")
+		m.set_shader_parameter("use_smooth_normal", smooth_normals)
+		m.set_shader_parameter("exag_mode", exag_mode)
+		m.render_priority = 100
+		_cache[key] = m
+	return _cache[key]
+
+
+static func wall_material() -> Material:
+	if not _cache.has("wall"):
+		var m := ShaderMaterial.new()
+		m.shader = shader("building")
+		m.next_pass = hull(true, EXAG_VERTEX)
+		_cache["wall"] = m
+	return _cache["wall"]
+
+
+static func marking_material() -> Material:
+	if not _cache.has("marking"):
+		var m := ShaderMaterial.new()
+		m.shader = shader("marking")
+		_cache["marking"] = m
+	return _cache["marking"]
+
+
+static func terrain_material(ground: Texture2D, groves: Texture2D, roads: Texture2D, noise: Texture2D, ground_rect: Vector4, road_rect: Vector4) -> Material:
+	var m := ShaderMaterial.new()
+	m.shader = shader("terrain")
+	m.set_shader_parameter("ground_tex", ground)
+	m.set_shader_parameter("grove_tex", groves)
+	m.set_shader_parameter("road_tex", roads)
+	m.set_shader_parameter("noise_tex", noise)
+	m.set_shader_parameter("ground_rect", ground_rect)
+	m.set_shader_parameter("road_rect", road_rect)
+	m.set_shader_parameter("road_range", RoadMask.RANGE_M)
+	return m
+
+
+static func water_material(height: Texture2D, noise: Texture2D, rect: Vector4, sun_dir: Vector3) -> Material:
+	var m := ShaderMaterial.new()
+	m.shader = shader("water")
+	m.set_shader_parameter("height_tex", height)
+	m.set_shader_parameter("noise_tex", noise)
+	m.set_shader_parameter("height_rect", rect)
+	m.set_shader_parameter("sun_dir", sun_dir)
+	return m

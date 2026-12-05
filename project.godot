@@ -106,4 +106,47 @@ renderer/rendering_method.mobile="gl_compatibility"
 
 [velodrome]
 
-place="testhill"
+place="presidio"
+
+[shader_globals]
+
+look_band_count={
+"type": "float",
+"value": 5.0
+}
+look_band_softness={
+"type": "float",
+"value": 0.3
+}
+look_exag={
+"type": "float",
+"value": 1.2
+}
+look_shadow_tint={
+"type": "vec3",
+"value": Vector3(0.58, 0.60, 0.76)
+}
+look_outline_strength={
+"type": "float",
+"value": 0.75
+}
+look_outline_width={
+"type": "float",
+"value": 1.25
+}
+look_saturation={
+"type": "float",
+"value": 1.12
+}
+look_contrast={
+"type": "float",
+"value": 1.05
+}
+look_fog_density={
+"type": "float",
+"value": 0.00022
+}
+look_fog_color={
+"type": "vec3",
+"value": Vector3(0.8, 0.86, 0.9)
+}

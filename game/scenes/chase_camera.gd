@@ -22,9 +22,9 @@ func setup(tuning: Tuning, world: WorldBuilder, bike: BikeController) -> void:
 	_tuning = tuning
 	_world = world
 	target = bike
-	near = 0.15
+	near = 0.25
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF  # moved in _process from the interpolated bike
-	far = 6000.0
+	far = 14000.0
 	make_current()
 	bike.respawned.connect(func() -> void: _started = false)
 

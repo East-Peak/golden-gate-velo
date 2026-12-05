@@ -1,7 +1,16 @@
 #!/usr/bin/env bash
-# Windowed (not --headless: headless has no renderer) scripted ride that saves review screenshots.
-# Usage: scripts/shots [out_dir] [--place=name]   (default out_dir: screenshots/)
+# Windowed (not --headless: headless has no renderer) scripted run that saves review screenshots.
+# Usage: scripts/shots [out_dir] [--place=name]        scripted ride shots (default out_dir: screenshots/)
+#        scripts/shots --tour [out_dir] [--only=a,b]   fixed cameras at real viewpoints + contact sheet
 cd "$(dirname "$0")/.." || exit 1
-out="${1:-screenshots}"; shift
 godot --headless --path . --import >/dev/null 2>&1
+if [ "$1" = "--tour" ]; then
+  shift
+  out="screenshots/tour"
+  [ -n "$1" ] && [ "${1#--}" = "$1" ] && { out="$1"; shift; }
+  godot --path . --resolution 1440x900 --fixed-fps 60 --disable-vsync -- --tour="$out" "$@" 2>&1 | grep -E "STATS|TOUR|ERROR|WARNING|SCRIPT"
+  python3 scripts/contact_sheet.py "$out"
+  exit 0
+fi
+out="${1:-screenshots}"; shift
 godot --path . --resolution 1440x900 --fixed-fps 60 --disable-vsync -- --shots="$out" "$@"

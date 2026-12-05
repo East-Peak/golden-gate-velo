@@ -61,17 +61,20 @@ extends Resource
 @export_group("Look")
 ## Picture only: scales displayed heights of terrain, roads, bases and the bike. Effort keeps the true grade.
 @export_range(1.0, 1.5, 0.01) var terrain_exaggeration: float = 1.2
-@export_range(5.0, 85.0, 1.0) var sun_elevation_deg: float = 50.0
-@export_range(0.0, 360.0, 1.0) var sun_azimuth_deg: float = 210.0
-@export_range(0.0, 3.0, 0.05) var sun_energy: float = 0.85
-@export_range(0.0, 2.0, 0.05) var ambient_energy: float = 0.45
-@export_range(0.0, 0.01, 0.0001) var fog_density: float = 0.0015
-## Reserved for the look agent's shader wiring.
-@export_range(0.0, 1.0, 0.01) var outline_strength: float = 0.6
-@export_range(0.5, 6.0, 0.1) var outline_width: float = 1.5
-@export_range(2.0, 8.0, 1.0) var band_count: float = 4.0
-@export_range(0.0, 1.0, 0.01) var band_softness: float = 0.15
-@export_range(0.0, 2.0, 0.01) var saturation: float = 1.1
+@export_range(5.0, 85.0, 1.0) var sun_elevation_deg: float = 24.0
+## Compass bearing the sun shines from, as a light yaw: 285 is a warm west-south-west afternoon.
+@export_range(0.0, 360.0, 1.0) var sun_azimuth_deg: float = 285.0
+@export_range(0.0, 3.0, 0.05) var sun_energy: float = 1.9
+@export_range(0.0, 2.0, 0.05) var ambient_energy: float = 0.55
+@export_range(0.0, 0.004, 0.00001) var fog_density: float = 0.00022
+## Height fog pools below this altitude: marine haze lying in the low ground.
+@export_range(0.0, 120.0, 1.0) var fog_height_m: float = 22.0
+@export_range(0.0, 1.0, 0.01) var outline_strength: float = 0.75
+@export_range(0.5, 6.0, 0.1) var outline_width: float = 1.25
+## 0 or 1 is smooth light; 2 to 8 are soft bands.
+@export_range(0.0, 8.0, 1.0) var band_count: float = 5.0
+@export_range(0.0, 0.5, 0.01) var band_softness: float = 0.3
+@export_range(0.0, 2.0, 0.01) var saturation: float = 1.12
 @export_range(0.5, 1.5, 0.01) var contrast: float = 1.05
 ## Rider posture switches (the picture only): when the rider coasts fast, leans, or climbs.
 @export_range(30.0, 80.0, 1.0) var tuck_speed_kmh: float = 45.0

@@ -1,41 +1,77 @@
 class_name WorldBuilder
 extends Node3D
-## Builds the world for one data folder: chunked terrain, road ribbons, buildings with colliders,
-## a sea plane, sun and sky. Heights stay true everywhere; the picture alone is stretched by
-## terrain_exaggeration, in exactly one place: visual_y(). Terrain and roads sit under one node
-## whose Y scale is that factor; building nodes are moved, never stretched, so their heights stay
-## real. Both follow the slider live without rebuilding any mesh.
+## Builds the world for one data folder, a piece at a time across frames so a loading screen can
+## show: terrain chunks (detail by LOD plan), the sea, roads painted into the ground plus lane
+## markings, batched buildings with colliders, forest, the bridge landmark and a distant backdrop.
+## Heights stay true everywhere; the picture alone is stretched by terrain_exaggeration, in exactly
+## one place: visual_y(). Terrain and markings sit under one node whose Y scale is that factor;
+## buildings, trees and the bridge are never stretched: their shaders lift their bases by the same
+## factor (look_exag), and building colliders are moved with visual_y(). All follow the slider live.
 
-const CHUNK_CELLS := 50
+signal progress(text: String, fraction: float)
+
+const CHUNK_CELLS := 48
+const ROAD_PIXEL_M := 1.5
+const SEA_SIZE_M := 24000.0
+const SEA_CELLS := 120
+const MARKING_VISIBLE_M := 320.0
+const MAIN_ROAD_SKIP := ["service", "footway", "path", "cycleway", "track"]
 
 var height_field: HeightField
 var route: Route
 var data_dir: String
+var meta: Dictionary
+var look_rig: LookRig
+var road_mask: RoadMask
+var ground_mask: GroundMask
+var grove_mask: GroveMask
+var buildings: BuildingBatch
+var stats := {}  # build timings, for the launch report
 var _tuning: Tuning
-var _stretched: Node3D  # terrain + roads
-var _buildings: Array[Dictionary] = []  # {node, base_y}
-var _sun: DirectionalLight3D
-var _env: Environment
+var _stretched: Node3D  # terrain + markings
+var _noise: Texture2D
+var _height_tex: Texture2D
 
 
 ## Returns false if the data folder is missing or unreadable.
 func build(dir: String, tuning: Tuning) -> bool:
 	data_dir = dir
 	_tuning = tuning
+	var t0 := Time.get_ticks_msec()
 	height_field = HeightField.load_dir(dir)
 	route = Route.load_dir(dir)
+	meta = _read_json("meta.json") if height_field != null else {}
 	if height_field == null or route == null:
 		return false
+	look_rig = LookRig.new()
+	add_child(look_rig)
+	look_rig.setup(self, tuning)
 	_stretched = Node3D.new()
 	_stretched.name = "Stretched"
 	add_child(_stretched)
-	_build_terrain()
-	_build_roads()
-	_build_buildings()
+	progress.emit("Reading the map", 0.02)
+	await get_tree().process_frame
+	_bake_textures()
+	stats.bake_ms = Time.get_ticks_msec() - t0
+	await _build_terrain()
+	stats.terrain_ms = Time.get_ticks_msec() - t0
 	_build_sea()
-	_build_sky_and_sun()
+	progress.emit("Painting the roads", 0.55)
+	await get_tree().process_frame
+	_build_markings()
+	progress.emit("Raising buildings", 0.65)
+	await get_tree().process_frame
+	_build_buildings()
+	stats.buildings_ms = Time.get_ticks_msec() - t0
+	progress.emit("Planting the forest", 0.8)
+	await get_tree().process_frame
+	_build_forest()
+	stats.forest_ms = Time.get_ticks_msec() - t0
+	_build_landmarks()
 	tuning.changed.connect(apply_tuning)
 	apply_tuning()
+	stats.total_ms = Time.get_ticks_msec() - t0
+	progress.emit("Ready", 1.0)
 	return true
 
 
@@ -46,91 +82,155 @@ func visual_y(true_y: float) -> float:
 
 func apply_tuning() -> void:
 	_stretched.scale.y = _tuning.terrain_exaggeration
-	for b in _buildings:
-		b.node.position.y = visual_y(b.base_y)
-	_sun.rotation_degrees = Vector3(-_tuning.sun_elevation_deg, _tuning.sun_azimuth_deg, 0.0)
-	_sun.light_energy = _tuning.sun_energy
-	_env.ambient_light_energy = _tuning.ambient_energy
-	_env.fog_density = _tuning.fog_density
+	if buildings != null:
+		buildings.apply_exaggeration(_tuning.terrain_exaggeration)
+
+
+func _read_json(file: String) -> Variant:
+	return JSON.parse_string(FileAccess.get_file_as_string(data_dir.path_join(file)))
+
+
+func _bake_textures() -> void:
+	var hf := height_field
+	var areas: Array = _read_json("areas.json")
+	ground_mask = GroundMask.new(Vector2(hf.x0, hf.z0), hf.spacing, hf.cols, hf.rows, areas)
+	grove_mask = GroveMask.new(Vector2(hf.x0, hf.z0), hf.spacing, hf.cols, hf.rows)
+	var bounds := Rect2(hf.x0, hf.z0, (hf.cols - 1) * hf.spacing, (hf.rows - 1) * hf.spacing)
+	road_mask = RoadMask.bake(route.roads, bounds, ROAD_PIXEL_M)
+	var noise := FastNoiseLite.new()
+	noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	noise.frequency = 0.02
+	noise.fractal_octaves = 4
+	noise.seed = 11
+	var nimg := noise.get_seamless_image(256, 256)
+	nimg.generate_mipmaps()
+	_noise = ImageTexture.create_from_image(nimg)
+	var himg := Image.create_from_data(hf.cols, hf.rows, false, Image.FORMAT_RF, hf.heights.to_byte_array())
+	himg.convert(Image.FORMAT_RH)
+	_height_tex = ImageTexture.create_from_image(himg)
+
+
+func _ground_rect() -> Vector4:
+	var hf := height_field
+	return Vector4(hf.x0 - 0.5 * hf.spacing, hf.z0 - 0.5 * hf.spacing, hf.cols * hf.spacing, hf.rows * hf.spacing)
 
 
 func _build_terrain() -> void:
 	var hf := height_field
+	var rect := _ground_rect()
+	var road_rect := Vector4(road_mask.origin.x - 0.5 * ROAD_PIXEL_M, road_mask.origin.y - 0.5 * ROAD_PIXEL_M, road_mask.width * ROAD_PIXEL_M, road_mask.height * ROAD_PIXEL_M)
+	var road_tex := ImageTexture.create_from_image(road_mask.to_image())
+	var ground_tex := ImageTexture.create_from_image(ground_mask.to_image())
+	var grove_tex := ImageTexture.create_from_image(grove_mask.to_image())
+	var mat := Look.terrain_material(ground_tex, grove_tex, road_tex, _noise, rect, road_rect)
 	var parent := Node3D.new()
 	parent.name = "Terrain"
 	_stretched.add_child(parent)
-	for row0 in range(0, hf.rows - 1, CHUNK_CELLS):
-		for col0 in range(0, hf.cols - 1, CHUNK_CELLS):
+	var main := _chunks_with_main_roads()
+	var chunk_rows := ceili((hf.rows - 1.0) / CHUNK_CELLS)
+	var chunk_cols := ceili((hf.cols - 1.0) / CHUNK_CELLS)
+	var done := 0
+	var tris := 0
+	for cr in chunk_rows:
+		for cc in chunk_cols:
+			var col0 := cc * CHUNK_CELLS
+			var row0 := cr * CHUNK_CELLS
 			var cx := mini(CHUNK_CELLS, hf.cols - 1 - col0)
 			var cz := mini(CHUNK_CELLS, hf.rows - 1 - row0)
+			var center := hf.node_position(col0 + cx / 2, row0 + cz / 2)
+			var dist := route.route_distance(center.x, center.y) - CHUNK_CELLS * hf.spacing * 0.5
+			var step := LodPlan.fit_step(LodPlan.step_for(dist, main.has(cr * 1000 + cc)), cx, cz)
 			var mi := MeshInstance3D.new()
-			mi.mesh = TerrainChunk.build_mesh(hf, route, col0, row0, cx, cz, 1)
-			mi.material_override = Look.vertex_color_material()
+			mi.mesh = TerrainChunk.build_mesh(hf, col0, row0, cx, cz, step)
+			mi.material_override = mat
 			parent.add_child(mi)
+			tris += (cx / step) * (cz / step) * 2
+			done += 1
+		progress.emit("Shaping the ground", 0.05 + 0.5 * float(cr + 1) / chunk_rows)
+		await get_tree().process_frame
+	stats.terrain_triangles = tris
+	var apron := MeshInstance3D.new()
+	apron.name = "Apron"
+	apron.mesh = TerrainChunk.build_apron(hf)
+	apron.material_override = mat
+	apron.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(apron)
 
 
-func _build_roads() -> void:
-	var meshes := RoadMesh.build(route.roads, height_field)
-	for key in meshes:
-		var mi := MeshInstance3D.new()
-		mi.name = "Road_" + key
-		mi.mesh = meshes[key]
-		mi.material_override = Look.vertex_color_material()
-		_stretched.add_child(mi)
-
-
-func _build_buildings() -> void:
-	var list: Variant = JSON.parse_string(FileAccess.get_file_as_string(data_dir.path_join("buildings.json")))
-	if not list is Array:
-		return
-	var parent := Node3D.new()
-	parent.name = "Buildings"
-	add_child(parent)
-	for b in list:
-		var built := BuildingMesh.build(b.footprint, float(b.height_m))
-		var node := StaticBody3D.new()
-		node.name = str(b.id)
-		var mi := MeshInstance3D.new()
-		mi.mesh = built.mesh
-		mi.material_override = Look.vertex_color_material()
-		node.add_child(mi)
-		var shape := ConcavePolygonShape3D.new()
-		shape.set_faces(built.faces)
-		var cs := CollisionShape3D.new()
-		cs.shape = shape
-		node.add_child(cs)
-		parent.add_child(node)
-		_buildings.append({"node": node, "base_y": float(b.base_y)})
+## Chunk keys (row * 1000 + col) crossed by a road wide enough to be a real street.
+func _chunks_with_main_roads() -> Dictionary:
+	var out := {}
+	var hf := height_field
+	var span := CHUNK_CELLS * hf.spacing
+	for road in route.roads:
+		if MAIN_ROAD_SKIP.has(road.kind):
+			continue
+		var pts: Array = road.points
+		for i in pts.size() - 1:
+			var a := Vector2(pts[i][0], pts[i][2])
+			var b := Vector2(pts[i + 1][0], pts[i + 1][2])
+			var n := maxi(1, ceili(a.distance_to(b) / 20.0))
+			for k in n + 1:
+				var p := a.lerp(b, float(k) / n)
+				var cc := clampi(floori((p.x - hf.x0) / span), 0, ceili((hf.cols - 1.0) / CHUNK_CELLS) - 1)
+				var cr := clampi(floori((p.y - hf.z0) / span), 0, ceili((hf.rows - 1.0) / CHUNK_CELLS) - 1)
+				out[cr * 1000 + cc] = true
+	return out
 
 
 func _build_sea() -> void:
 	var plane := PlaneMesh.new()
-	plane.size = Vector2(20000, 20000)
+	plane.size = Vector2(SEA_SIZE_M, SEA_SIZE_M)
+	plane.subdivide_width = SEA_CELLS
+	plane.subdivide_depth = SEA_CELLS
 	var mi := MeshInstance3D.new()
 	mi.name = "Sea"
 	mi.mesh = plane
-	mi.material_override = Look.material(Color(0.20, 0.38, 0.50))
+	mi.material_override = Look.water_material(_height_tex, _noise, _ground_rect(), look_rig.sun_direction())
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mi)
 
 
-func _build_sky_and_sun() -> void:
-	_sun = DirectionalLight3D.new()
-	_sun.shadow_enabled = true
-	_sun.directional_shadow_max_distance = 150.0
-	add_child(_sun)
-	var sky_mat := ProceduralSkyMaterial.new()
-	sky_mat.sky_top_color = Color(0.32, 0.50, 0.78)
-	sky_mat.sky_horizon_color = Color(0.72, 0.80, 0.88)
-	sky_mat.ground_horizon_color = Color(0.72, 0.80, 0.88)
-	sky_mat.ground_bottom_color = Color(0.45, 0.50, 0.55)
-	var sky := Sky.new()
-	sky.sky_material = sky_mat
-	_env = Environment.new()
-	_env.background_mode = Environment.BG_SKY
-	_env.sky = sky
-	_env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	_env.fog_enabled = true
-	_env.fog_light_color = Color(0.72, 0.80, 0.88)
-	var we := WorldEnvironment.new()
-	we.environment = _env
-	add_child(we)
+func _build_markings() -> void:
+	var parent := Node3D.new()
+	parent.name = "Markings"
+	_stretched.add_child(parent)
+	var tiles := RoadMarkings.build(route.roads, height_field)
+	for key in tiles:
+		var mi := MeshInstance3D.new()
+		mi.mesh = tiles[key]
+		mi.material_override = Look.marking_material()
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.visibility_range_end = MARKING_VISIBLE_M
+		parent.add_child(mi)
+
+
+func _build_buildings() -> void:
+	var list: Variant = _read_json("buildings.json")
+	if not list is Array:
+		return
+	buildings = BuildingBatch.new()
+	buildings.name = "Buildings"
+	add_child(buildings)
+	var hf := height_field
+	buildings.build(list, route, hf, Rect2(hf.x0, hf.z0, (hf.cols - 1) * hf.spacing, (hf.rows - 1) * hf.spacing))
+
+
+func _build_forest() -> void:
+	var hf := height_field
+	var bounds := Rect2(hf.x0, hf.z0, (hf.cols - 1) * hf.spacing, (hf.rows - 1) * hf.spacing)
+	var list: Array = _read_json("buildings.json")
+	var polys: Array = []
+	for b in list:
+		polys.append(b.footprint)
+	var footprints := FootprintMask.new(bounds, 2.5, polys, 2.5)
+	var forest := Forest.new()
+	forest.name = "Forest"
+	add_child(forest)
+	forest.build(hf, road_mask, ground_mask, grove_mask, footprints, route.roads)
+	stats.trees = forest.count
+
+
+func _build_landmarks() -> void:
+	add_child(BridgeLandmark.build(GeoLocal.new(meta.origin_lat, meta.origin_lon)))
+	add_child(Backdrop.build())

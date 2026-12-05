@@ -21,13 +21,19 @@ var args := {}
 
 func _ready() -> void:
 	args = _parse_args()
-	var scripted := args.has("shots") or args.has("autopilot")
+	var scripted := args.has("shots") or args.has("autopilot") or args.has("tour")
 	if not scripted:
 		tuning.load_json(USER_TUNING)
+	for key in args:  # --t_<tuning name>=<value> overrides one tuning number (look experiments)
+		if str(key).begins_with("t_"):
+			tuning.set(str(key).substr(2), float(args[key]))
 	var place: String = args.get("place", ProjectSettings.get_setting("velodrome/place", "testhill"))
+	var loading := LoadingScreen.new()
+	add_child(loading)
 	world = WorldBuilder.new()
+	world.progress.connect(loading.update)
 	add_child(world)
-	if not world.build("res://data/%s" % place, tuning):
+	if not await world.build("res://data/%s" % place, tuning):
 		push_error("No readable data in res://data/%s" % place)
 		get_tree().quit(1)
 		return
@@ -41,9 +47,13 @@ func _ready() -> void:
 	camera = ChaseCamera.new()
 	add_child(camera)
 	camera.setup(tuning, world, bike)
+	world.look_rig.attach_post(camera)
+	loading.queue_free()
+	print("LAUNCH world build %s ms" % [world.stats])
 	hud = Hud.new()
 	add_child(hud)
 	hud.setup(bike, lap)
+	add_child(DebugOverlay.new())
 	panel = TuningPanel.new()
 	var layer := CanvasLayer.new()
 	layer.layer = 5
@@ -52,11 +62,15 @@ func _ready() -> void:
 	panel.setup(tuning)
 	if args.has("shots"):
 		add_child(ShotsDriver.new().configured(self, args.shots))
+	elif args.has("tour"):
+		add_child(TourDriver.new().configured(self, str(args.tour)))
 	elif args.has("autopilot"):
 		add_child(AutopilotDriver.new().configured(self))
 
 
 func _physics_process(dt: float) -> void:
+	if hud == null:
+		return  # the world is still building
 	sim_time += dt
 	hud.sim_time = sim_time
 	lap.update(world.route.route_progress(bike.state.x, bike.state.z), sim_time)
