@@ -49,3 +49,12 @@ func test_slow_into_the_same_corner_does_not_brake() -> void:
 func test_in_the_corner_it_steers_right() -> void:
 	var s := BikeState.at(399.0, 0.0, PI / 2.0, 7.0)
 	assert_gt(Autopilot.decide(s, _route(true), t).steer, 0.2)
+
+
+func test_progress_does_not_jump_when_the_route_doubles_back() -> void:
+	var r := _route(true)
+	var s := BikeState.at(100.0, 0.0, PI / 2.0, 8.0)
+	var d := Autopilot.decide(s, r, t, 250.0, 1.0 / 60.0)  # a stale hint far from the nearest point
+	assert_almost_eq(d.progress, 250.1333, 0.01)
+	var near := Autopilot.decide(s, r, t, 99.0, 1.0 / 60.0)
+	assert_almost_eq(near.progress, 100.0, 0.5)

@@ -7,18 +7,32 @@ extends RefCounted
 const GRAVITY := 9.81
 const LOOK_BASE_M := 5.0
 const LOOK_PER_MS := 0.7
-const COMFORT_LATERAL := 5.0  # m/s^2 it is happy to corner at
-const BRAKE_FRACTION := 0.8  # share of the bike's braking it plans on
-const SCAN_STEP_M := 6.0
-const SCAN_AHEAD_M := 90.0
-const CURVATURE_SPAN_M := 6.0
+const COMFORT_LATERAL := 4.0  # m/s^2 it is happy to corner at
+const BRAKE_FRACTION := 0.5  # share of the bike's braking it plans on
+const SCAN_STEP_M := 3.0
+const SCAN_AHEAD_M := 120.0
+const CURVATURE_SPAN_M := 4.0
+const MIN_CORNER_SPEED_MS := 2.0  # even a hairpin is taken at a walking-plus pace, never a stop
+const TURN_IN_M := 12.0  # the rider starts turning this far before a corner, so be slow by then
+const MAX_PROGRESS_JUMP_M := 8.0
 const PROPORTIONAL_GAIN := 0.6
 
 
-## {pedal, sprint, brake, steer}
-static func decide(s: BikeState, route: Route, t: Tuning) -> Dictionary:
-	var progress := route.route_progress(s.x, s.z)
-	return {"pedal": 1.0, "sprint": false, "brake": _brake(s, route, t, progress), "steer": _steer(s, route, t, progress)}
+## {pedal, sprint, brake, steer, progress}. Pass the previous call's progress and the tick length so
+## a hairpin, where the loop passes close to itself, cannot make the rider's place jump along the route.
+static func decide(s: BikeState, route: Route, t: Tuning, last_progress: float = -1.0, dt: float = 0.0) -> Dictionary:
+	var progress := _progress(s, route, last_progress, dt)
+	return {"pedal": 1.0, "sprint": false, "brake": _brake(s, route, t, progress), "steer": _steer(s, route, t, progress), "progress": progress}
+
+
+static func _progress(s: BikeState, route: Route, last: float, dt: float) -> float:
+	var nearest := route.route_progress(s.x, s.z)
+	if last < 0.0:
+		return nearest
+	var length := route.length()
+	var expected := fposmod(last + s.speed * dt, length)
+	var jump := fposmod(nearest - expected + length * 0.5, length) - length * 0.5
+	return expected if absf(jump) > MAX_PROGRESS_JUMP_M else nearest
 
 
 static func _steer(s: BikeState, route: Route, t: Tuning, progress: float) -> float:
@@ -39,8 +53,8 @@ static func _brake(s: BikeState, route: Route, t: Tuning, progress: float) -> fl
 	while d <= SCAN_AHEAD_M:
 		var curvature := _curvature(route, progress + d)
 		if curvature > 0.0:
-			var allowed_sq := COMFORT_LATERAL / curvature
-			if s.speed * s.speed > allowed_sq + 2.0 * decel * d:
+			var allowed_sq := maxf(COMFORT_LATERAL / curvature, MIN_CORNER_SPEED_MS * MIN_CORNER_SPEED_MS)
+			if s.speed * s.speed > allowed_sq + 2.0 * decel * maxf(d - TURN_IN_M, 0.0):
 				return 1.0
 		d += SCAN_STEP_M
 	return 0.0
