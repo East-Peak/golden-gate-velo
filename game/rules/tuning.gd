@@ -82,6 +82,10 @@ const MIN_BLEND_GAP_MS := 0.5  # the low-speed steering blend always spans at le
 ## Height fog pools below this altitude: marine haze lying in the low ground.
 @export_range(0.0, 120.0, 1.0) var fog_height_m: float = 12.0
 @export_range(0.0, 0.02, 0.0001) var fog_height_density: float = 0.003
+## The height haze thins as the camera rises and is gone at this height above the ground (0 = never).
+@export_range(0.0, 600.0, 5.0) var fog_height_fade_m: float = 150.0
+## Share of the distance haze that remains once the camera is above the fade height.
+@export_range(0.0, 1.0, 0.01) var fog_aerial_share: float = 0.3
 @export_range(0.0, 1.0, 0.01) var outline_strength: float = 0.75
 @export_range(0.5, 6.0, 0.1) var outline_width: float = 1.25
 ## 0 or 1 is smooth light; 2 to 8 are soft bands.

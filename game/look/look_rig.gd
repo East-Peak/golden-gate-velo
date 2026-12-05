@@ -15,9 +15,12 @@ const POST_SHADER := "post_outline_grade"
 var sun: DirectionalLight3D
 var env: Environment
 var _post: MeshInstance3D
+var _tuning: Tuning
+var _camera: Camera3D
 
 
 func setup(parent: Node, tuning: Tuning) -> void:
+	_tuning = tuning
 	sun = DirectionalLight3D.new()
 	sun.name = "Sun"
 	sun.light_color = SUN_COLOR
@@ -61,9 +64,8 @@ func apply_tuning(t: Tuning) -> void:
 	var fill := FILL_NEUTRAL.lerp(FILL_COOL, t.shadow_coolness) * t.sky_fill_energy
 	RenderingServer.global_shader_parameter_set("look_sky_fill", Vector3(fill.r, fill.g, fill.b))
 	RenderingServer.global_shader_parameter_set("look_exposure", t.exposure)
-	env.fog_density = t.fog_density
 	env.fog_height = t.fog_height_m
-	env.fog_height_density = t.fog_height_density
+	_apply_haze()
 	var to_sun := sun.transform.basis.z
 	RenderingServer.global_shader_parameter_set("look_sun_dir", to_sun)
 	Look.apply_tuning(t)
@@ -82,3 +84,26 @@ func attach_post(camera: Camera3D) -> void:
 	_post.extra_cull_margin = 16384.0
 	_post.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	camera.add_child(_post)
+	_camera = camera
+
+
+func _process(_dt: float) -> void:
+	if _camera != null:
+		_apply_haze()
+
+
+## Both hazes thin as the camera climbs out of the low ground: the height layer entirely, the
+## distance haze down to Tuning.fog_aerial_share.
+func _apply_haze() -> void:
+	var scale := _haze_scale()
+	env.fog_density = _tuning.fog_density * lerpf(_tuning.fog_aerial_share, 1.0, scale)
+	env.fog_height_density = _tuning.fog_height_density * scale
+
+
+func _haze_scale() -> float:
+	if _camera == null:
+		return 1.0
+	var world := get_parent() as WorldBuilder
+	var p := _camera.global_position
+	var ground := world.visual_y(world.height_field.height_at(p.x, p.z))
+	return HazeAltitude.height_scale(p.y - ground, _tuning.fog_height_fade_m)
