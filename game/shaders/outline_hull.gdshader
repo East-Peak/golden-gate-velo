@@ -1,17 +1,21 @@
 // Inverted-hull outline as next_pass of a lit material. Closed meshes only. Constant pixel
 // width grown in clip space, fading to nothing with distance. Smoothed normals live in CUSTOM0.
+// near_cut_m drops hull fragments close to the camera: a chase camera that ends up inside a
+// canopy would otherwise see the hull's inner faces as a black wall.
 shader_type spatial;
 render_mode unshaded, cull_front, blend_mix, depth_draw_never;
 global uniform float look_exag;
 global uniform float look_outline_strength;
 global uniform float look_outline_width;
 
-uniform vec4 outline_color : source_color = vec4(0.08, 0.07, 0.11, 1.0);
+uniform vec3 outline_color = vec3(0.08, 0.07, 0.11);  // display values: hulls draw after the post pass
 uniform float fade_start = 50.0;
 uniform float fade_end = 380.0;
 uniform float min_width_px = 0.45;
 uniform bool use_smooth_normal = false;
 uniform int exag_mode = 0;
+uniform float near_cut_m = 0.0;
+varying float v_dist;
 
 void vertex() {
 	if (exag_mode == 1) {
@@ -30,10 +34,14 @@ void vertex() {
 	vec2 dir = (PROJECTION_MATRIX * vec4(nv, 0.0)).xy;
 	dir = dir / max(length(dir), 0.0001);
 	clip.xy += dir * (w * 2.0 / VIEWPORT_SIZE) * clip.w;
+	v_dist = dist;
 	POSITION = look_outline_strength <= 0.0 ? vec4(2.0, 2.0, 2.0, 1.0) : clip;
 }
 
 void fragment() {
-	ALBEDO = outline_color.rgb;
+	if (v_dist < near_cut_m) {
+		discard;
+	}
+	ALBEDO = outline_color;
 	ALPHA = look_outline_strength;
 }

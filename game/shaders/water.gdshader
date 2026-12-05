@@ -5,6 +5,7 @@ shader_type spatial;
 render_mode specular_disabled, fog_disabled;
 global uniform float look_fog_density;
 global uniform vec3 look_fog_color;
+global uniform vec3 look_sun_dir;
 
 uniform sampler2D height_tex : filter_linear, repeat_disable;
 uniform sampler2D noise_tex : filter_linear, repeat_enable;
@@ -13,7 +14,6 @@ uniform vec3 shallow_color : source_color = vec3(0.36, 0.70, 0.68);
 uniform vec3 mid_color : source_color = vec3(0.20, 0.52, 0.64);
 uniform vec3 deep_color : source_color = vec3(0.12, 0.38, 0.54);
 uniform vec3 sky_color : source_color = vec3(0.70, 0.82, 0.92);
-uniform vec3 sun_dir = vec3(0.5, 0.4, 0.3);
 varying vec3 v_pos;
 
 void vertex() {
@@ -41,7 +41,7 @@ void fragment() {
 	float grazing = pow(1.0 - clamp(view_world.y, 0.0, 1.0), 4.0);
 	col = mix(col, sky_color, grazing * 0.55);
 	vec3 refl = reflect(-view_world, normalize(vec3((n2 - 0.5) * 0.35, 1.0, (n1 - 0.5) * 0.35)));
-	float glint = pow(max(dot(refl, normalize(sun_dir)), 0.0), 60.0);
+	float glint = pow(max(dot(refl, normalize(look_sun_dir)), 0.0), 60.0);
 	col += vec3(1.0, 0.82, 0.55) * glint * 0.9;
 	// own haze: the sea runs to the horizon and must end in the same color as the sky
 	float dist = length(VERTEX);

@@ -8,6 +8,10 @@ const SHADER_DIR := "res://game/shaders/"
 const EXAG_NONE := 0
 const EXAG_INSTANCE := 1
 const EXAG_VERTEX := 2
+const HERO_RIM := 0.45
+const FOLIAGE_TRANSLUCENCY := 0.45
+## Tree outlines vanish this close to the camera (a chase camera can sit inside a canopy).
+const TREE_HULL_NEAR_CUT_M := 12.0
 
 static var _cache := {}
 
@@ -22,15 +26,14 @@ static func apply_tuning(t: Tuning) -> void:
 	RenderingServer.global_shader_parameter_set("look_saturation", t.saturation)
 	RenderingServer.global_shader_parameter_set("look_contrast", t.contrast)
 	RenderingServer.global_shader_parameter_set("look_fog_density", t.fog_density)
-	var fill := LookRig.AMBIENT * t.ambient_energy * LookRig.FILL_SCALE
-	RenderingServer.global_shader_parameter_set("look_fill", Vector3(fill.r, fill.g, fill.b))
 
 
 static func shader(name: String) -> Shader:
 	return load(SHADER_DIR + name + ".gdshader")
 
 
-## A flat-colored lit material with a thin outline: bike, rider, props. Closed meshes only.
+## A flat-colored lit material with a thin outline for the bike and rider, the one thing always on
+## screen: a stronger warm rim than the world so he reads against any ground. Closed meshes only.
 static func material(color: Color) -> Material:
 	var key := "flat" + color.to_html()
 	if not _cache.has(key):
@@ -38,6 +41,7 @@ static func material(color: Color) -> Material:
 		m.shader = shader("toon")
 		m.set_shader_parameter("albedo", color)
 		m.set_shader_parameter("use_vertex_color", false)
+		m.set_shader_parameter("rim_strength", HERO_RIM)
 		m.next_pass = hull(false, EXAG_NONE)
 		_cache[key] = m
 	return _cache[key]
@@ -54,6 +58,23 @@ static func vertex_color_material(exag_mode: int = EXAG_NONE, outlined: bool = f
 		m.set_shader_parameter("color_from_uv", exag_mode == EXAG_INSTANCE)
 		if outlined:
 			m.next_pass = hull(smooth_normals, exag_mode)
+		_cache[key] = m
+	return _cache[key]
+
+
+## Instanced trees: color from the mesh UVs tinted per instance, lifted with the exaggeration,
+## sun glowing through the shaded side. `outlined` adds the hull (near models only).
+static func tree_material(outlined: bool) -> Material:
+	var key := "tree%s" % outlined
+	if not _cache.has(key):
+		var m := ShaderMaterial.new()
+		m.shader = shader("toon")
+		m.set_shader_parameter("exag_mode", EXAG_INSTANCE)
+		m.set_shader_parameter("color_from_uv", true)
+		m.set_shader_parameter("translucency", FOLIAGE_TRANSLUCENCY)
+		if outlined:
+			m.next_pass = hull(true, EXAG_INSTANCE).duplicate()
+			m.next_pass.set_shader_parameter("near_cut_m", TREE_HULL_NEAR_CUT_M)
 		_cache[key] = m
 	return _cache[key]
 
@@ -79,6 +100,15 @@ static func wall_material() -> Material:
 	return _cache["wall"]
 
 
+## The soft multiply ellipse under the bike.
+static func contact_shadow_material() -> Material:
+	if not _cache.has("contact"):
+		var m := ShaderMaterial.new()
+		m.shader = shader("contact_shadow")
+		_cache["contact"] = m
+	return _cache["contact"]
+
+
 static func marking_material() -> Material:
 	if not _cache.has("marking"):
 		var m := ShaderMaterial.new()
@@ -100,11 +130,10 @@ static func terrain_material(ground: Texture2D, groves: Texture2D, roads: Textur
 	return m
 
 
-static func water_material(height: Texture2D, noise: Texture2D, rect: Vector4, sun_dir: Vector3) -> Material:
+static func water_material(height: Texture2D, noise: Texture2D, rect: Vector4) -> Material:
 	var m := ShaderMaterial.new()
 	m.shader = shader("water")
 	m.set_shader_parameter("height_tex", height)
 	m.set_shader_parameter("noise_tex", noise)
 	m.set_shader_parameter("height_rect", rect)
-	m.set_shader_parameter("sun_dir", sun_dir)
 	return m

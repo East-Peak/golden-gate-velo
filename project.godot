@@ -122,10 +122,6 @@ look_exag={
 "type": "float",
 "value": 1.2
 }
-look_shadow_tint={
-"type": "vec3",
-"value": Vector3(0.58, 0.60, 0.76)
-}
 look_outline_strength={
 "type": "float",
 "value": 0.75
@@ -144,13 +140,21 @@ look_contrast={
 }
 look_fog_density={
 "type": "float",
-"value": 0.00022
+"value": 0.00011
+}
+look_sky_fill={
+"type": "vec3",
+"value": Vector3(0.36, 0.39, 0.47)
+}
+look_sun_dir={
+"type": "vec3",
+"value": Vector3(0.9, 0.4, 0.2)
+}
+look_exposure={
+"type": "float",
+"value": 0.8
 }
 look_fog_color={
 "type": "vec3",
 "value": Vector3(0.8, 0.86, 0.9)
-}
-look_fill={
-"type": "vec3",
-"value": Vector3(0.2, 0.22, 0.3)
 }

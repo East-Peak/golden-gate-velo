@@ -1,13 +1,15 @@
 class_name LookRig
 extends Node
 ## The scene-wide look: stylized sky, marine haze (exponential + height fog tinted to the horizon),
-## the warm low sun with soft shadows, and the full-screen outline + grade pass that rides on the
-## camera. Sliders from Tuning are applied live.
+## the warm low sun with soft shadows, the cool sky fill, and the full-screen outline + grade pass
+## that rides on the camera. Sliders from Tuning are applied live.
 
-const HORIZON := Color(0.80, 0.86, 0.90)
-const SUN_COLOR := Color(1.0, 0.80, 0.58)
-const AMBIENT := Color(0.82, 0.88, 1.0)
-const FILL_SCALE := 1.5  # sky fill as a share of the ambient color and energy
+const HORIZON := Color(0.79, 0.85, 0.90)
+const SUN_COLOR := Color(1.0, 0.86, 0.68)
+## Sky fill hue: neutral overcast gray at shadow_coolness 0, clear-sky blue-violet at 1.
+const FILL_NEUTRAL := Color(0.86, 0.86, 0.86)
+const FILL_COOL := Color(0.62, 0.72, 1.0)
+const SHADOW_DISTANCE_M := 220.0
 const POST_SHADER := "post_outline_grade"
 
 var sun: DirectionalLight3D
@@ -21,9 +23,9 @@ func setup(parent: Node, tuning: Tuning) -> void:
 	sun.light_color = SUN_COLOR
 	sun.shadow_enabled = true
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
-	sun.directional_shadow_max_distance = 380.0
-	sun.directional_shadow_split_1 = 0.22
-	sun.shadow_bias = 0.08
+	sun.directional_shadow_max_distance = SHADOW_DISTANCE_M
+	sun.directional_shadow_split_1 = 0.18
+	sun.shadow_bias = 0.06
 	sun.shadow_normal_bias = 1.2
 	sun.shadow_blur = 1.5
 	sun.light_angular_distance = 0.0
@@ -37,15 +39,14 @@ func setup(parent: Node, tuning: Tuning) -> void:
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = AMBIENT
-	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	env.tonemap_exposure = 1.0
+	env.ambient_light_energy = 0.0  # the sky fill is added per surface (look_sky_fill)
+	env.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
+	env.tonemap_mode = Environment.TONE_MAPPER_LINEAR  # the post pass is the display transform
 	env.fog_enabled = true
 	env.fog_mode = Environment.FOG_MODE_EXPONENTIAL
 	env.fog_light_color = HORIZON
-	env.fog_sun_scatter = 0.25
+	env.fog_sun_scatter = 0.18
 	env.fog_sky_affect = 0.0
-	env.fog_height_density = 0.004
 	var we := WorldEnvironment.new()
 	we.environment = env
 	parent.add_child(we)
@@ -57,15 +58,15 @@ func setup(parent: Node, tuning: Tuning) -> void:
 func apply_tuning(t: Tuning) -> void:
 	sun.rotation_degrees = Vector3(-t.sun_elevation_deg, t.sun_azimuth_deg, 0.0)
 	sun.light_energy = t.sun_energy
-	env.ambient_light_energy = 0.0  # the fill is added per surface (look_fill), not by the engine
+	var fill := FILL_NEUTRAL.lerp(FILL_COOL, t.shadow_coolness) * t.sky_fill_energy
+	RenderingServer.global_shader_parameter_set("look_sky_fill", Vector3(fill.r, fill.g, fill.b))
+	RenderingServer.global_shader_parameter_set("look_exposure", t.exposure)
 	env.fog_density = t.fog_density
 	env.fog_height = t.fog_height_m
+	env.fog_height_density = t.fog_height_density
+	var to_sun := sun.transform.basis.z
+	RenderingServer.global_shader_parameter_set("look_sun_dir", to_sun)
 	Look.apply_tuning(t)
-
-
-## Direction toward the sun, for shaders that sparkle toward it.
-func sun_direction() -> Vector3:
-	return sun.global_transform.basis.z
 
 
 func attach_post(camera: Camera3D) -> void:

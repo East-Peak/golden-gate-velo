@@ -64,11 +64,16 @@ extends Resource
 @export_range(5.0, 85.0, 1.0) var sun_elevation_deg: float = 24.0
 ## Compass bearing the sun shines from, as a light yaw: 285 is a warm west-south-west afternoon.
 @export_range(0.0, 360.0, 1.0) var sun_azimuth_deg: float = 285.0
-@export_range(0.0, 3.0, 0.05) var sun_energy: float = 1.9
-@export_range(0.0, 2.0, 0.05) var ambient_energy: float = 1.0
-@export_range(0.0, 0.004, 0.00001) var fog_density: float = 0.00022
+## The three light terms: the warm sun, the even sky fill, and how blue the shade turns.
+@export_range(0.0, 3.0, 0.05) var sun_energy: float = 2.7
+@export_range(0.0, 1.5, 0.01) var sky_fill_energy: float = 0.42
+@export_range(0.0, 1.0, 0.01) var shadow_coolness: float = 0.6
+## Camera exposure before the filmic tonemap.
+@export_range(0.3, 2.0, 0.01) var exposure: float = 0.8
+@export_range(0.0, 0.004, 0.00001) var fog_density: float = 0.00011
 ## Height fog pools below this altitude: marine haze lying in the low ground.
-@export_range(0.0, 120.0, 1.0) var fog_height_m: float = 22.0
+@export_range(0.0, 120.0, 1.0) var fog_height_m: float = 12.0
+@export_range(0.0, 0.02, 0.0001) var fog_height_density: float = 0.003
 @export_range(0.0, 1.0, 0.01) var outline_strength: float = 0.75
 @export_range(0.5, 6.0, 0.1) var outline_width: float = 1.25
 ## 0 or 1 is smooth light; 2 to 8 are soft bands.
