@@ -13,6 +13,7 @@ var _cum: PackedFloat64Array
 var _road_index := SegmentIndex.new()
 var _route_index := SegmentIndex.new()
 var _areas: AreaGrid
+var _max_half_width: float = 0.0
 
 
 static func load_dir(dir: String) -> Route:
@@ -31,6 +32,8 @@ static func from_data(roads_: Array, route: Dictionary, areas: Array, bounds: Re
 	var r := Route.new()
 	r.roads = roads_
 	r.drops = route.get("drops", [])
+	for road in roads_:
+		r._max_half_width = maxf(r._max_half_width, float(road.width_m) * 0.5)
 	for i in roads_.size():
 		var pts := PackedVector2Array()
 		var ys := PackedFloat32Array()
@@ -54,8 +57,22 @@ func length() -> float:
 
 func nearest_road(x: float, z: float, max_dist: float = INF) -> RoadHit:
 	var n := _road_index.nearest(Vector2(x, z), max_dist)
-	if n.is_empty():
-		return null
+	return null if n.is_empty() else _hit(n)
+
+
+## The road whose edge is nearest (smallest distance minus half-width, negative when inside it),
+## among every road close enough to matter; null when none is. A wide road further from its
+## centerline can be nearer the point than a narrow one, which nearest_road would pick.
+func road_edge_hit(x: float, z: float) -> RoadHit:
+	var best: RoadHit = null
+	for n in _road_index.within(Vector2(x, z), _max_half_width):
+		var hit := _hit(n)
+		if best == null or hit.dist - hit.half_width < best.dist - best.half_width:
+			best = hit
+	return best
+
+
+func _hit(n: Dictionary) -> RoadHit:
 	var road: Dictionary = roads[n.owner]
 	var s: int = n.segment
 	var a := _road_index.seg_a[s]
@@ -99,7 +116,7 @@ func heading_at(dist: float) -> float:
 
 
 func surface_at(x: float, z: float) -> Surface.Kind:
-	var hit := nearest_road(x, z, 40.0)
+	var hit := road_edge_hit(x, z)
 	if hit != null and hit.dist <= hit.half_width:
 		return Surface.Kind.PAVED
 	return _areas.kind_at(x, z)

@@ -43,7 +43,9 @@ func _physics_process(dt: float) -> void:
 	_press("steer_right", maxf(d.steer, 0.0))
 	_press("steer_left", maxf(-d.steer, 0.0))
 	_elapsed += dt
-	var hit := route.nearest_road(bike.state.x, bike.state.z)
+	var hit := route.road_edge_hit(bike.state.x, bike.state.z)
+	if hit == null:
+		hit = route.nearest_road(bike.state.x, bike.state.z)
 	var off := hit.dist if hit != null else INF
 	var half := hit.half_width if hit != null else 0.0
 	if off - half > _worst_excess:

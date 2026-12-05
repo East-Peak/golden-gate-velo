@@ -91,3 +91,34 @@ func test_lookup_stays_fast_on_the_testhill() -> void:
 		r.nearest_road(-500.0 + i * 0.5, 100.0 - i * 0.2)
 		r.surface_at(i * 0.4 - 300.0, i * 0.3 - 200.0)
 	assert_lt(Time.get_ticks_usec() - t0, 4000000, "4000 queries, about a millisecond each at worst on a loaded machine")
+
+
+func _two_roads() -> Route:
+	var roads := [
+		{"id": "narrow", "name": "N", "kind": "path", "width_m": 3.0, "surface": "asphalt", "points": [[0, 0, 0], [100, 0, 0]]},
+		{"id": "wide", "name": "W", "kind": "primary", "width_m": 10.0, "surface": "asphalt", "points": [[0, 0, 4], [100, 0, 4]]},
+	]
+	var route := {"name": "r", "length_m": 100.0, "climb_m": 0.0, "points": [[0, 0, 0], [100, 0, 0]], "cum_dist": [0.0, 100.0], "drops": []}
+	return Route.from_data(roads, route, [], Rect2(-50, -50, 400, 400))
+
+
+func test_a_point_inside_a_wider_but_farther_road_is_paved() -> void:
+	var r := _two_roads()
+	assert_eq(r.nearest_road(50.0, 1.8).road_id, "narrow", "the narrow centerline is nearer")
+	assert_eq(r.surface_at(50.0, 1.8), Surface.Kind.PAVED, "but the point is inside the wide road (2.2 m away, half-width 5)")
+	assert_eq(r.surface_at(50.0, 8.9), Surface.Kind.PAVED)
+	assert_eq(r.surface_at(50.0, 9.5), Surface.Kind.GRASS)
+	assert_eq(r.surface_at(50.0, -1.6), Surface.Kind.GRASS)
+
+
+func test_road_edge_hit_is_the_road_whose_edge_is_nearest() -> void:
+	var hit := _two_roads().road_edge_hit(50.0, 1.8)
+	assert_eq(hit.road_id, "wide")
+	assert_almost_eq(hit.dist - hit.half_width, -2.8, 0.001)
+	assert_null(_two_roads().road_edge_hit(50.0, 60.0))
+
+
+func test_presidio_point_on_a_wide_road_beside_a_narrow_one_is_paved() -> void:
+	var r := Route.load_dir("res://data/presidio")
+	assert_not_null(r)
+	assert_eq(r.surface_at(348.192, -7.945), Surface.Kind.PAVED, "near Fisher Loop: was graded as grass")

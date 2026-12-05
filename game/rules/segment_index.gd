@@ -32,14 +32,38 @@ func nearest(p: Vector2, max_dist: float = INF) -> Dictionary:
 		for key in _ring_keys(cx, cy, r):
 			var segs: PackedInt32Array = _cells.get(key, PackedInt32Array())
 			for s in segs:
-				var ab := seg_b[s] - seg_a[s]
-				var t := clampf((p - seg_a[s]).dot(ab) / ab.length_squared(), 0.0, 1.0)
-				var d := p.distance_to(seg_a[s] + ab * t)
-				if d < best_d:
-					best_d = d
-					best = {"segment": s, "owner": seg_owner[s], "t": t, "point": seg_a[s] + ab * t, "dist": d}
+				var hit := _project(p, s)
+				if hit.dist < best_d:
+					best_d = hit.dist
+					best = hit
 		r += 1
 	return best if best_d <= max_dist else {}
+
+
+## Every segment within radius of p, as the same dictionaries nearest() returns (unordered).
+func within(p: Vector2, radius: float) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var seen := {}
+	var cx := floori(p.x / CELL)
+	var cy := floori(p.y / CELL)
+	var rings := ceili(radius / CELL) + 1
+	for r in rings + 1:
+		for key in _ring_keys(cx, cy, r):
+			for s in _cells.get(key, PackedInt32Array()):
+				if seen.has(s):
+					continue
+				seen[s] = true
+				var hit := _project(p, s)
+				if hit.dist <= radius:
+					out.append(hit)
+	return out
+
+
+func _project(p: Vector2, s: int) -> Dictionary:
+	var ab := seg_b[s] - seg_a[s]
+	var t := clampf((p - seg_a[s]).dot(ab) / ab.length_squared(), 0.0, 1.0)
+	var point := seg_a[s] + ab * t
+	return {"segment": s, "owner": seg_owner[s], "t": t, "point": point, "dist": p.distance_to(point)}
 
 
 func _add_segment(owner: int, a: Vector2, b: Vector2) -> void:
