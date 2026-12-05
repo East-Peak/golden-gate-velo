@@ -14,6 +14,8 @@ uniform bool color_from_uv = false;
 uniform float rim_strength = 0.10;
 // Foliage: sun glowing through the canopy on its shaded side, weaker where other trees shade it.
 uniform float translucency = 0.0;
+// Sky fill multiplier on the side out of the sun, for dark bark and foliage.
+uniform float shade_fill = 1.0;
 varying vec4 v_color;
 
 void vertex() {
@@ -37,7 +39,7 @@ void fragment() {
 }
 
 void light() {
-	DIFFUSE_LIGHT += toon_diffuse(NORMAL, LIGHT, LIGHT_COLOR, ATTENUATION, VIEW, rim_strength);
+	DIFFUSE_LIGHT += toon_diffuse(NORMAL, LIGHT, LIGHT_COLOR, ATTENUATION, VIEW, rim_strength, shade_fill);
 	float through = max(-dot(NORMAL, LIGHT), 0.0) * mix(0.35, 1.0, ATTENUATION);
 	DIFFUSE_LIGHT += LIGHT_COLOR / 3.14159265 * translucency * through;
 }

@@ -10,6 +10,8 @@ const EXAG_INSTANCE := 1
 const EXAG_VERTEX := 2
 const HERO_RIM := 0.45
 const FOLIAGE_TRANSLUCENCY := 0.45
+## Trees are dark albedo: their shaded side gets this many times the ground's sky fill.
+const TREE_SHADE_FILL := 2.2
 ## Tree outlines vanish this close to the camera (a chase camera can sit inside a canopy).
 const TREE_HULL_NEAR_CUT_M := 12.0
 
@@ -72,6 +74,7 @@ static func tree_material(outlined: bool) -> Material:
 		m.set_shader_parameter("exag_mode", EXAG_INSTANCE)
 		m.set_shader_parameter("color_from_uv", true)
 		m.set_shader_parameter("translucency", FOLIAGE_TRANSLUCENCY)
+		m.set_shader_parameter("shade_fill", TREE_SHADE_FILL)
 		if outlined:
 			m.next_pass = hull(true, EXAG_INSTANCE).duplicate()
 			m.next_pass.set_shader_parameter("near_cut_m", TREE_HULL_NEAR_CUT_M)

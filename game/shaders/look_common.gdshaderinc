@@ -19,8 +19,9 @@ vec3 to_linear(vec3 c) {
 }
 
 // Banded sun: band_count < 2 is smooth wrapped Lambert; 2..8 soft bands. rim adds a warm edge
-// on the sunlit side (the rider gets more than the world).
-vec3 toon_diffuse(vec3 normal, vec3 light_dir, vec3 light_color, float atten, vec3 view_dir, float rim_strength) {
+// on the sunlit side (the rider gets more than the world). shade_fill scales the sky fill on the
+// side out of the sun (1 = as is): dark bark needs more than a pale ground to read as brown.
+vec3 toon_diffuse(vec3 normal, vec3 light_dir, vec3 light_color, float atten, vec3 view_dir, float rim_strength, float shade_fill) {
 	float n = max(look_band_count, 2.0);
 	// wrapped Lambert: a low sun still lights flat ground, and the terminator is soft
 	float x = clamp(dot(normal, light_dir) * 0.72 + 0.28, 0.0, 0.9999) * atten;
@@ -31,5 +32,5 @@ vec3 toon_diffuse(vec3 normal, vec3 light_dir, vec3 light_color, float atten, ve
 	level = look_band_count < 2.0 ? x : level;
 	vec3 sun = light_color / 3.14159265;
 	float rim = pow(1.0 - clamp(dot(normal, view_dir), 0.0, 1.0), 3.0) * level * rim_strength;
-	return sun * level + look_sky_fill + vec3(1.0, 0.90, 0.72) * rim * sun;
+	return sun * level + look_sky_fill * mix(shade_fill, 1.0, level) + vec3(1.0, 0.90, 0.72) * rim * sun;
 }

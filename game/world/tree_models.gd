@@ -8,7 +8,9 @@ extends RefCounted
 ##   NEAR  the full model, outlined, for the first ~150 m
 ##   MID   two masses and a trunk, a few dozen triangles
 ##   FAR   one generic crown shared by every kind, shaped and colored per instance (far_shape)
-## Instanced meshes carry their color in UV (r, g) and UV2.x (b); the instance color is a tint.
+## Instanced meshes carry their color in UV (r, g) and UV2.x (b) and no vertex COLOR: the engine
+## multiplies the instance color with it, which squared the tint and turned shaded foliage black.
+## The instance color is a tint.
 ## All meshes are closed and carry smooth normals in CUSTOM0 for the outline hull.
 
 enum Kind { CYPRESS, PINE, EUCALYPTUS, STREET, SHRUB }
@@ -134,13 +136,11 @@ static func _build(kind: int, lod: int) -> ArrayMesh:
 class _Builder:
 	var verts := PackedVector3Array()
 	var normals := PackedVector3Array()
-	var colors := PackedColorArray()
 	var indices := PackedInt32Array()
 	var uvs := PackedVector2Array()
 	var uv2s := PackedVector2Array()
 
 	func _color(c: Color) -> void:
-		colors.append(c)
 		uvs.append(Vector2(c.r, c.g))
 		uv2s.append(Vector2(c.b, 0.0))
 
@@ -194,7 +194,6 @@ class _Builder:
 		arrays.resize(Mesh.ARRAY_MAX)
 		arrays[Mesh.ARRAY_VERTEX] = verts
 		arrays[Mesh.ARRAY_NORMAL] = normals
-		arrays[Mesh.ARRAY_COLOR] = colors
 		arrays[Mesh.ARRAY_TEX_UV] = uvs
 		arrays[Mesh.ARRAY_TEX_UV2] = uv2s
 		arrays[Mesh.ARRAY_INDEX] = indices
