@@ -30,7 +30,7 @@ void vertex() {
 
 void fragment() {
 	ALBEDO = albedo.rgb * v_color.rgb;
-	EMISSION = ALBEDO * emission_boost;
+	EMISSION = ALBEDO * (emission_boost + look_fill);
 	ROUGHNESS = 1.0;
 	SPECULAR = 0.0;  // no sky reflection: fresnel at grazing angles would wash the horizon
 }

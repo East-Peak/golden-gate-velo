@@ -11,11 +11,11 @@ enum Kind { CYPRESS, PINE, EUCALYPTUS, STREET, SHRUB }
 const BARK := Color(0.30, 0.22, 0.17)
 const BARK_GUM := Color(0.62, 0.58, 0.52)
 const CANOPY := {
-	Kind.CYPRESS: [Color(0.10, 0.25, 0.14), Color(0.22, 0.40, 0.19)],
-	Kind.PINE: [Color(0.13, 0.28, 0.15), Color(0.27, 0.42, 0.20)],
-	Kind.EUCALYPTUS: [Color(0.22, 0.32, 0.22), Color(0.40, 0.50, 0.34)],
-	Kind.STREET: [Color(0.17, 0.32, 0.14), Color(0.33, 0.47, 0.20)],
-	Kind.SHRUB: [Color(0.20, 0.30, 0.14), Color(0.36, 0.44, 0.20)],
+	Kind.CYPRESS: [Color(0.22, 0.42, 0.20), Color(0.36, 0.58, 0.24)],
+	Kind.PINE: [Color(0.24, 0.45, 0.21), Color(0.40, 0.60, 0.26)],
+	Kind.EUCALYPTUS: [Color(0.30, 0.42, 0.28), Color(0.50, 0.62, 0.40)],
+	Kind.STREET: [Color(0.30, 0.50, 0.20), Color(0.48, 0.64, 0.26)],
+	Kind.SHRUB: [Color(0.26, 0.38, 0.17), Color(0.44, 0.54, 0.24)],
 }
 
 static var _cache := {}

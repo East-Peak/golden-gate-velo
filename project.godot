@@ -150,3 +150,7 @@ look_fog_color={
 "type": "vec3",
 "value": Vector3(0.8, 0.86, 0.9)
 }
+look_fill={
+"type": "vec3",
+"value": Vector3(0.2, 0.22, 0.3)
+}

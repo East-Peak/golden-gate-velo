@@ -22,6 +22,8 @@ static func apply_tuning(t: Tuning) -> void:
 	RenderingServer.global_shader_parameter_set("look_saturation", t.saturation)
 	RenderingServer.global_shader_parameter_set("look_contrast", t.contrast)
 	RenderingServer.global_shader_parameter_set("look_fog_density", t.fog_density)
+	var fill := LookRig.AMBIENT * t.ambient_energy * LookRig.FILL_SCALE
+	RenderingServer.global_shader_parameter_set("look_fill", Vector3(fill.r, fill.g, fill.b))
 
 
 static func shader(name: String) -> Shader:

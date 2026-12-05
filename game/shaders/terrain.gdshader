@@ -43,7 +43,7 @@ void fragment() {
 	meadow = mix(meadow, S(vec3(0.66, 0.60, 0.34)), smoothstep(0.55, 0.85, n2 * 0.6 + n1 * 0.5) * 0.7);
 	meadow *= 0.88 + 0.24 * n3;
 	vec3 lawn = mix(S(vec3(0.30, 0.50, 0.20)), S(vec3(0.36, 0.56, 0.24)), n3) * (0.94 + 0.12 * n4);
-	vec3 wood = mix(S(vec3(0.12, 0.20, 0.11)), S(vec3(0.20, 0.27, 0.13)), n2) * (0.85 + 0.3 * n4);
+	vec3 wood = mix(S(vec3(0.20, 0.30, 0.15)), S(vec3(0.30, 0.38, 0.18)), n2) * (0.85 + 0.3 * n4);
 	vec3 sand = mix(S(vec3(0.84, 0.76, 0.56)), S(vec3(0.90, 0.83, 0.66)), n3) * (0.94 + 0.1 * n4);
 	vec3 earth = mix(S(vec3(0.55, 0.45, 0.32)), S(vec3(0.46, 0.40, 0.33)), n2) * (0.9 + 0.2 * n3);
 	vec3 asphalt_lot = S(vec3(0.27, 0.27, 0.29)) * (0.92 + 0.14 * n3);
@@ -70,8 +70,8 @@ void fragment() {
 	float is_path = step(rd.g, 0.75) * step(0.1, rd.g);
 	float aa = max(fwidth(edge) * 0.8, 0.02);
 	float on_road = 1.0 - smoothstep(-aa, aa, edge);
-	vec3 pave = mix(S(vec3(0.23, 0.23, 0.25)), S(vec3(0.30, 0.30, 0.32)), n3) * (0.94 + 0.1 * n4);
-	pave = mix(pave, S(vec3(0.34, 0.34, 0.35)), smoothstep(-1.3, -0.15, edge) * 0.8);  // worn, lighter shoulders
+	vec3 pave = mix(S(vec3(0.36, 0.36, 0.38)), S(vec3(0.44, 0.44, 0.46)), n3) * (0.94 + 0.1 * n4);
+	pave = mix(pave, S(vec3(0.50, 0.50, 0.50)), smoothstep(-1.3, -0.15, edge) * 0.8);  // worn, lighter shoulders
 	vec3 path_col = mix(S(vec3(0.62, 0.58, 0.50)), S(vec3(0.55, 0.52, 0.47)), n3);
 	pave = mix(pave, path_col, is_path);
 	float verge = (1.0 - smoothstep(0.0, 0.9, edge)) * (1.0 - on_road) * (1.0 - is_path);
@@ -87,6 +87,7 @@ void fragment() {
 
 	ALBEDO = col;
 	ROUGHNESS = 1.0;
+	EMISSION = ALBEDO * look_fill;
 	SPECULAR = 0.0;  // no sky reflection: fresnel at grazing angles would wash the horizon
 }
 

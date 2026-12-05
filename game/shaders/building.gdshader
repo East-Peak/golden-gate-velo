@@ -51,6 +51,7 @@ void fragment() {
 	col = mix(col, avg, in_floors * (1.0 - detail) * 0.35);
 	ALBEDO = col;
 	ROUGHNESS = 1.0;
+	EMISSION = ALBEDO * look_fill;
 	SPECULAR = 0.0;  // no sky reflection: fresnel at grazing angles would wash the horizon
 }
 

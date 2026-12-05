@@ -65,7 +65,7 @@ extends Resource
 ## Compass bearing the sun shines from, as a light yaw: 285 is a warm west-south-west afternoon.
 @export_range(0.0, 360.0, 1.0) var sun_azimuth_deg: float = 285.0
 @export_range(0.0, 3.0, 0.05) var sun_energy: float = 1.9
-@export_range(0.0, 2.0, 0.05) var ambient_energy: float = 0.55
+@export_range(0.0, 2.0, 0.05) var ambient_energy: float = 1.0
 @export_range(0.0, 0.004, 0.00001) var fog_density: float = 0.00022
 ## Height fog pools below this altitude: marine haze lying in the low ground.
 @export_range(0.0, 120.0, 1.0) var fog_height_m: float = 22.0

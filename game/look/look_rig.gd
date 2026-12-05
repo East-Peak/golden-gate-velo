@@ -6,7 +6,8 @@ extends Node
 
 const HORIZON := Color(0.80, 0.86, 0.90)
 const SUN_COLOR := Color(1.0, 0.80, 0.58)
-const AMBIENT := Color(0.60, 0.68, 0.88)
+const AMBIENT := Color(0.82, 0.88, 1.0)
+const FILL_SCALE := 1.5  # sky fill as a share of the ambient color and energy
 const POST_SHADER := "post_outline_grade"
 
 var sun: DirectionalLight3D
@@ -56,7 +57,7 @@ func setup(parent: Node, tuning: Tuning) -> void:
 func apply_tuning(t: Tuning) -> void:
 	sun.rotation_degrees = Vector3(-t.sun_elevation_deg, t.sun_azimuth_deg, 0.0)
 	sun.light_energy = t.sun_energy
-	env.ambient_light_energy = t.ambient_energy
+	env.ambient_light_energy = 0.0  # the fill is added per surface (look_fill), not by the engine
 	env.fog_density = t.fog_density
 	env.fog_height = t.fog_height_m
 	Look.apply_tuning(t)

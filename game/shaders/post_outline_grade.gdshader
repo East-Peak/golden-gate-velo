@@ -19,7 +19,7 @@ uniform float fade_end = 300.0;
 uniform float exposure = 1.04;
 uniform vec3 shadow_cool = vec3(0.485, 0.50, 0.535);
 uniform vec3 highlight_warm = vec3(0.565, 0.51, 0.44);
-uniform float split_strength = 0.55;
+uniform float split_strength = 0.35;
 uniform float vignette = 0.22;
 
 void vertex() {

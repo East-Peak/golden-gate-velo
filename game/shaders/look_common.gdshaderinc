@@ -4,6 +4,7 @@ global uniform float look_band_count;
 global uniform float look_band_softness;
 global uniform float look_exag;
 global uniform vec3 look_shadow_tint;
+global uniform vec3 look_fill;  // sky fill light, added to every surface so shadows stay colored, never black
 
 vec3 S(vec3 c) {
 	return mix(pow((c + 0.055) / 1.055, vec3(2.4)), c / 12.92, vec3(lessThan(c, vec3(0.04045))));
@@ -23,5 +24,5 @@ vec3 toon_diffuse(vec3 albedo, vec3 normal, vec3 light_dir, vec3 light_color, fl
 	vec3 shade = mix(look_shadow_tint, vec3(1.0), level);
 	vec3 lit = albedo * light_color / 3.14159265 * shade;
 	float rim = pow(1.0 - clamp(dot(normal, view_dir), 0.0, 1.0), 3.0) * level;
-	return lit;
+	return lit + vec3(1.0, 0.92, 0.75) * rim * 0.10 * light_color / 3.14159265;
 }
