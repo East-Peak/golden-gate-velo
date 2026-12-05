@@ -9,14 +9,16 @@ const COLLIDE_WITHIN_M := 40.0
 const VISIBLE_M := 1500.0
 const CULL_MARGIN_M := 90.0
 const SKIRT_MIN_M := 3.0
+## The city past the Presidio wall: restrained San Francisco pastels, mostly off-whites.
 const CITY_PASTELS := [
-	Color(0.78, 0.86, 0.88), Color(0.93, 0.80, 0.70), Color(0.86, 0.90, 0.78), Color(0.95, 0.90, 0.70),
-	Color(0.88, 0.76, 0.82), Color(0.80, 0.80, 0.86), Color(0.92, 0.92, 0.90), Color(0.74, 0.82, 0.74),
+	Color(0.82, 0.86, 0.87), Color(0.91, 0.83, 0.75), Color(0.86, 0.88, 0.80), Color(0.92, 0.89, 0.78),
+	Color(0.87, 0.80, 0.82), Color(0.82, 0.82, 0.86), Color(0.92, 0.92, 0.90), Color(0.92, 0.91, 0.86),
 ]
 const CITY_ROOFS := [Color(0.38, 0.36, 0.36), Color(0.46, 0.40, 0.36), Color(0.32, 0.34, 0.37)]
+## Presidio: cream stucco and white clapboard, with the red-brick barracks of the Main Post.
 const PRESIDIO_WALLS := [
-	Color(0.90, 0.84, 0.70), Color(0.90, 0.84, 0.70), Color(0.90, 0.84, 0.70), Color(0.92, 0.91, 0.87),
-	Color(0.92, 0.91, 0.87), Color(0.60, 0.29, 0.23), Color(0.62, 0.31, 0.24), Color(0.85, 0.75, 0.52),
+	Color(0.91, 0.87, 0.77), Color(0.91, 0.87, 0.77), Color(0.89, 0.84, 0.73), Color(0.93, 0.92, 0.88),
+	Color(0.93, 0.92, 0.88), Color(0.58, 0.28, 0.22), Color(0.62, 0.31, 0.24), Color(0.87, 0.80, 0.68),
 ]
 const PRESIDIO_ROOFS := [
 	Color(0.66, 0.29, 0.19), Color(0.62, 0.27, 0.18), Color(0.70, 0.33, 0.21), Color(0.36, 0.38, 0.41),
