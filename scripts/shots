@@ -4,4 +4,4 @@
 cd "$(dirname "$0")/.." || exit 1
 out="${1:-screenshots}"; shift
 godot --headless --path . --import >/dev/null 2>&1
-godot --path . --resolution 1440x900 -- --shots="$out" "$@"
+godot --path . --resolution 1440x900 --fixed-fps 60 --disable-vsync -- --shots="$out" "$@"

@@ -28,23 +28,34 @@ func setup(bike: BikeController, lap: LapTimer) -> void:
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(root)
-	_speed = _label(root, 64, Vector2(28, -128), Control.PRESET_BOTTOM_LEFT)
-	_watts = _label(root, 22, Vector2(32, -58), Control.PRESET_BOTTOM_LEFT)
-	_grade = _label(root, 22, Vector2(150, -58), Control.PRESET_BOTTOM_LEFT)
+	var corner := VBoxContainer.new()
+	corner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(corner)
+	corner.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT, Control.PRESET_MODE_MINSIZE, 28)
+	corner.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_speed = _label(corner, 64)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 24)
+	corner.add_child(row)
+	_watts = _label(row, 22)
+	_grade = _label(row, 22)
 	_bar_back = ColorRect.new()
 	_bar_back.color = Color(0, 0, 0, 0.35)
-	_bar_back.size = Vector2(180, 6)
-	root.add_child(_bar_back)
-	_bar_back.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-	_bar_back.position += Vector2(34, -24)
+	_bar_back.custom_minimum_size = Vector2(180, 6)
+	corner.add_child(_bar_back)
 	_bar_fill = ColorRect.new()
 	_bar_fill.color = Color(0.95, 0.75, 0.2, 0.95)
 	_bar_fill.size = Vector2(180, 6)
 	_bar_back.add_child(_bar_fill)
-	_lap_label = _label(root, 22, Vector2(-28, 20), Control.PRESET_TOP_RIGHT)
+	_lap_label = _label(root, 22)
 	_lap_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_hint = _label(root, 18, Vector2(0, 24), Control.PRESET_CENTER_TOP)
+	_lap_label.text = "lap  0:00.0\nbest --:--.-"
+	_lap_label.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_MINSIZE, 28)
+	_lap_label.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_hint = _label(root, 18)
+	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_hint.text = "W pedal    Shift sprint    S brake    A / D steer    R back to road    1-4 drop points    T tuning"
+	_hint.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE, Control.PRESET_MODE_MINSIZE, 24)
 
 
 func _process(dt: float) -> void:
@@ -60,7 +71,7 @@ func _process(dt: float) -> void:
 	_hint.modulate.a = clampf((HINT_SECONDS + HINT_FADE_SECONDS - _age) / HINT_FADE_SECONDS, 0.0, 1.0)
 
 
-func _label(parent: Control, size: int, offset: Vector2, preset: Control.LayoutPreset) -> Label:
+func _label(parent: Control, size: int) -> Label:
 	var l := Label.new()
 	l.add_theme_font_size_override("font_size", size)
 	l.add_theme_color_override("font_color", TEXT)
@@ -69,8 +80,6 @@ func _label(parent: Control, size: int, offset: Vector2, preset: Control.LayoutP
 	l.add_theme_constant_override("shadow_offset_y", 1)
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	parent.add_child(l)
-	l.set_anchors_preset(preset)
-	l.position += offset
 	return l
 
 

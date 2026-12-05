@@ -23,6 +23,7 @@ func setup(tuning: Tuning) -> void:
 	var style := StyleBoxFlat.new()
 	style.bg_color = Color(0.05, 0.06, 0.08, 0.82)
 	style.set_content_margin_all(10)
+	style.content_margin_right = 20
 	add_theme_stylebox_override("panel", style)
 	var scroll := ScrollContainer.new()
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED

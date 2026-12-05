@@ -3,8 +3,8 @@ extends RefCounted
 ## Road ribbons draped on the height field, a few centimeters above it, plus dashed center lines.
 ## Heights are true; the world node's vertical scale handles exaggeration.
 
-const LIFT_M := 0.08
-const LINE_LIFT_M := 0.12
+const LIFT_M := 0.2
+const LINE_LIFT_M := 0.24
 const LINE_WIDTH_M := 0.15
 const DASH_M := 3.0
 const GAP_M := 4.0

@@ -7,7 +7,7 @@ const SCENES := [
 	# name, drop key index (-1 = start), seconds before the shot, input phases [{t, pedal, sprint, brake, steer}]
 	{"name": "standing", "drop": -1, "wait": 0.6, "inputs": {}},
 	{"name": "cruising", "drop": 0, "wait": 5.0, "inputs": {"pedal": 1.0}},
-	{"name": "cornering", "drop": 3, "wait": 11.0, "inputs": {"pedal": 1.0}, "autopilot": true},
+	{"name": "cornering", "drop": 3, "wait": 7.0, "inputs": {"pedal": 1.0}, "autopilot": true},
 	{"name": "climbing", "drop": 1, "wait": 5.0, "inputs": {"pedal": 1.0}},
 	{"name": "descending", "drop": 2, "wait": 7.0, "inputs": {"autopilot_steer": true}, "autopilot": true},
 	{"name": "sprint", "drop": 0, "wait": 4.0, "inputs": {"pedal": 1.0, "sprint": 1.0}},

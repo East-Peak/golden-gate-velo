@@ -44,8 +44,8 @@ extends Resource
 @export_range(60.0, 110.0, 1.0) var cadence_rpm: float = 85.0
 
 @export_group("Camera")
-@export_range(1.5, 8.0, 0.1) var cam_distance_m: float = 3.6
-@export_range(0.5, 6.0, 0.05) var cam_height_m: float = 1.5
+@export_range(1.5, 8.0, 0.1) var cam_distance_m: float = 3.0
+@export_range(0.5, 6.0, 0.05) var cam_height_m: float = 1.35
 @export_range(0.2, 2.0, 0.05) var cam_look_height_m: float = 1.0
 @export_range(0.0, 0.6, 0.01) var cam_follow_lag_s: float = 0.10
 @export_range(0.0, 1.0, 0.01) var cam_heading_lag_s: float = 0.30
@@ -63,8 +63,8 @@ extends Resource
 @export_range(1.0, 1.5, 0.01) var terrain_exaggeration: float = 1.2
 @export_range(5.0, 85.0, 1.0) var sun_elevation_deg: float = 50.0
 @export_range(0.0, 360.0, 1.0) var sun_azimuth_deg: float = 210.0
-@export_range(0.0, 3.0, 0.05) var sun_energy: float = 1.1
-@export_range(0.0, 2.0, 0.05) var ambient_energy: float = 0.9
+@export_range(0.0, 3.0, 0.05) var sun_energy: float = 0.85
+@export_range(0.0, 2.0, 0.05) var ambient_energy: float = 0.45
 @export_range(0.0, 0.01, 0.0001) var fog_density: float = 0.0015
 ## Reserved for the look agent's shader wiring.
 @export_range(0.0, 1.0, 0.01) var outline_strength: float = 0.6
