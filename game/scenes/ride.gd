@@ -5,6 +5,7 @@ extends Node3D
 ##   --rider=<variant>  body variant from the fit file (default road_racer)
 ##   --autopilot      ride one lap headless-friendly through the real input actions, report, quit
 ##   --bench          windowed: hold each drop point and a high view with vsync off, print fps, quit
+##   --sliders=<dir>  windowed: move every Look slider at runtime, report which change the picture, check the sun disc
 
 const USER_TUNING := "user://tuning.json"
 const START_BEHIND_GATE_M := 14.0
@@ -23,7 +24,7 @@ var args := {}
 
 func _ready() -> void:
 	args = _parse_args()
-	var scripted := args.has("shots") or args.has("autopilot") or args.has("tour") or args.has("bench")
+	var scripted := args.has("shots") or args.has("autopilot") or args.has("tour") or args.has("bench") or args.has("sliders")
 	if not scripted:
 		tuning.load_json(USER_TUNING)
 	for key in args:  # --t_<tuning name>=<value> overrides one tuning number (look experiments)
@@ -70,6 +71,8 @@ func _ready() -> void:
 		add_child(TourDriver.new().configured(self, str(args.tour)))
 	elif args.has("bench"):
 		add_child(BenchDriver.new().configured(self))
+	elif args.has("sliders"):
+		add_child(SliderDriver.new().configured(self, str(args.sliders)))
 	elif args.has("autopilot"):
 		add_child(AutopilotDriver.new().configured(self))
 

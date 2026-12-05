@@ -19,6 +19,8 @@ const SLEEVE_CUT_M := 0.06
 const SOCK_HEIGHT_M := 0.18
 const KNEE_OUT_TAN := 0.21  # tan of about 12 degrees
 const CORNER_BLEND_S := 0.2
+## The shoulder cap is a sphere just fuller than the upper arm it caps, so it blends into the sleeve.
+const DELT_TO_ARM_RADIUS := 1.06
 
 var fit: RiderFit
 var _params: Dictionary
@@ -131,7 +133,7 @@ func _pose_torso_and_head(hip_c: Vector3, shoulder_c: Vector3) -> void:
 	_glasses.position = fp(head_c + Vector3(hd.head_depth * 0.5 - 0.005, 0.02, 0.0))
 	for i in 2:
 		var side := 1.0 if i == 0 else -1.0
-		_delts[i].transform = Transform3D(Basis.from_scale(Vector3.ONE * 0.06), fp(shoulder_c + Vector3(0, -0.01, side * RiderFit.SHOULDER_HALF_SPACING)))
+		_delts[i].transform = Transform3D(Basis.from_scale(Vector3.ONE * fit.diameter("upper_arm") * 0.5 * DELT_TO_ARM_RADIUS), fp(shoulder_c + Vector3(0, -0.01, side * RiderFit.SHOULDER_HALF_SPACING)))
 
 
 func _pose_leg(i: int, side: float, crank: float, hip: Vector2, knee_out: float) -> void:

@@ -2,6 +2,10 @@
 // clouds. Static (no TIME) so the radiance cubemap renders once, which matters on web.
 shader_type sky;
 
+// Direction to the sun, set from the DirectionalLight itself (LookRig), so the disc and the glow are
+// exactly where the shadows say the sun is, whatever the elevation and azimuth sliders say.
+global uniform vec3 look_sun_dir;
+
 uniform vec3 zenith_color : source_color = vec3(0.22, 0.44, 0.76);
 uniform vec3 away_zenith_color : source_color = vec3(0.14, 0.32, 0.66);  // deeper blue opposite the sun
 uniform vec3 mid_color : source_color = vec3(0.45, 0.66, 0.88);
@@ -40,7 +44,7 @@ float fbm(vec2 p) {
 void sky() {
 	vec3 dir = EYEDIR;
 	float up = dir.y;
-	vec3 sun_dir = normalize(LIGHT0_DIRECTION);
+	vec3 sun_dir = normalize(look_sun_dir);
 	float sun_amt = max(dot(dir, sun_dir), 0.0);
 	vec3 col;
 	if (up >= 0.0) {
@@ -65,6 +69,6 @@ void sky() {
 		col = mix(col, cc, body * smoothstep(0.015, 0.25, up) * 0.75);
 	}
 	float disc = smoothstep(sun_size * 1.5, sun_size, acos(clamp(sun_amt, 0.0, 1.0)));
-	col = mix(col, vec3(1.0, 0.95, 0.82), disc * float(LIGHT0_ENABLED));
+	col = mix(col, vec3(1.0, 0.95, 0.82), disc);
 	COLOR = col;
 }
