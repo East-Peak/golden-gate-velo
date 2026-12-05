@@ -73,8 +73,11 @@ extends Resource
 @export_range(0.0, 1.0, 0.01) var band_softness: float = 0.15
 @export_range(0.0, 2.0, 0.01) var saturation: float = 1.1
 @export_range(0.5, 1.5, 0.01) var contrast: float = 1.05
-## How far the rider tucks when sprinting or descending, 0 upright to 1 deep.
-@export_range(0.0, 1.0, 0.05) var crouch_depth: float = 0.6
+## Rider posture switches (the picture only): when the rider coasts fast, leans, or climbs.
+@export_range(30.0, 80.0, 1.0) var tuck_speed_kmh: float = 45.0
+@export_range(3.0, 30.0, 0.5) var corner_pose_lean_deg: float = 8.0
+@export_range(0.02, 0.12, 0.005) var climb_pose_grade: float = 0.05
+@export_range(0.02, 0.5, 0.01) var pose_blend_s: float = 0.25
 
 var _specs: Array[Dictionary] = []
 
