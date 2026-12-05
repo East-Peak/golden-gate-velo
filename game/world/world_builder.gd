@@ -129,7 +129,7 @@ func _build_terrain() -> void:
 	var main := _chunks_with_main_roads()
 	var chunk_rows := ceili((hf.rows - 1.0) / CHUNK_CELLS)
 	var chunk_cols := ceili((hf.cols - 1.0) / CHUNK_CELLS)
-	var done := 0
+	var blocks := {}  # LodPlan.group_key -> {"detail": [meshes], "far": [meshes], "split": bool}
 	var tris := 0
 	for cr in chunk_rows:
 		for cc in chunk_cols:
@@ -141,14 +141,22 @@ func _build_terrain() -> void:
 			var dist := route.route_distance(center.x, center.y) - CHUNK_CELLS * hf.spacing * 0.5
 			var step := LodPlan.fit_step(LodPlan.step_for(dist, main.has(cr * 1000 + cc)), cx, cz)
 			var far_step := LodPlan.far_view_step(cx, cz)
-			var split := far_step > step
-			_add_chunk(parent, TerrainChunk.build_mesh(hf, col0, row0, cx, cz, step), mat, 0.0, LodPlan.DETAIL_VIEW_END_M if split else 0.0)
-			if split:
-				_add_chunk(parent, TerrainChunk.build_mesh(hf, col0, row0, cx, cz, far_step), mat, LodPlan.DETAIL_VIEW_END_M, 0.0)
+			var key := LodPlan.group_key(cc, cr)
+			if not blocks.has(key):
+				blocks[key] = {"detail": [], "far": [], "split": false}
+			var block: Dictionary = blocks[key]
+			block.detail.append(TerrainChunk.build_mesh(hf, col0, row0, cx, cz, step))
+			block.far.append(block.detail[-1] if far_step <= step else TerrainChunk.build_mesh(hf, col0, row0, cx, cz, far_step))
+			block.split = block.split or far_step > step
 			tris += (cx / step) * (cz / step) * 2
-			done += 1
 		progress.emit("Shaping the ground", 0.05 + 0.5 * float(cr + 1) / chunk_rows)
 		await get_tree().process_frame
+	for key in blocks:
+		var block: Dictionary = blocks[key]
+		var split: bool = block.split
+		_add_chunk(parent, TerrainChunk.merge(block.detail), mat, 0.0, LodPlan.DETAIL_VIEW_END_M if split else 0.0)
+		if split:
+			_add_chunk(parent, TerrainChunk.merge(block.far), mat, LodPlan.DETAIL_VIEW_END_M, 0.0)
 	stats.terrain_triangles = tris
 	var apron := MeshInstance3D.new()
 	apron.name = "Apron"
@@ -158,7 +166,7 @@ func _build_terrain() -> void:
 	parent.add_child(apron)
 
 
-## One terrain chunk mesh, drawn between `begin` and `end` meters from the camera (end 0: no limit).
+## One terrain block mesh, drawn between `begin` and `end` meters from the camera (end 0: no limit).
 ## Terrain does not cast shadows: the banded sun already shades the slopes, and the shadow pass
 ## would draw every chunk twice more.
 func _add_chunk(parent: Node3D, mesh: ArrayMesh, mat: Material, begin: float, end: float) -> void:

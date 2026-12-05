@@ -151,8 +151,6 @@ func _add_layer(key: Vector2i, lod: int, trees: Array, kind: int, hf: HeightFiel
 			proxy.material_override = Look.tree_material(false)
 			proxy.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 			_place(proxy, lod, box)
-		TreeLodPlan.Lod.MID:
-			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 		_:
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 

@@ -27,3 +27,17 @@ func test_chunks_seen_from_far_away_drop_to_the_coarse_step() -> void:
 
 func test_the_detailed_mesh_hands_over_beyond_the_shadow_and_marking_range() -> void:
 	assert_gt(LodPlan.DETAIL_VIEW_END_M, 320.0)
+
+
+func test_chunks_in_the_same_block_share_a_group() -> void:
+	assert_eq(LodPlan.group_key(0, 0), LodPlan.group_key(LodPlan.GROUP_CHUNKS - 1, LodPlan.GROUP_CHUNKS - 1))
+	assert_ne(LodPlan.group_key(LodPlan.GROUP_CHUNKS - 1, 0), LodPlan.group_key(LodPlan.GROUP_CHUNKS, 0))
+	assert_ne(LodPlan.group_key(0, LodPlan.GROUP_CHUNKS - 1), LodPlan.group_key(0, LodPlan.GROUP_CHUNKS))
+
+
+## A group is drawn by the distance to its center, so the coarse mesh can start as near as the
+## detail range minus the group's half diagonal: it must stay beyond the lane markings, which lie
+## on the true ground and would sink under a coarse mesh.
+func test_the_coarse_group_never_starts_inside_the_marking_range() -> void:
+	var half_diagonal := LodPlan.group_half_diagonal_m(48, 3.0)
+	assert_gt(LodPlan.DETAIL_VIEW_END_M - half_diagonal, 320.0)

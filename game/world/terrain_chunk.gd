@@ -65,6 +65,32 @@ static func build_mesh(hf: HeightField, col0: int, row0: int, cells_x: int, cell
 	return mesh
 
 
+## One mesh from several chunk meshes (vertices, normals, triangles), so a block of chunks is one draw.
+static func merge(meshes: Array) -> ArrayMesh:
+	var verts := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var indices := PackedInt32Array()
+	for mesh in meshes:
+		var arrays: Array = (mesh as ArrayMesh).surface_get_arrays(0)
+		var base := verts.size()
+		var part: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+		var shifted := PackedInt32Array()
+		shifted.resize(part.size())
+		for k in part.size():
+			shifted[k] = part[k] + base
+		verts.append_array(arrays[Mesh.ARRAY_VERTEX])
+		normals.append_array(arrays[Mesh.ARRAY_NORMAL])
+		indices.append_array(shifted)
+	var out := []
+	out.resize(Mesh.ARRAY_MAX)
+	out[Mesh.ARRAY_VERTEX] = verts
+	out[Mesh.ARRAY_NORMAL] = normals
+	out[Mesh.ARRAY_INDEX] = indices
+	var merged := ArrayMesh.new()
+	merged.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, out)
+	return merged
+
+
 static func _indices(nx: int, nz: int, edge_n: int) -> PackedInt32Array:
 	var key := nx * 10000 + nz
 	if _index_cache.has(key):
