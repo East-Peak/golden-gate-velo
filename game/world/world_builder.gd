@@ -140,10 +140,11 @@ func _build_terrain() -> void:
 			var center := hf.node_position(col0 + cx / 2, row0 + cz / 2)
 			var dist := route.route_distance(center.x, center.y) - CHUNK_CELLS * hf.spacing * 0.5
 			var step := LodPlan.fit_step(LodPlan.step_for(dist, main.has(cr * 1000 + cc)), cx, cz)
-			var mi := MeshInstance3D.new()
-			mi.mesh = TerrainChunk.build_mesh(hf, col0, row0, cx, cz, step)
-			mi.material_override = mat
-			parent.add_child(mi)
+			var far_step := LodPlan.far_view_step(cx, cz)
+			var split := far_step > step
+			_add_chunk(parent, TerrainChunk.build_mesh(hf, col0, row0, cx, cz, step), mat, 0.0, LodPlan.DETAIL_VIEW_END_M if split else 0.0)
+			if split:
+				_add_chunk(parent, TerrainChunk.build_mesh(hf, col0, row0, cx, cz, far_step), mat, LodPlan.DETAIL_VIEW_END_M, 0.0)
 			tris += (cx / step) * (cz / step) * 2
 			done += 1
 		progress.emit("Shaping the ground", 0.05 + 0.5 * float(cr + 1) / chunk_rows)
@@ -155,6 +156,19 @@ func _build_terrain() -> void:
 	apron.material_override = mat
 	apron.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(apron)
+
+
+## One terrain chunk mesh, drawn between `begin` and `end` meters from the camera (end 0: no limit).
+## Terrain does not cast shadows: the banded sun already shades the slopes, and the shadow pass
+## would draw every chunk twice more.
+func _add_chunk(parent: Node3D, mesh: ArrayMesh, mat: Material, begin: float, end: float) -> void:
+	var mi := MeshInstance3D.new()
+	mi.mesh = mesh
+	mi.material_override = mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.visibility_range_begin = begin
+	mi.visibility_range_end = end
+	parent.add_child(mi)
 
 
 ## Chunk keys (row * 1000 + col) crossed by a road wide enough to be a real street.
@@ -186,7 +200,7 @@ func _build_sea() -> void:
 	var mi := MeshInstance3D.new()
 	mi.name = "Sea"
 	mi.mesh = plane
-	mi.material_override = Look.water_material(_height_tex, _noise, _ground_rect(), look_rig.sun_direction())
+	mi.material_override = Look.water_material(_height_tex, _noise, _ground_rect())
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mi)
 
