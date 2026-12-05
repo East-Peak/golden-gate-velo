@@ -1,0 +1,1007 @@
+{
+ "version": 1,
+ "units": "meters and degrees; BB at origin; x forward, y up",
+ "default": "pro racer, 1.78 m, size 54/56 race bike",
+ "sources": {
+  "tarmac": "https://bikeinsights.com/bike-geometries/68c40693af7608001afce477-2025-sl8-specialized-bicycles-tarmac-sl8-pro-54",
+  "madone": "https://bikeinsights.com/bike-geometries/678722253f5e84001a2b8572-2025-trek-bikes-madone-slr-gen-8-ml",
+  "cervelo": "https://bikeinsights.com/bike-geometries/6879853478596e001a61ac23-2025-cervelo-cycles-s5-base-54",
+  "dogma": "https://bikeinsights.com/bike-geometries/66825896cc78cd001bfa0b39-2024-pinarello-dogma-f-54",
+  "canyon": "https://bikeinsights.com/bike-geometries/669b91f7826221001b4cdb36-2024-canyon-bicycles-aeroad-cfr-m",
+  "giant": "https://bikeinsights.com/bike-geometries/681a23ba3f384e001a369c70-2025-giant-bicycles-tcr-advanced-sl-disc-base-ml",
+  "colnago_search": "https://bikeinsights.com/bike-geometries/63a53497edae89001d6a58f5-2023-colnago-v4rs-base-48 (search snippet only; stack 539 reach 383 size 48; chainstay 408 via racycles.com)",
+  "pogi24": "https://www.cyclist.co.uk/in-depth/tadej-pogacar-colnago-v4rs-tour-de-france-2024",
+  "pogi_y1rs": "https://www.cyclingnews.com/features/tadej-pogacars-bike/",
+  "pogi_dmcx": "https://dmcx.com/2023/03/10/tadej-pogacars-bike-size-2023/ (403 on fetch; figures from search snippet only)",
+  "evenepoel_dmcx": "https://dmcx.com/2022/09/26/remco-evenepoels-2022-bike-size/ (403 on fetch; search snippet only)",
+  "vingegaard_dmcx": "https://dmcx.com/2022/06/14/jonas-vingegaards-2022-bike-size/ (403 on fetch; search snippet only)",
+  "bikeapp": "https://www.bikeapp.io/blog/analyzing-pogacar-winning-position-at-strade-bianchi",
+  "slowtwitch_ww": "https://weightweenies.starbike.com/forum/viewtopic.php?p=1972388 (forum, search snippet)",
+  "fit_review": "https://pmc.ncbi.nlm.nih.gov/articles/PMC9219349 (review citing Burt 2014; search snippet)",
+  "bikefittr": "https://www.bikefittr.com/blog/posts/basic-bike-fit-principles/bikegeometry-and-bikefitting-stats-pro-rider (LeMond 0.883, knee 140-150, cranks, stem and bar ranges)",
+  "cadence": "https://pubmed.ncbi.nlm.nih.gov/11474339/ (pros: 71 rpm high mountain, 89 flat, 92 TT)",
+  "sprint_cad": "https://core.ac.uk/download/41536001.pdf (search snippet: ~95 to ~102 rpm in sprint phase)",
+  "uci_bars": "https://www.bikeradar.com/features/tech/uci-handlebar-width-rules-2026",
+  "uci_hood": "https://www.bikeradar.com/features/uci-bans-turned-in-brake-levers-what-next",
+  "uci_socks": "https://www.cyclingnews.com/news/uci-adds-sock-height-aero-fabric-regulations-to-2019-rulebook",
+  "skovereng": "https://doaj.org/article/e771ab9cdae74dfcbd1ffd0243d5f664 (Skovereng 2020 PLoS ONE: drops lower trunk inclination, more hip flexion)",
+  "ankle": "https://pmc.ncbi.nlm.nih.gov/articles/PMC8271997/table/sensors-21-04473-t002 (ankle range ~20-30 deg)",
+  "drillis": "Drillis and Contini 1966 / Winter 2009 segment fractions: ratios supplied by task brief; web search could not confirm the numeric table",
+  "hoy": "https://en.wikipedia.org/wiki/Chris_Hoy (1.85 m, 92 kg); thigh 27 in self-reported, https://www.mentalfloss.com/article/31441/olympic-cyclists-and-their-giant-thighs (fetch failed, snippet via search only)",
+  "forstemann": "https://www.nzherald.co.nz/sport/real-quadzilla-robert-forstemann-shows-off-freakish-74cm-thighs/K7ZYVIQBKATTE7MROI4RPXZV7Q (74 cm thigh); Wikipedia 1.74 m, 96 kg",
+  "sitko": "https://www.mdpi.com/2076-3417/13/1/224/htm (road cyclists thigh perimeter ~46-52 cm medians, calf ~34-36 cm)"
+ },
+ "bike": {
+  "_frame": "Tarmac SL8 54 numbers used as the base; five other WorldTour bikes agree within +-2 cm stack, +-1 cm reach (see compare table).",
+  "axes": "x forward, y up, z toward rider's right; BB center at origin; meters, degrees",
+  "geometry": {
+   "stack": 0.544,
+   "reach": 0.384,
+   "head_tube_angle_deg": 73.0,
+   "seat_tube_angle_deg": 74.0,
+   "head_tube_length": 0.137,
+   "seat_tube_length_ct": 0.473,
+   "effective_top_tube": 0.541,
+   "chainstay": 0.41,
+   "wheelbase": 0.978,
+   "bb_drop": 0.072,
+   "fork_rake": 0.044,
+   "trail": 0.057,
+   "front_center": 0.579,
+   "fork_axle_to_crown": 0.37
+  },
+  "geometry_src": {
+   "stack": "measured",
+   "reach": "measured",
+   "head_tube_angle_deg": "measured",
+   "seat_tube_angle_deg": "measured",
+   "head_tube_length": "measured",
+   "seat_tube_length_ct": "measured",
+   "effective_top_tube": "measured",
+   "chainstay": "measured",
+   "wheelbase": "measured",
+   "bb_drop": "measured",
+   "fork_rake": "measured",
+   "trail": "measured",
+   "front_center": "measured",
+   "fork_axle_to_crown": "measured"
+  },
+  "geometry_sources": [
+   "tarmac",
+   "madone",
+   "cervelo",
+   "dogma",
+   "canyon",
+   "giant"
+  ],
+  "compare_size_54_56": [
+   {
+    "bike": "Specialized Tarmac SL8 54",
+    "stack": 0.544,
+    "reach": 0.384,
+    "hta": 73,
+    "sta": 74,
+    "ht": 0.137,
+    "cs": 0.41,
+    "wb": 0.978,
+    "bbd": 0.072,
+    "rake": 0.044,
+    "trail": 0.057,
+    "fc": 0.579
+   },
+   {
+    "bike": "Trek Madone SLR Gen 8 ML",
+    "stack": 0.562,
+    "reach": 0.389,
+    "hta": 73.5,
+    "sta": 73.4,
+    "ht": 0.15,
+    "cs": 0.41,
+    "wb": 0.9804,
+    "bbd": 0.07,
+    "rake": 0.04,
+    "trail": 0.0587,
+    "fc": 0.5807
+   },
+   {
+    "bike": "Cervelo S5 54 (2025)",
+    "stack": 0.542,
+    "reach": 0.384,
+    "hta": 73,
+    "sta": 73,
+    "ht": 0.109,
+    "cs": 0.405,
+    "wb": 0.975,
+    "bbd": 0.07,
+    "rake": 0.046,
+    "trail": 0.0559,
+    "fc": 0.581
+   },
+   {
+    "bike": "Pinarello Dogma F 54",
+    "stack": 0.551,
+    "reach": 0.3853,
+    "hta": 72.8,
+    "sta": 73.4,
+    "ht": 0.136,
+    "cs": 0.408,
+    "wb": 0.9844,
+    "bbd": 0.072,
+    "rake": 0.047,
+    "trail": 0.0557,
+    "fc": 0.5872
+   },
+   {
+    "bike": "Canyon Aeroad CFR M",
+    "stack": 0.56,
+    "reach": 0.393,
+    "hta": 73.25,
+    "sta": 73.5,
+    "ht": 0.142,
+    "cs": 0.41,
+    "wb": 0.988,
+    "bbd": 0.07,
+    "rake": 0.0417,
+    "trail": 0.0585,
+    "fc": 0.5882
+   },
+   {
+    "bike": "Giant TCR Adv SL Disc ML",
+    "stack": 0.545,
+    "reach": 0.388,
+    "hta": 73,
+    "sta": 73.5,
+    "ht": 0.145,
+    "cs": 0.405,
+    "wb": 0.98,
+    "bbd": 0.07,
+    "rake": 0.045,
+    "trail": 0.0572,
+    "fc": 0.5853
+   }
+  ],
+  "joints_xy": {
+   "bb": [
+    0,
+    0
+   ],
+   "rear_axle": [
+    -0.4036,
+    0.072
+   ],
+   "front_axle": [
+    0.5743,
+    0.072
+   ],
+   "head_tube_top": [
+    0.384,
+    0.544
+   ],
+   "head_tube_bottom": [
+    0.4241,
+    0.413
+   ],
+   "seat_tube_top": [
+    -0.1304,
+    0.4547
+   ],
+   "stem_clamp_center": [
+    0.3665,
+    0.6014
+   ],
+   "bar_center": [
+    0.4865,
+    0.6014
+   ],
+   "note": "fork axle lands on rear-axle height (BB drop 72 mm) with rake 44 mm: closes to <0.1 mm"
+  },
+  "joints_src": "estimate",
+  "tubes": {
+   "note": "outer visual thickness: [fore-aft, side-to-side] for aero shapes; single value = round",
+   "down_tube": [
+    0.062,
+    0.036
+   ],
+   "top_tube": [
+    0.034,
+    0.024
+   ],
+   "seat_tube": [
+    0.034,
+    0.03
+   ],
+   "head_tube_outer": 0.046,
+   "steerer": 0.0286,
+   "chainstay": [
+    0.022,
+    0.016
+   ],
+   "seatstay": [
+    0.016,
+    0.014
+   ],
+   "fork_blade": [
+    0.036,
+    0.017
+   ],
+   "seatpost_aero": [
+    0.05,
+    0.022
+   ],
+   "join_points": {
+    "down_tube_start": "bb",
+    "down_tube_end": "head_tube_bottom + 0.045 up the head tube",
+    "top_tube_start": "seat tube at 0.44 m from BB",
+    "top_tube_end": "head tube axis 0.03 m below head_tube_top",
+    "seatstay_top": "seat tube at 0.42 m from BB (aero bikes: 0.40)",
+    "chainstay_end": "rear_axle",
+    "fork_crown": "head_tube_bottom"
+   },
+   "src": "estimate",
+   "sources": [
+    "tarmac",
+    "dogma",
+    "canyon"
+   ]
+  },
+  "wheels": {
+   "tire_outer_diameter": 0.68,
+   "tire_outer_radius": 0.34,
+   "bead_seat_diameter": 0.622,
+   "tire_width": 0.028,
+   "rim_depth_front": 0.05,
+   "rim_depth_rear": 0.056,
+   "rim_outer_width": 0.0285,
+   "hub_spacing_front": 0.1,
+   "hub_spacing_rear": 0.13,
+   "spokes": "2D disc-like or 21/24 bladed; draw as thin lines or solid disk for deep rim",
+   "bb_height_above_ground": 0.268,
+   "src": {
+    "tire_outer_diameter": "norm",
+    "tire_width": "measured",
+    "rim_depth_front": "measured",
+    "rim_depth_rear": "measured",
+    "hub_spacing_front": "norm",
+    "hub_spacing_rear": "norm"
+   },
+   "sources": [
+    "pogi24"
+   ],
+   "note": "Pogacar Tour 2024: 25 mm GP5000, Enve SES 4.5 50 mm front / 56 mm rear; 28 mm is the 2025 WorldTour trend (estimate); rim depth 45-60 mm range"
+  },
+  "drivetrain": {
+   "crank_length": 0.17,
+   "chainring_teeth": 54,
+   "chainring_pitch_radius": 0.1091,
+   "inner_chainring_teeth": 40,
+   "cassette_cogs": [
+    11,
+    30
+   ],
+   "cog11_radius": 0.0222,
+   "cog30_radius": 0.0606,
+   "q_factor": 0.147,
+   "crank_arm_width": 0.022,
+   "crank_arm_thickness": 0.012,
+   "pedal_width": 0.095,
+   "pedal_length": 0.075,
+   "src": {
+    "crank_length": "measured",
+    "chainring_teeth": "measured",
+    "chainring_pitch_radius": "norm",
+    "cassette_cogs": "estimate",
+    "q_factor": "estimate"
+   },
+   "sources": [
+    "tarmac",
+    "pogi24",
+    "pogi_y1rs"
+   ],
+   "note": "pros range 165 (Pogacar, Evenepoel) to 172.5 (Tarmac stock); Pogacar 55/40 at 2024 Tour; 170 chosen for 1.78 m"
+  },
+  "cockpit": {
+   "stem_length": 0.12,
+   "stem_angle_deg": -17,
+   "stem_effective_horizontal": 0.12,
+   "spacer_stack_above_head_tube": 0.06,
+   "bar_width_cc": 0.4,
+   "bar_drop": 0.13,
+   "bar_reach": 0.079,
+   "bar_tube_diameter": 0.0318,
+   "bar_tops_diameter": 0.0318,
+   "hood_length_past_bar_bend": 0.045,
+   "hood_top_rise": 0.015,
+   "hood_inward_tilt_deg": 5,
+   "hood_tilt_uci_max_deg": 10,
+   "hood_grip_xy": [
+    0.6105,
+    0.6164
+   ],
+   "drop_grip_xy": [
+    0.5605,
+    0.5014
+   ],
+   "tops_grip_xy": [
+    0.5265,
+    0.6194
+   ],
+   "src": {
+    "stem_length": "measured",
+    "stem_angle_deg": "norm",
+    "bar_width_cc": "measured",
+    "bar_drop": "measured",
+    "bar_reach": "measured",
+    "spacer_stack_above_head_tube": "estimate",
+    "hood_inward_tilt_deg": "estimate",
+    "hood_tilt_uci_max_deg": "norm",
+    "hood_grip_xy": "estimate",
+    "drop_grip_xy": "estimate",
+    "tops_grip_xy": "estimate"
+   },
+   "sources": [
+    "pogi_y1rs",
+    "pogi24",
+    "vingegaard_dmcx",
+    "uci_bars",
+    "uci_hood"
+   ],
+   "note": "Pogacar Y1Rs cockpit: stem 145, reach 79, drop 130; 2024 V4Rs stem 125; Vingegaard 110, bar 400. -17 deg stem on a 73 deg head tube is exactly level. UCI bar min 400 outside from 2026; hood tilt max 10 deg."
+  },
+  "saddle": {
+   "length": 0.245,
+   "width": 0.14,
+   "top_to_rail": 0.04,
+   "nose_forward_of_clamp": 0.1,
+   "sit_point_behind_clamp": 0.01,
+   "seatpost_setback": 0,
+   "saddle_top_xy": [
+    -0.2007,
+    0.6998
+   ],
+   "nose_xy": [
+    -0.1007,
+    0.6998
+   ],
+   "sit_point_xy": [
+    -0.2107,
+    0.6998
+   ],
+   "src": {
+    "length": "estimate",
+    "width": "estimate",
+    "seatpost_setback": "measured",
+    "saddle_top_xy": "measured+derived"
+   },
+   "sources": [
+    "pogi_dmcx",
+    "evenepoel_dmcx"
+   ],
+   "note": "Prologo Nago R4 on Pogacar; 0 mm setback posts on Pogacar (2023) and Evenepoel"
+  },
+  "bottles": {
+   "cage_on_down_tube_center_from_bb_along_tube": 0.34,
+   "cage_on_seat_tube_center_from_bb_along_tube": 0.2,
+   "bottle_diameter": 0.074,
+   "bottle_length": 0.21,
+   "cage_thickness": 0.006,
+   "src": "estimate",
+   "note": "down tube cage sits at ~60% of the down tube from head tube; seat tube cage 20 cm up; many pros run one bottle, aero frames sometimes none"
+  },
+  "pedals": {
+   "spindle_circle_center": [
+    0,
+    0
+   ],
+   "radius": 0.17,
+   "spindle_to_shoe_sole": 0.012,
+   "src": "norm"
+  }
+ },
+ "fit": {
+  "saddle_height_bb_to_top_along_seat_tube": 0.728,
+  "saddle_height_ratio_to_height": 0.409,
+  "lemond_check": {
+   "inseam_assumed": 0.83,
+   "x": 0.883,
+   "predicted": 0.733
+  },
+  "saddle_setback_nose_to_bb": 0.1007,
+  "saddle_setback_clamp_to_bb": 0.2007,
+  "saddle_to_bar_top_drop": 0.083,
+  "saddle_to_hood_top_drop": 0.083,
+  "saddle_nose_to_hood": 0.711,
+  "saddle_nose_to_bar_center": 0.587,
+  "contact_xy": {
+   "saddle_sit": [
+    -0.2107,
+    0.6998
+   ],
+   "hood_grip": [
+    0.6105,
+    0.6164
+   ],
+   "drop_grip": [
+    0.5605,
+    0.5014
+   ],
+   "tops_grip": [
+    0.5265,
+    0.6194
+   ],
+   "pedal_spindle_circle": {
+    "center": [
+     0,
+     0
+    ],
+    "radius": 0.17
+   },
+   "hip_joint_seated": [
+    -0.1807,
+    0.7948
+   ]
+  },
+  "hip_joint_above_sit_point": {
+   "forward": 0.03,
+   "up": 0.095,
+   "src": "estimate"
+  },
+  "cleat": {
+   "ball_of_foot_over_spindle_offset_behind": 0.005,
+   "src": "norm"
+  },
+  "leg_check": {
+   "knee_angle_bdc_deg": 147.7,
+   "knee_angle_tdc_deg": 76.9,
+   "bdc_foot_toe_down_deg": 15,
+   "tdc_foot_toe_down_deg": -5,
+   "target_bdc": "140-150",
+   "target_tdc": "70-80"
+  },
+  "src": {
+   "saddle_height_bb_to_top_along_seat_tube": "measured",
+   "lemond_check": "norm",
+   "saddle_setback_nose_to_bb": "measured",
+   "saddle_to_bar_top_drop": "measured",
+   "saddle_to_hood_top_drop": "measured",
+   "hip_joint_above_sit_point": "estimate",
+   "contact_xy": "estimate"
+  },
+  "sources": [
+   "pogi24",
+   "pogi_dmcx",
+   "evenepoel_dmcx",
+   "slowtwitch_ww",
+   "bikeapp",
+   "bikefittr"
+  ],
+  "pro_reference": [
+   {
+    "rider": "Pogacar 2024",
+    "height": 1.76,
+    "saddle_height": 0.72,
+    "crank": 0.165,
+    "stem": 0.125,
+    "src": "measured"
+   },
+   {
+    "rider": "Pogacar 2023",
+    "height": 1.76,
+    "saddle_height": 0.73,
+    "crank": 0.1725,
+    "stem": 0.13,
+    "src": "measured (secondary snippet: .73 BB to saddle centre; DMCX .737)"
+   },
+   {
+    "rider": "Evenepoel 2022",
+    "height": 1.71,
+    "saddle_height": 0.71,
+    "tip_to_bar": 0.545,
+    "setback_post": 0,
+    "src": "measured (secondary snippet)"
+   },
+   {
+    "rider": "Vingegaard 2022",
+    "height": 1.75,
+    "stem": 0.11,
+    "bar_width": 0.4,
+    "setback_post": 0.025,
+    "src": "measured (secondary snippet); height from memory = estimate"
+   },
+   {
+    "rider": "Pogacar Strade 2024 video analysis",
+    "drop": 0.126,
+    "saddle_height": 0.727,
+    "src": "estimate (BikeApp video analysis)"
+   }
+  ],
+  "pro_median": {
+   "saddle_height_over_height": 0.412,
+   "saddle_to_bar_drop_m": "0.08 (Slowtwitch: 11 percent of saddle height) to 0.126 (Pogacar video); game uses 0.081 to bar top (0.084 to hoods)",
+   "stem": 0.125,
+   "note": "only 3 named riders have a measured saddle height; 5 named-pro target not met"
+  }
+ },
+ "body": {
+  "reference": {
+   "height": 1.78,
+   "mass_kg": 68,
+   "src": "estimate",
+   "sources": [
+    "pogi24",
+    "pogi_y1rs"
+   ],
+   "note": "Pogacar 1.76-1.77 m; Evenepoel 1.71 m; 68 kg is a lean WorldTour all-rounder (estimate)"
+  },
+  "segment_lengths": {
+   "thigh": 0.4361,
+   "shank_knee_to_ankle": 0.4379,
+   "upper_arm": 0.3311,
+   "forearm_elbow_to_wrist": 0.2599,
+   "hand_wrist_to_palm_center": 0.07,
+   "foot_length": 0.2706,
+   "ankle_height": 0.0694,
+   "trunk_hip_to_shoulder_joint": 0.5126,
+   "neck": 0.1,
+   "head_height": 0.2314,
+   "head_width": 0.155,
+   "head_depth": 0.19,
+   "shoulder_width_biacromial": 0.38,
+   "hip_width": 0.3,
+   "src": {
+    "thigh": "norm",
+    "shank_knee_to_ankle": "norm",
+    "upper_arm": "norm",
+    "forearm_elbow_to_wrist": "norm",
+    "foot_length": "norm",
+    "ankle_height": "norm",
+    "trunk_hip_to_shoulder_joint": "norm",
+    "hand_wrist_to_palm_center": "estimate",
+    "neck": "estimate",
+    "head_height": "norm",
+    "head_width": "estimate",
+    "head_depth": "estimate",
+    "shoulder_width_biacromial": "estimate",
+    "hip_width": "estimate"
+   },
+   "sources": [
+    "drillis"
+   ],
+   "note": "Drillis-Contini fractions come from the task brief; web search could not confirm the table, so treat the fractions as norm-unverified. Narrower shoulder (0.38 vs Winter 0.46 bideltoid) is a pro-build estimate."
+  },
+  "girths_diameters": {
+   "capsule_note": "round-capsule diameters (m) = circumference / pi",
+   "thigh_upper": {
+    "circ": 0.56,
+    "diameter": 0.178
+   },
+   "thigh_mid": {
+    "circ": 0.53,
+    "diameter": 0.169
+   },
+   "knee": {
+    "circ": 0.38,
+    "diameter": 0.121
+   },
+   "calf": {
+    "circ": 0.36,
+    "diameter": 0.115
+   },
+   "ankle": {
+    "circ": 0.22,
+    "diameter": 0.07
+   },
+   "upper_arm": {
+    "circ": 0.28,
+    "diameter": 0.089
+   },
+   "forearm": {
+    "circ": 0.26,
+    "diameter": 0.083
+   },
+   "wrist": {
+    "circ": 0.165,
+    "diameter": 0.053
+   },
+   "chest": {
+    "circ": 0.9,
+    "width": 0.3,
+    "depth": 0.21
+   },
+   "waist": {
+    "circ": 0.76,
+    "width": 0.26,
+    "depth": 0.19
+   },
+   "neck": {
+    "circ": 0.36,
+    "diameter": 0.115
+   },
+   "pelvis": {
+    "width": 0.31,
+    "depth": 0.21
+   },
+   "src": "estimate",
+   "sources": [
+    "sitko"
+   ],
+   "note": "Sitko 2023: road-cyclist thigh perimeter medians ~46-52 cm (site of measurement unknown) and calf ~34-36 cm; proximal thigh 56 cm chosen for a lean pro with big quads"
+  },
+  "head": {
+   "helmet_aero_length": 0.29,
+   "helmet_width": 0.2,
+   "helmet_height": 0.14,
+   "helmet_shell_above_head": 0.03,
+   "sunglasses_width": 0.145,
+   "sunglasses_lens_height": 0.055,
+   "src": "estimate"
+  },
+  "foot": {
+   "shoe_length": 0.285,
+   "shoe_width": 0.1,
+   "shoe_heel_height_above_sole": 0.07,
+   "sole_thickness": 0.012,
+   "cleat_ball_behind_spindle": 0.005,
+   "src": "estimate",
+   "note": "EU 43 road shoe; ball of foot at or ~5 mm behind spindle (norm)"
+  },
+  "kit": {
+   "bib_short_length_to": "mid-thigh, about 0.15 m above knee",
+   "jersey_sleeve_to": "just above elbow, about 0.06 m above joint",
+   "sock_cuff_max_height": "half way between ankle and knee (UCI), about 0.18 m above ankle joint",
+   "src": "norm",
+   "sources": [
+    "uci_socks"
+   ]
+  }
+ },
+ "poses": {
+  "hoods_cruise": {
+   "torso_deg_from_horizontal": 38.9,
+   "hip_angle_at_tdc_deg": 73.8,
+   "shoulder_angle_deg": 78.0,
+   "elbow_flexion_deg": 17.7,
+   "shoulder_xy": [
+    0.218,
+    1.117
+   ],
+   "hip_xy": [
+    -0.181,
+    0.795
+   ],
+   "elbow_xy": [
+    0.368,
+    0.821
+   ],
+   "wrist_xy": [
+    0.55,
+    0.636
+   ],
+   "grip": "hood",
+   "head_neck": "head up so eyes level; neck extension ~25 deg relative to torso line",
+   "wrist": "neutral to 10 deg extension, thumb wrapped around hood",
+   "src": "norm (Burt 2014 via review PMC9219349: elbow 20-30, hip 55-65) + measured (Strade Bianchi Pogacar torso 43.5, hip min 52.4); solved to close"
+  },
+  "drops": {
+   "torso_deg_from_horizontal": 29.2,
+   "hip_angle_at_tdc_deg": 64.1,
+   "shoulder_angle_deg": 72.4,
+   "elbow_flexion_deg": 28.3,
+   "shoulder_xy": [
+    0.267,
+    1.045
+   ],
+   "hip_xy": [
+    -0.181,
+    0.795
+   ],
+   "elbow_xy": [
+    0.334,
+    0.721
+   ],
+   "wrist_xy": [
+    0.5,
+    0.521
+   ],
+   "grip": "drop",
+   "head_neck": "neck extension ~35 deg to see road",
+   "wrist": "neutral, fingers on lever",
+   "src": "norm+solved"
+  },
+  "climb_seated_tops": {
+   "torso_deg_from_horizontal": 44.0,
+   "hip_angle_at_tdc_deg": 78.9,
+   "shoulder_angle_deg": 65.9,
+   "elbow_flexion_deg": 19.7,
+   "shoulder_xy": [
+    0.188,
+    1.151
+   ],
+   "hip_xy": [
+    -0.181,
+    0.795
+   ],
+   "elbow_xy": [
+    0.301,
+    0.84
+   ],
+   "wrist_xy": [
+    0.466,
+    0.639
+   ],
+   "grip": "tops",
+   "head_neck": "neck extension ~20 deg",
+   "wrist": "neutral",
+   "src": "norm+solved; upright seated climb"
+  },
+  "aero_tuck": {
+   "torso_deg_from_horizontal": 27.6,
+   "hip_angle_at_tdc_deg": 69.2,
+   "shoulder_angle_deg": 35.3,
+   "elbow_flexion_deg": 100.0,
+   "shoulder_xy": [
+    0.344,
+    1.022
+   ],
+   "hip_xy": [
+    -0.111,
+    0.785
+   ],
+   "elbow_xy": [
+    0.193,
+    0.727
+   ],
+   "wrist_xy": [
+    0.441,
+    0.651
+   ],
+   "grip": "tops near stem, forearms near horizontal",
+   "head_neck": "chin tucked low, neck extension ~40 deg",
+   "wrist": "neutral",
+   "knees": "tucked in, cranks level (3 and 9 o'clock), knees near top tube",
+   "src": "estimate for pose; hand/arm geometry solved"
+  },
+  "coast_corner": {
+   "torso_deg_from_horizontal": 28.2,
+   "hip_angle_at_tdc_deg": 63.1,
+   "shoulder_angle_deg": 70.6,
+   "elbow_flexion_deg": 34.8,
+   "shoulder_xy": [
+    0.271,
+    1.037
+   ],
+   "hip_xy": [
+    -0.181,
+    0.795
+   ],
+   "elbow_xy": [
+    0.321,
+    0.71
+   ],
+   "wrist_xy": [
+    0.5,
+    0.521
+   ],
+   "grip": "drop",
+   "head_neck": "head turned into corner, level eyes",
+   "wrist": "neutral",
+   "crank": "outside pedal at 6 o'clock (BDC), cranks vertical; weight on outside pedal",
+   "inside_knee_out_deg": 12,
+   "bike_lean_deg": 30,
+   "src": "estimate"
+  },
+  "out_of_saddle_climb": {
+   "torso_deg_from_horizontal": 41.2,
+   "shoulder_angle_deg": 54.7,
+   "elbow_flexion_deg": 38,
+   "hip_xy": [
+    -0.05,
+    0.815
+   ],
+   "shoulder_xy": [
+    0.336,
+    1.153
+   ],
+   "elbow_xy": [
+    0.37,
+    0.823
+   ],
+   "wrist_xy": [
+    0.55,
+    0.636
+   ],
+   "knee_flexion_at_bdc_deg": 27.5,
+   "bike_lean_deg": 8,
+   "src": "estimate; arm/leg closure solved",
+   "grip": "hood",
+   "head_neck": "head over bars, neck extension 30 deg",
+   "note": "seated-to-standing climb: hips 5 cm behind BB line, rock bike side to side"
+  },
+  "sprint_standing": {
+   "torso_deg_from_horizontal": 29.8,
+   "shoulder_angle_deg": 44.3,
+   "elbow_flexion_deg": 50,
+   "hip_xy": [
+    0.0,
+    0.8
+   ],
+   "shoulder_xy": [
+    0.445,
+    1.055
+   ],
+   "elbow_xy": [
+    0.354,
+    0.736
+   ],
+   "wrist_xy": [
+    0.5,
+    0.521
+   ],
+   "knee_flexion_at_bdc_deg": 32.8,
+   "bike_lean_deg": 18,
+   "src": "estimate; arm/leg closure solved",
+   "grip": "drop",
+   "head_neck": "head low, looking up with neck extension 45 deg",
+   "note": "sprint: bike rocks 15-25 deg, hands in drops, elbows out"
+  }
+ },
+ "motion": {
+  "cadence_rpm": {
+   "flat": {
+    "min": 90,
+    "max": 100,
+    "src": "measured"
+   },
+   "climbing_steady": {
+    "min": 70,
+    "max": 85,
+    "src": "measured"
+   },
+   "high_mountain_mean": 71,
+   "time_trial": 92,
+   "sprint": {
+    "min": 102,
+    "max": 120,
+    "src": "measured 95 to 102 mean in last km; 110-120 peak is estimate"
+   },
+   "coast": 0,
+   "sources": [
+    "cadence",
+    "sprint_cad"
+   ]
+  },
+  "ankling": {
+   "range_deg": [
+    20,
+    30
+   ],
+   "bdc_foot_toe_down_deg": 15,
+   "tdc_foot_toe_down_deg": -5,
+   "note": "plantarflexed 15 deg at BDC, 5 deg toe-up at TDC; pros show little exaggerated ankling, so keep the range modest",
+   "src": "norm",
+   "sources": [
+    "ankle"
+   ]
+  },
+  "stand_when": "steep climbs above ~8 percent for 10-30 s bursts, sprints, accelerations out of corners, 30-60 rpm drops; rock bike up to 8 deg climbing, 15-25 deg sprinting",
+  "tuck_when": "descents faster than ~50 km/h on straights, no pedaling, cranks level 3 and 9 o'clock, sit on saddle, chin over stem",
+  "coast_when": "descents and cornering: outside pedal down (6 o'clock), inside knee out ~12 deg, hands in drops, weight on outside pedal; stop pedaling about 1 s before leaning",
+  "pedal_while_coasting": "cranks stationary level (tuck) or outside pedal at BDC (corner)",
+  "src": "estimate"
+ },
+ "body_variants": {
+  "note": "multipliers on body defaults (1.0 = unchanged); 'comic' pushes the sprinter further for velodrome characters",
+  "road_racer": {
+   "height": 1.78,
+   "mass_kg": 68,
+   "segment_length_scale": 1.0,
+   "girth_scale": {
+    "default": 1.0
+   },
+   "src": "estimate"
+  },
+  "climber": {
+   "height": 1.72,
+   "mass_kg": 60,
+   "segment_length_scale": 0.966,
+   "girth_scale": {
+    "thigh": 0.92,
+    "calf": 0.95,
+    "upper_arm": 0.9,
+    "forearm": 0.93,
+    "chest": 0.93,
+    "neck": 0.92,
+    "waist": 0.94
+   },
+   "shoulder_width_scale": 0.95,
+   "src": "estimate",
+   "note": "Pogacar and Evenepoel are 1.71-1.77 m; climbers are leaner, not shorter by fiat"
+  },
+  "track_sprinter": {
+   "height": 1.85,
+   "mass_kg": 92,
+   "segment_length_scale": 1.039,
+   "girth_scale": {
+    "thigh_upper": 1.28,
+    "thigh_mid": 1.3,
+    "calf": 1.12,
+    "glute_hip_width": 1.18,
+    "upper_arm": 1.28,
+    "forearm": 1.15,
+    "chest_width": 1.22,
+    "chest_depth": 1.2,
+    "waist": 1.1,
+    "neck": 1.28,
+    "shoulder_width": 1.2
+   },
+   "target_circumferences_m": {
+    "thigh_upper": 0.72,
+    "upper_arm": 0.37,
+    "neck": 0.46,
+    "calf": 0.4
+   },
+   "comic": {
+    "thigh_upper": 1.45,
+    "thigh_mid": 1.45,
+    "glute_hip_width": 1.3,
+    "upper_arm": 1.4,
+    "neck": 1.45,
+    "chest_width": 1.3,
+    "calf": 1.2
+   },
+   "facts": {
+    "hoy": {
+     "height": 1.85,
+     "mass_kg": 92,
+     "thigh_circ_m": 0.686,
+     "note": "27 in thigh, self-reported",
+     "src": "measured"
+    },
+    "forstemann": {
+     "height": 1.74,
+     "mass_kg": 96,
+     "thigh_circ_m": 0.74,
+     "src": "measured"
+    }
+   },
+   "sources": [
+    "hoy",
+    "forstemann"
+   ],
+   "src": {
+    "girth_scale": "estimate derived from Hoy 0.686 and Forstemann 0.74 vs 0.56 road thigh (x1.23 to x1.32)",
+    "segment_length_scale": "measured",
+    "comic": "estimate"
+   },
+   "posture": "seated torso 4-5 deg lower on bars, standing starts, hips bigger; same bike geometry scaled 1.04 (estimate)"
+  },
+  "elite_female_road": {
+   "height": 1.68,
+   "mass_kg": 55,
+   "segment_length_scale": 0.944,
+   "shoulder_width_scale": 0.88,
+   "hip_width_scale": 1.02,
+   "girth_scale": {
+    "thigh": 0.93,
+    "calf": 0.93,
+    "upper_arm": 0.8,
+    "forearm": 0.82,
+    "chest_width": 0.88,
+    "chest_depth": 0.9,
+    "waist": 0.92,
+    "neck": 0.78
+   },
+   "bike": {
+    "frame_size": "50-52",
+    "stack": 0.52,
+    "reach": 0.373,
+    "saddle_height": 0.68,
+    "crank": 0.165,
+    "stem": 0.1,
+    "bar_width_cc": 0.38,
+    "src": "estimate"
+   },
+   "proportions": "slightly shorter legs vs torso fractions are within Drillis noise; use same fractions (norm), wider pelvis relative to shoulders, higher hip-to-shoulder ratio",
+   "src": "estimate"
+  }
+ }
+}
