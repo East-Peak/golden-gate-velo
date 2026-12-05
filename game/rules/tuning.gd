@@ -3,6 +3,8 @@ extends Resource
 ## Every feel number in the game. The tuning panel is generated from this property list, so a new
 ## @export_range here appears as a slider with no other change. Units are in the property names.
 
+const MIN_BLEND_GAP_MS := 0.5  # the low-speed steering blend always spans at least this much speed
+
 @export_group("Bike")
 @export_range(40.0, 150.0, 0.5) var mass_kg: float = 80.0
 @export_range(0.15, 0.7, 0.005) var cda_m2: float = 0.32
@@ -25,8 +27,14 @@ extends Resource
 @export_range(6.0, 30.0, 0.5) var authority_speed_ms: float = 16.0
 @export_range(0.8, 1.3, 0.01) var wheelbase_m: float = 1.0
 @export_range(5.0, 45.0, 0.5) var max_steer_angle_deg: float = 25.0
-@export_range(0.5, 6.0, 0.1) var low_speed_blend_start_ms: float = 1.5
-@export_range(2.0, 12.0, 0.1) var low_speed_blend_end_ms: float = 6.0
+## The start always stays below the end: moving one past the other pushes the other along.
+@export_range(0.5, 6.0, 0.1) var low_speed_blend_start_ms: float = 1.5:
+	set(v):
+		low_speed_blend_start_ms = v
+		low_speed_blend_end_ms = maxf(low_speed_blend_end_ms, v + MIN_BLEND_GAP_MS)
+@export_range(2.0, 12.0, 0.1) var low_speed_blend_end_ms: float = 6.0:
+	set(v):
+		low_speed_blend_end_ms = maxf(v, low_speed_blend_start_ms + MIN_BLEND_GAP_MS)
 @export_range(0.4, 1.4, 0.01) var grip_mu: float = 0.85
 @export_range(0.2, 1.0, 0.01) var offroad_grip_scale: float = 0.55
 ## Speed lost per second at twice the grip limit; scales with how far over the limit you are.

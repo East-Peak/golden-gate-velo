@@ -75,3 +75,41 @@ func _spec(t: Tuning, prop: String) -> Dictionary:
 		if s.name == prop:
 			return s
 	return {}
+
+
+func _blend_ordered(t: Tuning) -> bool:
+	return t.low_speed_blend_end_ms >= t.low_speed_blend_start_ms + Tuning.MIN_BLEND_GAP_MS - 0.0001
+
+
+func test_blend_start_cannot_pass_blend_end_through_a_slider() -> void:
+	var t := Tuning.new()
+	t.set("low_speed_blend_start_ms", 6.0)
+	assert_true(_blend_ordered(t))
+	t.set("low_speed_blend_end_ms", 2.0)
+	assert_true(_blend_ordered(t))
+	t.set("low_speed_blend_start_ms", 5.0)
+	t.set("low_speed_blend_end_ms", 5.0)
+	assert_true(_blend_ordered(t), "equal values leave a gap")
+
+
+func test_blend_order_holds_through_apply_dict_and_json() -> void:
+	var t := Tuning.new()
+	t.apply_dict({"low_speed_blend_start_ms": 5.5, "low_speed_blend_end_ms": 3.0})
+	assert_true(_blend_ordered(t))
+	t.apply_dict({"low_speed_blend_start_ms": 4.0, "low_speed_blend_end_ms": 4.0})
+	assert_true(_blend_ordered(t))
+	var f := FileAccess.open(TMP, FileAccess.WRITE)
+	f.store_string('{"low_speed_blend_start_ms": 6.0, "low_speed_blend_end_ms": 2.0}')
+	f.close()
+	var loaded := Tuning.new()
+	assert_true(loaded.load_json(TMP))
+	assert_true(_blend_ordered(loaded))
+	assert_lte(loaded.low_speed_blend_end_ms, 12.0)
+
+
+func test_blend_defaults_are_unchanged_and_ordered() -> void:
+	var t := Tuning.new()
+	assert_eq(t.low_speed_blend_start_ms, 1.5)
+	assert_eq(t.low_speed_blend_end_ms, 6.0)
+	t.reset()
+	assert_true(_blend_ordered(t))
