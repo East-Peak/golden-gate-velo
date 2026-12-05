@@ -1,0 +1,35 @@
+{
+ "origin_lat": 37.799499999999995,
+ "origin_lon": -122.466,
+ "grid": {
+  "cols": 1235,
+  "rows": 927,
+  "spacing_m": 3.0,
+  "x0": -1851.0,
+  "z0": -1389.0
+ },
+ "height_min": -5.0,
+ "height_max": 120.21515655517578,
+ "sources": [
+  {
+   "name": "USGS 3DEP elevation (ImageServer)",
+   "license": "public domain",
+   "credit": "U.S. Geological Survey",
+   "fetched": "2026-12-05"
+  },
+  {
+   "name": "OpenStreetMap via Overpass",
+   "license": "ODbL 1.0",
+   "credit": "(c) OpenStreetMap contributors",
+   "fetched": "2026-12-05",
+   "osm_base": "2026-12-05T17:01:06Z"
+  }
+ ],
+ "notes": [
+  "x east, z south (north is -z), y up; row 0 of height.bin is the north edge, col 0 the west edge.",
+  "heights below -5.0 m (bay floor) are clamped to -5.0 m.",
+  "'water' areas are derived from DEM cells at or below 0.3 m (not OSM coastline).",
+  "bridge and tunnel ways, motorways and trunk roads are not included."
+ ],
+ "generated": "2026-12-05"
+}

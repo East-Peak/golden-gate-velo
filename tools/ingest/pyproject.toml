@@ -1,0 +1,23 @@
+[project]
+name = "presidio-ingest"
+version = "0.1.0"
+description = "Turns open map data (USGS 3DEP, OpenStreetMap) into data/presidio/"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+  "numpy",
+  "scipy",
+  "pyproj",
+  "shapely",
+  "networkx",
+  "tifffile",
+  "imagecodecs",
+  "requests",
+  "matplotlib",
+]
+
+[dependency-groups]
+dev = ["pytest"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]

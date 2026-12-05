@@ -1,0 +1,189 @@
+"""Turn an Overpass `out geom` response into roads, buildings and areas (local meters)."""
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field
+
+import numpy as np
+
+RIDEABLE = {"primary", "secondary", "tertiary", "unclassified", "residential", "service",
+            "living_street", "cycleway"}
+BIKE_IF_TAGGED = {"path", "track", "footway"}
+ROAD_WIDTH = {"primary": 9, "secondary": 9, "tertiary": 8, "residential": 7, "unclassified": 7,
+              "living_street": 6, "service": 5, "cycleway": 3.5}
+PATH_WIDTH = 3
+LANE_M = 3.3
+FT = 0.3048
+BUILDING_HEIGHT = {"house": 7, "detached": 7, "residential": 8, "garage": 3, "garages": 3, "shed": 3,
+                   "roof": 4, "carport": 3, "hut": 3, "cabin": 4, "church": 12, "warehouse": 8}
+DEFAULT_BUILDING_HEIGHT = 8
+LEVEL_M = 3.2
+AREA_KINDS = [
+    ("natural", {"wood"}, "wood"), ("landuse", {"forest"}, "wood"),
+    ("landuse", {"grass"}, "grass"), ("leisure", {"park", "pitch", "golf_course"}, "grass"),
+    ("natural", {"grassland", "scrub"}, "grass"), ("natural", {"beach", "sand"}, "sand"),
+    ("natural", {"water"}, "water"), ("amenity", {"parking"}, "parking"),
+]
+
+
+def _is_bridge_or_tunnel(tags) -> bool:
+    return tags.get("bridge", "no") != "no" or tags.get("tunnel", "no") != "no"
+
+
+def is_rideable(tags: dict) -> bool:
+    hw = tags.get("highway")
+    if _is_bridge_or_tunnel(tags):
+        return False
+    if hw in RIDEABLE:
+        return tags.get("service") not in ("parking_aisle", "driveway")
+    if hw in BIKE_IF_TAGGED:
+        return tags.get("bicycle") in ("yes", "designated")
+    return False
+
+
+def _length_m(text) -> float | None:
+    """Parse '6.5', '20 ft', "20'" into meters."""
+    m = re.fullmatch(r"\s*([0-9]+(?:\.[0-9]+)?)\s*(m|ft|')?\s*", str(text))
+    if not m:
+        return None
+    v = float(m.group(1))
+    return v * FT if m.group(2) in ("ft", "'") else v
+
+
+def road_width(tags: dict) -> float:
+    w = _length_m(tags["width"]) if "width" in tags else None
+    if w:
+        return w
+    if tags.get("lanes", "").isdigit():
+        return int(tags["lanes"]) * LANE_M
+    return ROAD_WIDTH.get(tags.get("highway"), PATH_WIDTH)
+
+
+def building_kind(tags: dict) -> str | None:
+    b = tags.get("building")
+    if not b or b == "no":
+        return None
+    if tags.get("location") == "underground" or tags.get("layer", "0").startswith("-"):
+        return None
+    return b
+
+
+def building_height(tags: dict) -> float:
+    h = _length_m(tags["height"]) if "height" in tags else None
+    if h and h >= 1.0:          # a tagged height under a meter is a typo, not a building
+        return h
+    lv = tags.get("building:levels", "")
+    if re.fullmatch(r"[0-9]+(\.[0-9]+)?", lv) and float(lv) > 0:
+        return float(lv) * LEVEL_M
+    return BUILDING_HEIGHT.get(tags.get("building"), DEFAULT_BUILDING_HEIGHT)
+
+
+def area_kind(tags: dict) -> str | None:
+    for key, values, kind in AREA_KINDS:
+        if tags.get(key) in values:
+            return kind
+    return None
+
+
+def _signed_area(ring) -> float:
+    a = np.asarray(ring, dtype=float)
+    x, z = a[:, 0], a[:, 1]
+    return 0.5 * float(np.sum(x * np.roll(z, -1) - np.roll(x, -1) * z))
+
+
+def is_ccw_from_above(ring) -> bool:
+    """Seen from +y with north up (north = -z): CCW means east -> north -> west.
+    In (x, z) with z south, that is a NEGATIVE shoelace sum."""
+    return _signed_area(ring) < 0
+
+
+def ensure_ccw(ring):
+    ring = [tuple(p) for p in ring]
+    return ring if is_ccw_from_above(ring) else ring[::-1]
+
+
+def open_ring(ring):
+    ring = [tuple(p) for p in ring]
+    return ring[:-1] if len(ring) > 1 and ring[0] == ring[-1] else ring
+
+
+@dataclass
+class Parsed:
+    roads: list = field(default_factory=list)
+    buildings: list = field(default_factory=list)
+    areas: list = field(default_factory=list)
+
+
+def _local(proj, geom):
+    lon = [g["lon"] for g in geom]
+    lat = [g["lat"] for g in geom]
+    x, z = proj.to_local(lon, lat)
+    return list(zip(map(float, x), map(float, z)))
+
+
+def _outer_rings(proj, rel):
+    """Closed outer rings of a multipolygon relation, merging open member ways end to end."""
+    segs = [_local(proj, m["geometry"]) for m in rel.get("members", [])
+            if m.get("role") == "outer" and m.get("geometry")]
+    rings, open_ = [], []
+    for s in segs:
+        (rings if s[0] == s[-1] and len(s) > 3 else open_).append(s)
+    while open_:
+        cur = open_.pop()
+        grew = True
+        while grew and cur[0] != cur[-1]:
+            grew = False
+            for i, s in enumerate(open_):
+                if s[0] == cur[-1]:
+                    cur = cur + s[1:]
+                elif s[-1] == cur[-1]:
+                    cur = cur + s[::-1][1:]
+                elif s[-1] == cur[0]:
+                    cur = s + cur[1:]
+                elif s[0] == cur[0]:
+                    cur = s[::-1] + cur[1:]
+                else:
+                    continue
+                open_.pop(i)
+                grew = True
+                break
+        if cur[0] == cur[-1] and len(cur) > 3:
+            rings.append(cur)
+    return rings
+
+
+def parse(data: dict, proj) -> Parsed:
+    out = Parsed()
+    for el in data["elements"]:
+        tags = el.get("tags", {})
+        if el["type"] == "way" and "highway" in tags:
+            if is_rideable(tags) and len(el.get("geometry", [])) >= 2:
+                out.roads.append({
+                    "id": el["id"], "name": tags.get("name", ""), "kind": tags["highway"],
+                    "width_m": road_width(tags), "surface": tags.get("surface", ""),
+                    "node_ids": list(el["nodes"]), "xz": _local(proj, el["geometry"]),
+                })
+            continue
+        if el["type"] == "way":
+            rings = [_local(proj, el["geometry"])] if el.get("geometry") else []
+        elif el["type"] == "relation":
+            rings = _outer_rings(proj, el)
+        else:
+            continue
+        bkind = building_kind(tags)
+        akind = area_kind(tags)
+        for i, ring in enumerate(rings):
+            ring = open_ring(ring)
+            if len(ring) < 3 or ring[0] == ring[-1]:
+                continue
+            if _signed_area(ring) == 0:
+                continue
+            if bkind:
+                out.buildings.append({
+                    "id": el["id"] if i == 0 else f"{el['id']}_{i}", "name": tags.get("name", ""),
+                    "kind": bkind, "height_m": building_height(tags),
+                    "footprint": ensure_ccw(ring),
+                })
+            elif akind:
+                out.areas.append({"kind": akind, "polygon": ensure_ccw(ring)})
+    return out
