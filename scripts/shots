@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# Windowed (not --headless: headless has no renderer) scripted ride that saves review screenshots.
+# Usage: scripts/shots [out_dir] [--place=name]   (default out_dir: screenshots/)
+cd "$(dirname "$0")/.." || exit 1
+out="${1:-screenshots}"; shift
+godot --headless --path . --import >/dev/null 2>&1
+godot --path . --resolution 1440x900 -- --shots="$out" "$@"

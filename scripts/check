@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# The gate: import, run GUT, fail if fewer tests ran than the recorded floor or anything is
+# pending, risky, errored or failing. Later stages add the scripted ride, camera tour and web build.
+FLOOR=77   # raise this whenever tests are added; never lower it
+cd "$(dirname "$0")/.." || exit 1
+godot --headless --path . --import >/dev/null 2>&1
+out=$(godot --headless --path . -s addons/gut/gut_cmdln.gd 2>&1)
+status=$?
+total=$(echo "$out" | sed 's/\x1b\[[0-9;]*m//g' | awk '/^Tests +[0-9]+/ {print $2}' | tail -1)
+passing=$(echo "$out" | sed 's/\x1b\[[0-9;]*m//g' | awk '/^Passing Tests +[0-9]+/ {print $3}' | tail -1)
+bad=$(echo "$out" | sed 's/\x1b\[[0-9;]*m//g' | grep -cE "SCRIPT ERROR|Parse Error|Pending|Risky|\[Failed\]|Failing Tests")
+total=${total:-0}; passing=${passing:-0}
+if [ "$status" -ne 0 ] || [ "$bad" -ne 0 ] || [ "$total" -lt "$FLOOR" ] || [ "$passing" -ne "$total" ]; then
+  echo "$out" | sed 's/\x1b\[[0-9;]*m//g' | grep -E "SCRIPT ERROR|Parse Error|Pending|Risky|Failed|Failing" | head -20
+  echo "CHECK FAILED: $passing/$total tests passing (floor $FLOOR), problems=$bad, exit=$status"
+  exit 1
+fi
+echo "CHECK OK: $passing/$total tests passing (floor $FLOOR), no pending or risky"

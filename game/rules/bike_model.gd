@@ -35,13 +35,13 @@ static func _smooth_steer(n: BikeState, inp: BikeInput, t: Tuning, dt: float) ->
 	n.steer = move_toward(n.steer, target, rate)
 
 
-static func _authority(speed: float, t: Tuning) -> float:
+static func authority(speed: float, t: Tuning) -> float:
 	return lerpf(1.0, t.high_speed_authority, clampf(speed / t.authority_speed_ms, 0.0, 1.0))
 
 
 static func _lean_toward_target(n: BikeState, t: Tuning, dt: float) -> void:
 	var at_speed := clampf(n.speed / t.low_speed_blend_end_ms, 0.0, 1.0)
-	var target := n.steer * _authority(n.speed, t) * deg_to_rad(t.max_lean_deg) * at_speed
+	var target := n.steer * authority(n.speed, t) * deg_to_rad(t.max_lean_deg) * at_speed
 	n.lean = move_toward(n.lean, target, deg_to_rad(t.lean_rate_dps) * dt)
 
 
