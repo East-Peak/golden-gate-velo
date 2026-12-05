@@ -2,14 +2,20 @@
 # Export the Web build (no-threads template, so no COOP/COEP headers needed) to build/web/ and print sizes.
 cd "$(dirname "$0")/.." || exit 1
 rm -rf build/web && mkdir -p build/web
-godot --headless --path . --import >/dev/null 2>&1
-log=$(mktemp)
-godot --headless --path . --export-release Web build/web/index.html >"$log" 2>&1
-if [ ! -f build/web/index.wasm ] || [ ! -f build/web/index.pck ] || grep -qE "SCRIPT ERROR|ERROR: .*export" "$log"; then
-  grep -E "ERROR|error" "$log" | head -20
-  echo "WEB BUILD FAILED"; rm -f "$log"; exit 1
-fi
-rm -f "$log"
+import_log=build/web-import.log
+export_log=build/web-export.log
+fail() { echo "WEB BUILD FAILED: $1 (logs: $import_log, $export_log)"; exit 1; }
+godot --headless --path . --import >"$import_log" 2>&1; status=$?
+[ "$status" -eq 0 ] || fail "import exited $status"
+godot --headless --path . --export-release Web build/web/index.html >"$export_log" 2>&1; status=$?
+if [ "$status" -ne 0 ]; then grep -E "ERROR|error" "$export_log" | head -20; fail "export exited $status"; fi
+if grep -qE "SCRIPT ERROR|ERROR: .*export" "$export_log"; then grep -E "ERROR|error" "$export_log" | head -20; fail "export logged errors"; fi
+# every output the page needs, with a floor on its size so an empty or truncated file cannot pass
+require() { local size; size=$(stat -f %z "build/web/$1" 2>/dev/null) || fail "missing build/web/$1"; [ "$size" -ge "$2" ] || fail "build/web/$1 is only $size bytes"; }
+require index.html 1000
+require index.js 10000
+require index.wasm 1000000
+require index.pck 1000
 mb() { awk -v b="$1" 'BEGIN { printf "%.1f MB", b / 1048576 }'; }
 size() { stat -f %z "$1"; }
 gz() { gzip -9 -c "$1" | wc -c | tr -d ' '; }
