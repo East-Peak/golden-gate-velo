@@ -80,5 +80,53 @@ func test_reverse_direction_never_advances_gates() -> void:
 func test_events_are_reported() -> void:
 	timer.update(995.0, 0.0)
 	assert_eq(timer.update(5.0, 1.0), LapTimer.Event.START)
-	timer.update(240.0, 4.0)
+	for p in range(50, 250, 50):
+		timer.update(float(p), 2.0 + p * 0.01)
 	assert_eq(timer.update(255.0, 5.0), LapTimer.Event.GATE)
+
+
+func test_teleporting_between_gates_cannot_earn_a_lap() -> void:
+	for p in [995.0, 5.0, 240.0, 260.0, 490.0, 510.0, 740.0, 760.0, 990.0, 5.0]:
+		timer.update(p, 1.0)
+	assert_eq(timer.laps, 0)
+
+
+func test_a_jump_from_any_gate_voids_the_lap_that_was_running() -> void:
+	for gate in [0.0, 250.0, 500.0, 750.0]:
+		var tm := LapTimer.new([0.0, 250.0, 500.0, 750.0], 1000.0)
+		tm.update(995.0, 0.0)
+		var d := 995.0
+		while d < 1000.0 + gate + 15.0:  # ride on until just past this gate
+			d += 10.0
+			tm.update(fposmod(d, 1000.0), d * 0.1)
+		assert_true(tm.running, "riding at gate %d" % int(gate))
+		tm.update(fposmod(d + 400.0, 1000.0), 200.0)  # a teleport
+		assert_false(tm.running, "jump after gate %d" % int(gate))
+		assert_true(tm.invalidated)
+		assert_eq(tm.current_time(300.0), 0.0)
+		var p := fposmod(d + 400.0, 1000.0)
+		for i in 190:  # 1,900 m: the next start-gate crossing starts a lap and a full lap follows
+			p += 10.0
+			tm.update(fposmod(p, 1000.0), 300.0 + i)
+		assert_eq(tm.laps, 1, "exactly one honest lap afterwards (gate %d)" % int(gate))
+
+
+func test_invalidate_voids_the_lap_and_the_next_start_crossing_begins_a_new_one() -> void:
+	timer.update(995.0, 0.0)
+	timer.update(5.0, 1.0)
+	timer.update(240.0, 2.0)
+	timer.invalidate()
+	assert_false(timer.running)
+	assert_true(timer.invalidated)
+	assert_eq(timer.current_time(50.0), 0.0)
+	timer.update(260.0, 3.0)
+	assert_false(timer.running, "not restarted mid-course")
+	timer.update(995.0, 4.0)
+	assert_eq(timer.update(5.0, 5.0), LapTimer.Event.START)
+	assert_true(timer.running)
+	assert_false(timer.invalidated)
+
+
+func test_invalidate_before_the_clock_starts_changes_nothing() -> void:
+	timer.invalidate()
+	assert_false(timer.invalidated)

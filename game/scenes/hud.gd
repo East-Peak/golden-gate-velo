@@ -67,7 +67,7 @@ func _process(dt: float) -> void:
 	var fraction := _bike.rider.reserve_fraction()
 	_bar_fill.size.x = 180.0 * fraction
 	_bar_fill.color = Color(0.95, 0.75, 0.2, 0.95) if _bike.rider.sprint_available() else Color(0.7, 0.3, 0.25, 0.9)
-	_lap_label.text = "lap  %s\nbest %s" % [_format(_lap.current_time(sim_time)), _format(_lap.best_lap) if _lap.laps > 0 else "--:--.-"]
+	_lap_label.text = "lap  %s\nbest %s" % ["void" if _lap.invalidated else _format(_lap.current_time(sim_time)), _format(_lap.best_lap) if _lap.laps > 0 else "--:--.-"]
 	_hint.modulate.a = clampf((HINT_SECONDS + HINT_FADE_SECONDS - _age) / HINT_FADE_SECONDS, 0.0, 1.0)
 
 

@@ -45,6 +45,7 @@ func _ready() -> void:
 	var length := world.route.length()
 	var gates: Array[float] = [0.0, length * 0.25, length * 0.5, length * 0.75]
 	lap = LapTimer.new(gates, length)
+	bike.respawned.connect(lap.invalidate)
 	_start_on_route(length)
 	camera = ChaseCamera.new()
 	add_child(camera)
