@@ -5,11 +5,14 @@ extends Node3D
 ## geometry comes from the fit file (frame joints, tube sizes, wheels, cockpit); nothing is a
 ## literal here except colors.
 
-const FRAME := Color(0.10, 0.12, 0.14)
+const FRAME := Color(0.17, 0.19, 0.23)
 const FRAME_ACCENT := Color(0.78, 0.12, 0.14)
-const BLACK := Color(0.06, 0.06, 0.07)
+const BLACK := Color(0.08, 0.08, 0.09)
 const SILVER := Color(0.66, 0.68, 0.70)
-const RIM := Color(0.10, 0.10, 0.11)
+const RIM := Color(0.15, 0.15, 0.17)
+const CONTACT_SHADOW_W := 0.75
+const CONTACT_SHADOW_PAD := 0.9  # beyond the axles, so the ellipse covers the tire patches
+const CONTACT_SHADOW_LIFT := 0.03
 const MAX_BAR_ANGLE := 0.40  # radians at a walking pace, fading with speed
 const COAST_CRANK_RATE := 6.0
 const PEDAL_CRANK_RATE := 12.0
@@ -45,6 +48,7 @@ func _init(fit_: RiderFit, tuning: Tuning) -> void:
 	rider = RiderRig.new(fit)
 	rider.position = _frame.position
 	add_child(rider)
+	_add_contact_shadow()
 
 
 ## Poses everything for this tick. dt = 0 snaps (after a teleport).
@@ -198,6 +202,18 @@ func _build_wheel(parent: Node3D, center: Vector3, rim_depth: float) -> Node3D:
 	MeshParts.tube(hub, Vector3(-0.05, 0, 0), Vector3(0.05, 0, 0), 0.012, SILVER)
 	MeshParts.box(hub, Vector3(0, bead - rim_depth * 0.5, 0), Vector3(0.006, 0.05, 0.03), FRAME_ACCENT)  # marker so spin reads
 	return hub
+
+
+func _add_contact_shadow() -> void:
+	var plane := PlaneMesh.new()
+	plane.size = Vector2(CONTACT_SHADOW_W, absf(fit.joint("front_axle").x - fit.joint("rear_axle").x) + CONTACT_SHADOW_PAD)
+	var mi := MeshInstance3D.new()
+	mi.name = "ContactShadow"
+	mi.mesh = plane
+	mi.position = Vector3(0.0, CONTACT_SHADOW_LIFT, 0.0)
+	mi.material_override = Look.contact_shadow_material()
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mi)
 
 
 func _build_drivetrain() -> void:
