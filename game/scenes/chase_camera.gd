@@ -15,6 +15,7 @@ var _world: WorldBuilder
 var _heading: float = 0.0
 var _position: Vector3
 var _started := false
+var fixed_view: Variant = null  # review override: a Transform3D that replaces the chase view
 
 
 func setup(tuning: Tuning, world: WorldBuilder, bike: BikeController) -> void:
@@ -29,6 +30,9 @@ func setup(tuning: Tuning, world: WorldBuilder, bike: BikeController) -> void:
 
 
 func _process(dt: float) -> void:
+	if fixed_view != null:
+		global_transform = fixed_view
+		return
 	var s := target.state
 	var anchor := target.get_global_transform_interpolated().origin
 	if not _started:

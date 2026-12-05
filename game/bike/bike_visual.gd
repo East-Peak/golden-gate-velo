@@ -1,133 +1,232 @@
 class_name BikeVisual
 extends Node3D
-## A road bike at true size (wheelbase about 1.0 m, 700c wheels 0.68 m across) built from
-## primitives, with the rider on it. Local space: forward is -Z, up is +Y, the origin is on the
-## ground between the wheels. Everything that moves is driven from the BikeState each tick.
+## A WorldTour road bike drawn from data/rider/fit.json, true size, with the rider on it. Local
+## space: forward is -Z, up is +Y, the origin is on the ground midway between the wheels. All the
+## geometry comes from the fit file (frame joints, tube sizes, wheels, cockpit); nothing is a
+## literal here except colors.
 
-const WHEEL_R := 0.34
-const REAR_AXLE := Vector3(0, 0.34, 0.5)
-const FRONT_AXLE := Vector3(0, 0.34, -0.5)
-const BOTTOM_BRACKET := Vector3(0, 0.27, 0.0)
-const CRANK_LENGTH := 0.172
-const PEDAL_X := 0.085
-const SEAT_CLUSTER := Vector3(0, 0.79, 0.16)
-const HEAD_BOTTOM := Vector3(0, 0.62, -0.43)
-const HEAD_TOP := Vector3(0, 0.77, -0.39)
-const BAR_CENTER := Vector3(0, 0.865, -0.43)
-const MAX_BAR_ANGLE := 0.40  # radians at a walking pace
-const FRAME := Color(0.09, 0.30, 0.34)
-const BLACK := Color(0.07, 0.07, 0.08)
-const SILVER := Color(0.62, 0.64, 0.66)
+const FRAME := Color(0.10, 0.12, 0.14)
+const FRAME_ACCENT := Color(0.78, 0.12, 0.14)
+const BLACK := Color(0.06, 0.06, 0.07)
+const SILVER := Color(0.66, 0.68, 0.70)
+const RIM := Color(0.10, 0.10, 0.11)
+const MAX_BAR_ANGLE := 0.40  # radians at a walking pace, fading with speed
+const COAST_CRANK_RATE := 6.0
+const PEDAL_CRANK_RATE := 12.0
 
+var fit: RiderFit
 var rider: RiderRig
+var _tuning: Tuning
+var _frame: Node3D  # the fit's bottom bracket origin, placed so wheels touch the ground
+var _steer: Node3D
 var _crank: Node3D
-var _pedals: Array[Node3D] = []
 var _rear_wheel: Node3D
 var _front_wheel: Node3D
-var _steer: Node3D
+var _head_bottom: Vector3
+var _head_axis: Vector3
+var _visual_crank: float = 0.0
+var _pose_name := "hoods_cruise"
+var debug := {}  # review override: {pose, crank, lean}; empty in play
 
 
-func _init() -> void:
+func _init(fit_: RiderFit, tuning: Tuning) -> void:
+	fit = fit_
+	_tuning = tuning
+	var wheels: Dictionary = fit.raw.bike.wheels
+	_frame = Node3D.new()
+	_frame.position = Vector3(0.0, wheels.bb_height_above_ground, _midpoint_z())
+	add_child(_frame)
+	_head_bottom = RiderRig.fp(Vector3(fit.joint("head_tube_bottom").x, fit.joint("head_tube_bottom").y, 0.0))
+	var top := RiderRig.fp(Vector3(fit.joint("head_tube_top").x, fit.joint("head_tube_top").y, 0.0))
+	_head_axis = (top - _head_bottom).normalized()
 	_build_frame()
-	_rear_wheel = _build_wheel(self, REAR_AXLE)
-	_build_steering()
+	_build_cockpit_and_fork()
 	_build_drivetrain()
-	rider = RiderRig.new()
+	rider = RiderRig.new(fit)
+	rider.position = _frame.position
 	add_child(rider)
 
 
-## Poses everything for this tick. crouch is 0 upright to 1 tucked.
-func pose(state: BikeState, crouch: float) -> void:
+## Poses everything for this tick. dt = 0 snaps (after a teleport).
+func pose(state: BikeState, pedaling: bool, sprinting: bool, grade: float, dt: float) -> void:
 	_rear_wheel.rotation.x = -state.wheel
 	_front_wheel.rotation.x = -state.wheel
 	var bar_angle := -state.steer * MAX_BAR_ANGLE / (1.0 + state.speed * 0.5)
-	_steer.transform = Transform3D(Basis((HEAD_TOP - HEAD_BOTTOM).normalized(), bar_angle), HEAD_BOTTOM)
-	_crank.rotation.x = -state.crank
-	for pedal in _pedals:
-		pedal.rotation.x = state.crank  # pedals stay level as the crank turns
-	rider.pose(state.crank, crouch, _steer.transform)
+	var steer_basis := Basis(_head_axis, bar_angle)
+	_steer.transform = Transform3D(steer_basis, _head_bottom)
+	var lean := state.lean
+	_pose_name = RiderFit.choose_pose(_tuning, state.speed, sprinting, pedaling, grade, lean)
+	var target := state.crank if pedaling else RiderFit.coast_crank(_pose_name, lean, _visual_crank)
+	if not debug.is_empty():
+		_pose_name = debug.pose
+		lean = debug.lean
+		pedaling = false
+		target = debug.crank
+	var rate := PEDAL_CRANK_RATE if pedaling else COAST_CRANK_RATE
+	_visual_crank = target if dt == 0.0 else lerp_angle(_visual_crank, target, clampf(dt * rate, 0.0, 1.0))
+	_crank.rotation.x = -_visual_crank
+	rider.pose(_pose_name, _visual_crank, lean, steer_basis, _head_bottom, _tuning.pose_blend_s, dt)
+
+
+func _midpoint_z() -> float:
+	return (fit.joint("rear_axle").x + fit.joint("front_axle").x) * 0.5
+
+
+# --- frame -----------------------------------------------------------------------------------
+
+func _pt(name: String, z: float = 0.0) -> Vector3:
+	var j := fit.joint(name)
+	return RiderRig.fp(Vector3(j.x, j.y, z))
+
+
+func _xy(v: Vector2, z: float = 0.0) -> Vector3:
+	return RiderRig.fp(Vector3(v.x, v.y, z))
+
+
+func _tube_size(name: String) -> Vector2:
+	var s: Variant = fit.raw.bike.tubes[name]
+	return Vector2(s[0], s[1]) if s is Array else Vector2(s, s)
+
+
+func _frame_tube(parent: Node3D, a: Vector3, b: Vector3, tube: String, color: Color = FRAME) -> void:
+	var s := _tube_size(tube)
+	MeshParts.oval_tube(parent, a, b, s.x, s.y, color)
 
 
 func _build_frame() -> void:
-	var t := 0.016
-	MeshParts.tube(self, BOTTOM_BRACKET, HEAD_BOTTOM, t * 1.2, FRAME)  # down tube
-	MeshParts.tube(self, SEAT_CLUSTER, HEAD_TOP + Vector3(0, -0.015, 0), t, FRAME)  # top tube
-	MeshParts.tube(self, BOTTOM_BRACKET, SEAT_CLUSTER, t, FRAME)  # seat tube
-	MeshParts.tube(self, HEAD_BOTTOM, HEAD_TOP, t * 1.3, FRAME)  # head tube
+	var tubes: Dictionary = fit.raw.bike.tubes
+	var geo: Dictionary = fit.raw.bike.geometry
+	var bb := _pt("bb")
+	var ht_top := _pt("head_tube_top")
+	var ht_bottom := _pt("head_tube_bottom")
+	var sta := deg_to_rad(geo.seat_tube_angle_deg)
+	var along_seat := func(d: float) -> Vector3: return _xy(Vector2(-cos(sta), sin(sta)) * d)
+	var hta_dir := (ht_top - ht_bottom).normalized()
+	var rear_axle := _pt("rear_axle")
+	_frame_tube(_frame, bb, ht_bottom + hta_dir * 0.045, "down_tube")
+	_frame_tube(_frame, along_seat.call(0.44), ht_top - hta_dir * 0.03, "top_tube")
+	_frame_tube(_frame, bb, _pt("seat_tube_top"), "seat_tube")
+	MeshParts.tube(_frame, ht_bottom, ht_top, tubes.head_tube_outer * 0.5, FRAME)
+	var hub_half: float = fit.raw.bike.wheels.hub_spacing_rear * 0.5
 	for side in [-1.0, 1.0]:
-		var x: float = side
-		MeshParts.tube(self, BOTTOM_BRACKET + Vector3(x * 0.03, 0, 0), REAR_AXLE + Vector3(x * 0.055, 0, 0), t * 0.7, FRAME)
-		MeshParts.tube(self, SEAT_CLUSTER + Vector3(x * 0.02, -0.02, 0), REAR_AXLE + Vector3(x * 0.055, 0, 0), t * 0.6, FRAME)
-	var post_top := SEAT_CLUSTER + Vector3(0, 0.17, 0.045)
-	MeshParts.tube(self, SEAT_CLUSTER, post_top, 0.0135, SILVER)
-	MeshParts.box(self, post_top + Vector3(0, 0.025, -0.04), Vector3(0.14, 0.04, 0.27), BLACK)  # saddle
+		var z: float = side
+		_frame_tube(_frame, bb + Vector3(z * 0.03, 0, 0), rear_axle + Vector3(z * hub_half, 0, 0), "chainstay")
+		_frame_tube(_frame, along_seat.call(0.42) + Vector3(z * 0.015, 0, 0), rear_axle + Vector3(z * hub_half, 0, 0), "seatstay")
+	var post_xy: Vector2 = Vector2(-cos(sta), sin(sta)) * fit.raw.fit.saddle_height_bb_to_top_along_seat_tube
+	var clamp_xy: Vector2 = post_xy - Vector2(0, fit.raw.bike.saddle.top_to_rail)
+	_frame_tube(_frame, _pt("seat_tube_top"), _xy(clamp_xy), "seatpost_aero", SILVER)
+	var saddle: Dictionary = fit.raw.bike.saddle
+	var nose: Array = saddle.nose_xy
+	var center := Vector2(nose[0] - saddle.length * 0.5, nose[1] - saddle.top_to_rail * 0.5)
+	MeshParts.box(_frame, _xy(center), Vector3(saddle.width, saddle.top_to_rail, saddle.length), BLACK)
+	_rear_wheel = _build_wheel(_frame, rear_axle, fit.raw.bike.wheels.rim_depth_rear)
 
 
-func _build_steering() -> void:
+func _build_cockpit_and_fork() -> void:
 	_steer = Node3D.new()
-	add_child(_steer)
-	var o := HEAD_BOTTOM
-	var fork_crown := Vector3(0, 0.60, -0.435)
+	_frame.add_child(_steer)
+	var o := _head_bottom
+	var tubes: Dictionary = fit.raw.bike.tubes
+	var cockpit: Dictionary = fit.raw.bike.cockpit
+	var ht_top := _pt("head_tube_top")
+	var clamp := _pt("stem_clamp_center")
+	var bar := _pt("bar_center")
+	MeshParts.tube(_steer, ht_top - o, clamp - o, tubes.steerer * 0.5, SILVER)
+	MeshParts.tube(_steer, clamp - o, bar - o, 0.017, BLACK)  # stem
+	var half: float = cockpit.bar_width_cc * 0.5
+	var r: float = cockpit.bar_tube_diameter * 0.5
+	var drop: float = cockpit.bar_drop
+	var reach: float = cockpit.bar_reach
+	var bar_xy := fit.joint("bar_center")
+	MeshParts.tube(_steer, bar - o + Vector3(-half, 0, 0), bar - o + Vector3(half, 0, 0), r, BLACK)
+	var hood_xy: Array = cockpit.hood_grip_xy
 	for side in [-1.0, 1.0]:
-		var x: float = side
-		MeshParts.tube(_steer, fork_crown + Vector3(x * 0.045, 0, 0) - o, FRONT_AXLE + Vector3(x * 0.05, 0, 0) - o, 0.012, BLACK)
-	MeshParts.tube(_steer, fork_crown - o, fork_crown + Vector3(0, 0.03, 0) - o, 0.014, BLACK)
-	MeshParts.tube(_steer, HEAD_TOP - o, BAR_CENTER - o + Vector3(0, 0, 0.0), 0.014, SILVER)  # stem and steerer
-	MeshParts.tube(_steer, BAR_CENTER + Vector3(-0.21, 0, 0) - o, BAR_CENTER + Vector3(0.21, 0, 0) - o, 0.0115, BLACK)
+		var z: float = side * half
+		var pts: Array[Vector3] = [
+			_xy(bar_xy, z), _xy(bar_xy + Vector2(reach, 0.0), z), _xy(bar_xy + Vector2(reach + 0.025, -0.03), z),
+			_xy(bar_xy + Vector2(reach + 0.025, -drop * 0.55), z), _xy(bar_xy + Vector2(reach, -drop), z),
+			_xy(bar_xy + Vector2(reach - 0.07, -drop), z),
+		]
+		for i in pts.size() - 1:
+			MeshParts.tube(_steer, pts[i] - o, pts[i + 1] - o, r, BLACK)
+		var hood_back := _xy(bar_xy + Vector2(reach - 0.005, 0.0), z)
+		var hood_front := _xy(Vector2(hood_xy[0] + 0.03, hood_xy[1] + 0.002), z)
+		MeshParts.oval_tube(_steer, hood_back - o, hood_front - o, 0.045, 0.036, BLACK)
+	var crown_pt := _pt("head_tube_bottom") - o
+	var axle := _pt("front_axle") - o
 	for side in [-1.0, 1.0]:
-		var x: float = side * 0.21
-		var hood := BAR_CENTER + Vector3(x, -0.01, -0.08)
-		MeshParts.tube(_steer, BAR_CENTER + Vector3(x, 0, 0) - o, hood - o, 0.0115, BLACK)
-		var drop_end := BAR_CENTER + Vector3(x, -0.15, -0.10)
-		MeshParts.tube(_steer, hood - o, drop_end - o, 0.0115, BLACK)
-	_front_wheel = _build_wheel(_steer, FRONT_AXLE - o)
+		var z: float = side
+		var s := _tube_size("fork_blade")
+		MeshParts.oval_tube(_steer, crown_pt + Vector3(z * 0.045, 0, 0), axle + Vector3(z * 0.05, 0, 0), s.x, s.y, FRAME)
+	_front_wheel = _build_wheel(_steer, _pt("front_axle") - o, fit.raw.bike.wheels.rim_depth_front)
 
 
-func _build_wheel(parent: Node3D, center: Vector3) -> Node3D:
+func _build_wheel(parent: Node3D, center: Vector3, rim_depth: float) -> Node3D:
+	var w: Dictionary = fit.raw.bike.wheels
 	var hub := Node3D.new()
 	hub.position = center
 	parent.add_child(hub)
+	var outer: float = w.tire_outer_radius
+	var tire_w: float = w.tire_width
 	var tire := TorusMesh.new()
-	tire.outer_radius = WHEEL_R
-	tire.inner_radius = WHEEL_R - 0.026
-	tire.rings = 48
+	tire.outer_radius = outer
+	tire.inner_radius = outer - tire_w
+	tire.rings = 56
 	tire.ring_segments = 10
 	var tire_node := MeshInstance3D.new()
 	tire_node.mesh = tire
 	tire_node.material_override = Look.material(BLACK)
 	tire_node.rotation.z = PI * 0.5
 	hub.add_child(tire_node)
+	var bead: float = w.bead_seat_diameter * 0.5
 	var rim := TorusMesh.new()
-	rim.outer_radius = WHEEL_R - 0.026
-	rim.inner_radius = WHEEL_R - 0.045
-	rim.rings = 48
+	rim.outer_radius = bead
+	rim.inner_radius = bead - rim_depth
+	rim.rings = 56
 	rim.ring_segments = 8
 	var rim_node := MeshInstance3D.new()
 	rim_node.mesh = rim
-	rim_node.material_override = Look.material(SILVER)
+	rim_node.material_override = Look.material(RIM)
+	rim_node.scale = Vector3(1.0, w.rim_outer_width / (rim_depth), 1.0)
 	rim_node.rotation.z = PI * 0.5
 	hub.add_child(rim_node)
+	var spoke_r := bead - rim_depth
 	for k in 4:
 		var a := k * PI * 0.25
-		var d := Vector3(0, cos(a), sin(a)) * (WHEEL_R - 0.045)
-		MeshParts.tube(hub, -d, d, 0.0025, SILVER)
+		var d := Vector3(0, cos(a), sin(a)) * spoke_r
+		MeshParts.tube(hub, -d, d, 0.0018, SILVER)
 	MeshParts.tube(hub, Vector3(-0.05, 0, 0), Vector3(0.05, 0, 0), 0.012, SILVER)
-	MeshParts.box(hub, Vector3(0, WHEEL_R - 0.05, 0), Vector3(0.012, 0.03, 0.02), Color(0.9, 0.2, 0.15))  # valve marker so spin reads
+	MeshParts.box(hub, Vector3(0, bead - rim_depth * 0.5, 0), Vector3(0.006, 0.05, 0.03), FRAME_ACCENT)  # marker so spin reads
 	return hub
 
 
 func _build_drivetrain() -> void:
+	var d: Dictionary = fit.raw.bike.drivetrain
 	_crank = Node3D.new()
-	_crank.position = BOTTOM_BRACKET
-	add_child(_crank)
-	MeshParts.tube(_crank, Vector3(-0.08, 0, 0), Vector3(0.08, 0, 0), 0.012, SILVER)
-	MeshParts.tube(_crank, Vector3(0.035, 0, 0), Vector3(0.045, 0, 0), 0.085, SILVER)  # chainring
+	_crank.position = _pt("bb")
+	_frame.add_child(_crank)
+	var q: float = d.q_factor * 0.5
+	var length: float = fit.crank_length
+	MeshParts.tube(_crank, Vector3(-q, 0, 0), Vector3(q, 0, 0), 0.012, SILVER)
+	var ring := CylinderMesh.new()
+	ring.top_radius = d.chainring_pitch_radius
+	ring.bottom_radius = d.chainring_pitch_radius
+	ring.height = 0.004
+	var ring_node := MeshInstance3D.new()
+	ring_node.mesh = ring
+	ring_node.material_override = Look.material(BLACK)
+	ring_node.rotation.z = PI * 0.5
+	ring_node.position = Vector3(q - 0.02, 0, 0)
+	_crank.add_child(ring_node)
 	for side in [1.0, -1.0]:
-		var x: float = side * PEDAL_X
-		var arm_end := Vector3(x, -CRANK_LENGTH if side > 0 else CRANK_LENGTH, 0)
-		MeshParts.tube(_crank, Vector3(x, 0, 0), arm_end, 0.011, SILVER)
-		var pedal := Node3D.new()
-		pedal.position = arm_end
-		_crank.add_child(pedal)
-		MeshParts.box(pedal, Vector3(side * 0.02, 0, 0), Vector3(0.05, 0.02, 0.1), BLACK)
-		_pedals.append(pedal)
+		var x: float = side * q
+		var arm_end := Vector3(x, -length if side > 0 else length, 0)
+		MeshParts.oval_tube(_crank, Vector3(x, 0, 0), arm_end, d.crank_arm_width, d.crank_arm_thickness, SILVER)
+	var ring_r: float = d.chainring_pitch_radius
+	var cog_r: float = (d.cog11_radius + d.cog30_radius) * 0.5
+	var rear := _pt("rear_axle")
+	var chain_x := q - 0.02
+	for sign in [1.0, -1.0]:
+		var from := Vector3(chain_x, sign * ring_r, 0) + _crank.position
+		var to := Vector3(chain_x, rear.y - _crank.position.y + sign * cog_r, rear.z) + _crank.position
+		MeshParts.tube(_frame, from, to, 0.003, BLACK)

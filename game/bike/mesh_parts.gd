@@ -64,3 +64,22 @@ static func _add(parent: Node3D, mesh: Mesh, color: Color, a: Vector3, b: Vector
 	parent.add_child(mi)
 	place(mi, a, b)
 	return mi
+
+
+## A tube of oval cross-section (diameters fore_aft and side) between a and b, for the frame.
+static func oval_tube(parent: Node3D, a: Vector3, b: Vector3, fore_aft: float, side: float, color: Color) -> MeshInstance3D:
+	var mi := tube(parent, a, b, 0.5, color)
+	place_oval(mi, a, b, fore_aft, side)
+	return mi
+
+
+## Re-aims a unit-diameter limb or tube and sets its cross-section diameters.
+static func place_oval(mi: Node3D, a: Vector3, b: Vector3, fore_aft: float, side: float) -> void:
+	place(mi, a, b)
+	mi.transform.basis.x *= fore_aft
+	mi.transform.basis.z *= side
+
+
+## An ellipsoid with the given semi-axes, rotated by rot.
+static func ellipsoid(parent: Node3D, color: Color) -> MeshInstance3D:
+	return ball(parent, Vector3.ZERO, 1.0, color)

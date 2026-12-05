@@ -2,6 +2,7 @@ extends Node3D
 ## The ride: wires the world, bike, camera, HUD and tuning panel together. Command line (after --):
 ##   --place=<name>   data folder under res://data (default: the velodrome/place project setting)
 ##   --shots=<dir>    drive the bike with scripted input and save screenshots there, then quit
+##   --rider=<variant>  body variant from the fit file (default road_racer)
 ##   --autopilot      ride one lap headless-friendly through the real input actions, report, quit
 
 const USER_TUNING := "user://tuning.json"
@@ -32,7 +33,7 @@ func _ready() -> void:
 		return
 	bike = BikeController.new()
 	add_child(bike)
-	bike.setup(tuning, world)
+	bike.setup(tuning, world, args.get("rider", "road_racer"))
 	var length := world.route.length()
 	var gates: Array[float] = [0.0, length * 0.25, length * 0.5, length * 0.75]
 	lap = LapTimer.new(gates, length)

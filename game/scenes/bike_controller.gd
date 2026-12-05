@@ -12,8 +12,6 @@ const BODY_RADIUS := 0.3
 const BODY_HEIGHT := 1.7
 const SEA_LEVEL_RESPAWN_Y := 0.2
 const PITCH_SMOOTH_S := 0.08
-const SPRINT_CROUCH := 1.0
-const DESCENT_CROUCH_GRADE := -0.04
 
 var state := BikeState.new()
 var rider: RiderPower
@@ -28,11 +26,10 @@ var _tuning: Tuning
 var _hf: HeightField
 var _route: Route
 var _world: WorldBuilder
-var _crouch: float = 0.0
 var _pitch: float = 0.0
 
 
-func setup(tuning: Tuning, world: WorldBuilder) -> void:
+func setup(tuning: Tuning, world: WorldBuilder, rider_variant: String = "road_racer") -> void:
 	_tuning = tuning
 	_world = world
 	_hf = world.height_field
@@ -45,7 +42,7 @@ func setup(tuning: Tuning, world: WorldBuilder) -> void:
 	cs.shape = capsule
 	cs.position.y = BODY_HEIGHT * 0.5 + 0.1
 	add_child(cs)
-	visual = BikeVisual.new()
+	visual = BikeVisual.new(RiderFit.load_default(rider_variant), tuning)
 	add_child(visual)
 	motion_mode = CharacterBody3D.MOTION_MODE_FLOATING
 
@@ -129,9 +126,7 @@ func _place_on_ground(dt: float) -> void:
 	var pitch := atan2(h_front - h_rear, 2.0 * half_base)
 	_pitch = pitch if dt == 0.0 else lerpf(_pitch, pitch, 1.0 - exp(-dt / PITCH_SMOOTH_S))
 	visual.rotation = Vector3(_pitch, 0.0, -state.lean)
-	var want_crouch := SPRINT_CROUCH if sprinting else (1.0 if grade < DESCENT_CROUCH_GRADE and state.speed > 8.0 else 0.0)
-	_crouch = move_toward(_crouch, want_crouch * _tuning.crouch_depth, dt * 3.0)
-	visual.pose(state, _crouch)
+	visual.pose(state, power_w > 1.0, sprinting, grade, dt)
 
 
 func _fell_in_water_or_off_map() -> bool:

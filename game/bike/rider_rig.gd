@@ -1,114 +1,180 @@
 class_name RiderRig
 extends Node3D
-## A mannequin road cyclist, about 1.78 m tall, riding in the bike's local space. Legs and arms
-## are two-segment limbs solved analytically each tick so feet stay on the pedals and hands on the
-## bars. Posture: torso angle blends from upright-ish to tucked with crouch.
+## A mannequin pro road cyclist built from the body numbers in the fit file and posed each tick
+## from RiderFit: legs are solved hip to knee to ankle with the foot on the pedal, arms shoulder to
+## elbow to the grip, the back is slightly rounded and the head is up. Rig-local space is the
+## fit's own (x forward, y up, z right) mapped by fp() into Godot axes, origin at the bottom bracket.
 
-const HIP := Vector3(0, 0.915, 0.20)
-const HIP_HALF_WIDTH := 0.09
-const SHOULDER_HALF_WIDTH := 0.18
-const TORSO_LENGTH := 0.48
-const THIGH := 0.43
-const SHIN := 0.43
-const UPPER_ARM := 0.31
-const FOREARM := 0.29
-const TORSO_UP_RAD := 0.90  # about 52 degrees from horizontal
-const TORSO_TUCK_RAD := 0.52  # about 30 degrees
-const ANKLE_OVER_PEDAL := Vector3(0, 0.10, 0.10)
-const HOOD_LOCAL := Vector3(0.21, -0.01, -0.08)  # in the bike frame relative to BAR_CENTER
-
-const JERSEY := Color(0.86, 0.22, 0.16)
-const SHORTS := Color(0.08, 0.08, 0.10)
+const JERSEY := Color(0.82, 0.14, 0.16)
+const BIBS := Color(0.07, 0.07, 0.09)
 const SKIN := Color(0.80, 0.60, 0.46)
-const SHOE := Color(0.92, 0.92, 0.90)
-const HELMET := Color(0.95, 0.95, 0.96)
+const SOCK := Color(0.93, 0.93, 0.92)
+const SHOE := Color(0.90, 0.90, 0.88)
+const HELMET := Color(0.94, 0.94, 0.95)
+const GLOVE := Color(0.08, 0.08, 0.09)
+const LENSES := Color(0.08, 0.10, 0.12)
+const BACK_ROUND_M := 0.03
+const SHORTS_FRACTION := 0.62
+const SLEEVE_CUT_M := 0.06
+const SOCK_HEIGHT_M := 0.18
+const KNEE_OUT_TAN := 0.21  # tan of about 12 degrees
+const CORNER_BLEND_S := 0.2
 
-var _torso: MeshInstance3D
+var fit: RiderFit
+var _params: Dictionary
+var _corner_w: float = 0.0
+var _leg: Array[Dictionary] = []
+var _arm: Array[Dictionary] = []
+var _pelvis: MeshInstance3D
+var _back_low: MeshInstance3D
+var _back_high: MeshInstance3D
+var _neck: MeshInstance3D
 var _head: MeshInstance3D
 var _helmet: MeshInstance3D
-var _pelvis: MeshInstance3D
-var _thigh: Array[MeshInstance3D] = []
-var _shin: Array[MeshInstance3D] = []
-var _knee: Array[MeshInstance3D] = []
-var _foot: Array[MeshInstance3D] = []
-var _upper: Array[MeshInstance3D] = []
-var _fore: Array[MeshInstance3D] = []
-var _elbow: Array[MeshInstance3D] = []
-var _hand: Array[MeshInstance3D] = []
-var _shoulders: MeshInstance3D
+var _glasses: MeshInstance3D
+var _delts: Array[MeshInstance3D] = []
 
 
-func _init() -> void:
-	var o := Vector3.ZERO
-	_pelvis = MeshParts.ball(self, HIP, 0.1, SHORTS, Vector3(1.4, 0.9, 1.1))
-	_torso = MeshParts.limb(self, o, Vector3.UP, 0.15, 0.125, JERSEY)
-	_shoulders = MeshParts.ball(self, o, 0.075, JERSEY, Vector3(2.3, 1.0, 1.1))
-	_head = MeshParts.ball(self, o, 0.1, SKIN, Vector3(0.78, 1.1, 1.0))
-	_helmet = MeshParts.ball(self, o, 0.115, HELMET, Vector3(0.9, 0.78, 1.25))
+## Fit coordinates (x forward, y up, z right) to Godot rig-local (right = +X, forward = -Z).
+static func fp(v: Vector3) -> Vector3:
+	return Vector3(v.z, v.y, -v.x)
+
+
+func _init(fit_: RiderFit) -> void:
+	fit = fit_
+	_params = fit.pose("hoods_cruise")
+	var body: Dictionary = fit.raw.body
+	_pelvis = MeshParts.ball(self, Vector3.ZERO, 1.0, BIBS)
+	_back_low = MeshParts.limb(self, Vector3.ZERO, Vector3.UP, 0.5, 0.5, JERSEY)
+	_back_high = MeshParts.limb(self, Vector3.ZERO, Vector3.UP, 0.5, 0.5, JERSEY)
+	_neck = MeshParts.limb(self, Vector3.ZERO, Vector3.UP, fit.diameter("neck") * 0.5, fit.diameter("neck") * 0.46, SKIN)
+	_head = MeshParts.ball(self, Vector3.ZERO, 1.0, SKIN)
+	_helmet = MeshParts.ball(self, Vector3.ZERO, 1.0, HELMET)
+	_glasses = MeshParts.box(self, Vector3.ZERO, Vector3(body.head.sunglasses_width, body.head.sunglasses_lens_height, 0.02), LENSES)
 	for i in 2:
-		_thigh.append(MeshParts.limb(self, o, Vector3.UP, 0.08, 0.058, SHORTS))
-		_shin.append(MeshParts.limb(self, o, Vector3.UP, 0.055, 0.04, SKIN))
-		_knee.append(MeshParts.ball(self, o, 0.058, SKIN))
-		_foot.append(MeshParts.limb(self, o, Vector3.UP, 0.04, 0.04, SHOE))
-		_upper.append(MeshParts.limb(self, o, Vector3.UP, 0.05, 0.042, JERSEY))
-		_fore.append(MeshParts.limb(self, o, Vector3.UP, 0.04, 0.032, SKIN))
-		_elbow.append(MeshParts.ball(self, o, 0.043, SKIN))
-		_hand.append(MeshParts.ball(self, o, 0.04, Color(0.1, 0.1, 0.1)))
+		_delts.append(MeshParts.ball(self, Vector3.ZERO, 1.0, JERSEY))
+		_leg.append(_make_leg())
+		_arm.append(_make_arm())
 
 
-static func pedal_position(side: float, crank: float) -> Vector3:
-	var a := crank if side > 0.0 else crank + PI
-	return Vector3(side * BikeVisual.PEDAL_X, BikeVisual.BOTTOM_BRACKET.y - BikeVisual.CRANK_LENGTH * cos(a), BikeVisual.CRANK_LENGTH * sin(a))
+func _make_leg() -> Dictionary:
+	var thigh_r := fit.diameter("thigh_upper") * 0.5
+	var mid_r := fit.diameter("thigh_mid") * 0.5
+	var knee_r := fit.diameter("knee") * 0.5
+	var calf_r := fit.diameter("calf") * 0.5
+	var ankle_r := fit.diameter("ankle") * 0.5
+	var foot: Dictionary = fit.raw.body.foot
+	return {
+		"short": MeshParts.limb(self, Vector3.ZERO, Vector3.UP, thigh_r, lerpf(thigh_r, mid_r, SHORTS_FRACTION), BIBS),
+		"thigh": MeshParts.limb(self, Vector3.ZERO, Vector3.UP, lerpf(thigh_r, mid_r, SHORTS_FRACTION), knee_r, SKIN),
+		"knee": MeshParts.ball(self, Vector3.ZERO, knee_r, SKIN),
+		"shin": MeshParts.limb(self, Vector3.ZERO, Vector3.UP, knee_r * 0.95, ankle_r * 1.15, SKIN),
+		"calf": MeshParts.ball(self, Vector3.ZERO, calf_r, SKIN, Vector3(1.0, 1.5, 1.0)),
+		"sock": MeshParts.limb(self, Vector3.ZERO, Vector3.UP, ankle_r * 1.2, ankle_r * 1.05, SOCK),
+		"shoe": MeshParts.ball(self, Vector3.ZERO, 1.0, SHOE),
+		"pedal": MeshParts.box(self, Vector3.ZERO, Vector3(fit.raw.bike.drivetrain.pedal_width, 0.018, fit.raw.bike.drivetrain.pedal_length), BIBS),
+		"shoe_size": Vector3(foot.shoe_width * 0.5, foot.shoe_heel_height_above_sole * 0.5, foot.shoe_length * 0.5),
+	}
 
 
-## Two-segment limb: the middle joint between a and b, bending toward bend_dir.
-static func solve_joint(a: Vector3, b: Vector3, l1: float, l2: float, bend_dir: Vector3) -> Vector3:
-	var to_b := b - a
-	var d := clampf(to_b.length(), absf(l1 - l2) + 0.001, l1 + l2 - 0.001)
-	var axis := to_b.normalized()
-	var along := (l1 * l1 - l2 * l2 + d * d) / (2.0 * d)
-	var height := sqrt(maxf(l1 * l1 - along * along, 0.0))
-	var perp := (bend_dir - axis * bend_dir.dot(axis)).normalized()
-	return a + axis * along + perp * height
+func _make_arm() -> Dictionary:
+	var arm_r := fit.diameter("upper_arm") * 0.5
+	var fore_r := fit.diameter("forearm") * 0.5
+	var wrist_r := fit.diameter("wrist") * 0.5
+	return {
+		"sleeve": MeshParts.limb(self, Vector3.ZERO, Vector3.UP, arm_r, arm_r * 0.92, JERSEY),
+		"upper": MeshParts.limb(self, Vector3.ZERO, Vector3.UP, arm_r * 0.92, fore_r, SKIN),
+		"elbow": MeshParts.ball(self, Vector3.ZERO, fore_r * 1.05, SKIN),
+		"fore": MeshParts.limb(self, Vector3.ZERO, Vector3.UP, fore_r, wrist_r, SKIN),
+		"hand": MeshParts.limb(self, Vector3.ZERO, Vector3.UP, 0.032, 0.026, GLOVE),
+	}
 
 
-func pose(crank: float, crouch: float, steer_xf: Transform3D) -> void:
-	var tilt := lerpf(TORSO_UP_RAD, TORSO_TUCK_RAD, clampf(crouch, 0.0, 1.0))
-	var dir := Vector3(0, sin(tilt), -cos(tilt))
-	var shoulder_c := HIP + dir * TORSO_LENGTH
-	_flat(_torso, HIP, shoulder_c, 1.35)
-	_shoulders.position = shoulder_c
-	var head_c := shoulder_c + dir * 0.07 + Vector3(0, 0.10, -0.06)
-	_head.position = head_c
-	_helmet.position = head_c + Vector3(0, 0.035, 0.025)
+## pose_name picks the target posture; crank is the right crank angle; steer_basis and head_bottom
+## (both rig-local) carry the hands with the bars. dt = 0 snaps the blend.
+func pose(pose_name: String, crank: float, lean: float, steer_basis: Basis, head_bottom: Vector3, blend_s: float, dt: float) -> void:
+	var target := fit.pose(pose_name)
+	_params = target if dt == 0.0 else RiderFit.blend(_params, target, 1.0 - exp(-dt / maxf(blend_s, 0.01)))
+	var corner := 1.0 if pose_name == "coast_corner" else 0.0
+	_corner_w = corner if dt == 0.0 else move_toward(_corner_w, corner, dt / CORNER_BLEND_S)
+	var hip := _params.hip as Vector2
+	var shoulder_xy := fit.shoulder_xy(_params)
+	var hip_c := Vector3(hip.x, hip.y, 0.0)
+	var shoulder_c := Vector3(shoulder_xy.x, shoulder_xy.y, 0.0)
+	_pose_torso_and_head(hip_c, shoulder_c)
 	for i in 2:
 		var side := 1.0 if i == 0 else -1.0
-		_pose_leg(i, side, crank)
-		_pose_arm(i, side, shoulder_c, steer_xf)
+		var inside := 1.0 if (lean * side) > 0.0 else 0.0
+		_pose_leg(i, side, crank, hip, KNEE_OUT_TAN * _corner_w * inside)
+		_pose_arm(i, side, steer_basis, head_bottom)
 
 
-func _pose_leg(i: int, side: float, crank: float) -> void:
-	var hip := HIP + Vector3(side * HIP_HALF_WIDTH, -0.02, 0)
-	var pedal := pedal_position(side, crank)
-	var ankle := pedal + ANKLE_OVER_PEDAL
-	var knee := solve_joint(hip, ankle, THIGH, SHIN, Vector3(side * 0.12, 0.15, -1.0))
-	MeshParts.place(_thigh[i], hip, knee)
-	MeshParts.place(_shin[i], knee, ankle)
-	_knee[i].position = knee
-	MeshParts.place(_foot[i], ankle + Vector3(0, -0.035, 0.05), pedal + Vector3(0, 0.03, -0.12))
+func _pose_torso_and_head(hip_c: Vector3, shoulder_c: Vector3) -> void:
+	var body: Dictionary = fit.raw.body
+	var up := (shoulder_c - hip_c)
+	var mid := (hip_c + shoulder_c) * 0.5 + Vector3(-up.y, up.x, 0.0).normalized() * BACK_ROUND_M  # bows the back up
+	var waist: Dictionary = body.girths_diameters.waist
+	var chest: Dictionary = body.girths_diameters.chest
+	var pelvis: Dictionary = body.girths_diameters.pelvis
+	_pelvis.transform = Transform3D(Basis.from_scale(Vector3(pelvis.width * 0.5, pelvis.depth * 0.5, pelvis.depth * 0.5)), fp(hip_c))
+	MeshParts.place_oval(_back_low, fp(hip_c), fp(mid), waist.depth, waist.width)
+	MeshParts.place_oval(_back_high, fp(mid), fp(shoulder_c), chest.depth, chest.width)
+	var neck_angle := deg_to_rad(_params.torso_deg + _params.neck_ext_deg)
+	var neck_top := shoulder_c + Vector3(cos(neck_angle), sin(neck_angle), 0.0) * fit.neck
+	MeshParts.place(_neck, fp(shoulder_c), fp(neck_top))
+	var head: Dictionary = body.head
+	var head_c := neck_top + Vector3(0.02, 0.07, 0.0)
+	var hd: Dictionary = body.segment_lengths
+	_head.transform = Transform3D(Basis.from_scale(Vector3(hd.head_width * 0.5, hd.head_height * 0.5, hd.head_depth * 0.5)), fp(head_c))
+	var shell_c := head_c + Vector3(-0.025, head.helmet_shell_above_head - 0.005, 0.0)
+	_helmet.transform = Transform3D(Basis.from_scale(Vector3(head.helmet_width * 0.5, head.helmet_height * 0.55, head.helmet_aero_length * 0.5)), fp(shell_c))
+	_glasses.position = fp(head_c + Vector3(hd.head_depth * 0.5 - 0.005, 0.02, 0.0))
+	for i in 2:
+		var side := 1.0 if i == 0 else -1.0
+		_delts[i].transform = Transform3D(Basis.from_scale(Vector3.ONE * 0.06), fp(shoulder_c + Vector3(0, -0.01, side * RiderFit.SHOULDER_HALF_SPACING)))
 
 
-func _pose_arm(i: int, side: float, shoulder_c: Vector3, steer_xf: Transform3D) -> void:
-	var shoulder := shoulder_c + Vector3(side * SHOULDER_HALF_WIDTH, -0.02, 0)
-	var local_hood := BikeVisual.BAR_CENTER - BikeVisual.HEAD_BOTTOM + Vector3(side * HOOD_LOCAL.x, HOOD_LOCAL.y + 0.02, HOOD_LOCAL.z)
-	var hand := steer_xf * local_hood
-	var elbow := solve_joint(shoulder, hand, UPPER_ARM, FOREARM, Vector3(side * 0.7, -0.6, 0.3))
-	MeshParts.place(_upper[i], shoulder, elbow)
-	MeshParts.place(_fore[i], elbow, hand)
-	_elbow[i].position = elbow
-	_hand[i].position = hand
+func _pose_leg(i: int, side: float, crank: float, hip: Vector2, knee_out: float) -> void:
+	var l: Dictionary = _leg[i]
+	var hip3 := Vector3(hip.x, hip.y, side * RiderFit.HIP_HALF_SPACING)
+	var solved := fit.solve_leg(hip3, crank, side, knee_out)
+	var hip_p := fp(hip3)
+	var knee_p := fp(solved.knee)
+	var ankle_p := fp(solved.ankle)
+	var split := hip_p.lerp(knee_p, SHORTS_FRACTION)
+	MeshParts.place(l.short, hip_p, split)
+	MeshParts.place(l.thigh, split, knee_p)
+	(l.knee as Node3D).position = knee_p
+	var sock_top := ankle_p + (knee_p - ankle_p).normalized() * SOCK_HEIGHT_M
+	MeshParts.place(l.shin, knee_p, sock_top)
+	MeshParts.place(l.sock, sock_top, ankle_p)
+	(l.calf as Node3D).position = knee_p.lerp(ankle_p, 0.3) + Vector3(0.0, 0.0, 0.03)
+	var rot := Basis(Vector3.RIGHT, -solved.foot_toe_down)
+	var along := Vector3(cos(solved.foot_toe_down), -sin(solved.foot_toe_down), 0.0)
+	var ball := solved.ball as Vector3
+	var shoe_center := ball - along * 0.0575 + Vector3(sin(solved.foot_toe_down), cos(solved.foot_toe_down), 0.0) * 0.032
+	(l.shoe as Node3D).transform = Transform3D(rot * Basis.from_scale(l.shoe_size), fp(shoe_center))
+	(l.pedal as Node3D).transform = Transform3D(rot, fp(solved.spindle))
 
 
-func _flat(mi: MeshInstance3D, a: Vector3, b: Vector3, x_scale: float) -> void:
-	MeshParts.place(mi, a, b)
-	mi.transform.basis.x *= x_scale
+func _pose_arm(i: int, side: float, steer_basis: Basis, head_bottom: Vector3) -> void:
+	var a: Dictionary = _arm[i]
+	var solved := fit.solve_arm_for_pose(_params, side)
+	var shoulder := fp(solved.shoulder)
+	var wrist := _steered(fp(solved.wrist), steer_basis, head_bottom)
+	var grip_xy := _params.grip as Vector2
+	var grip := _steered(fp(Vector3(grip_xy.x, grip_xy.y, side * _params.hand_half_width)), steer_basis, head_bottom)
+	var elbow := fp(RiderFit.solve_joint(solved.shoulder, solved.wrist, fit.upper_arm, fit.forearm,
+			Vector3(_params.elbow_hint.x, _params.elbow_hint.y, side * RiderFit.ELBOW_OUT)).mid)
+	if wrist.distance_to(shoulder) > fit.upper_arm + fit.forearm - 0.001:
+		elbow = RiderFit.solve_joint(shoulder, wrist, fit.upper_arm, fit.forearm, Vector3(0, -1, 0)).mid
+	var sleeve_end := shoulder.lerp(elbow, 1.0 - SLEEVE_CUT_M / fit.upper_arm)
+	MeshParts.place(a.sleeve, shoulder, sleeve_end)
+	MeshParts.place(a.upper, sleeve_end, elbow)
+	(a.elbow as Node3D).position = elbow
+	MeshParts.place(a.fore, elbow, wrist)
+	MeshParts.place(a.hand, wrist, wrist.lerp(grip, 1.0) + (grip - wrist).normalized() * 0.01)
+
+
+static func _steered(p: Vector3, steer_basis: Basis, head_bottom: Vector3) -> Vector3:
+	return steer_basis * (p - head_bottom) + head_bottom

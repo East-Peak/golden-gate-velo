@@ -14,6 +14,17 @@ const SCENES := [
 	{"name": "panel", "drop": 0, "wait": 3.0, "inputs": {"pedal": 1.0}, "panel": true},
 ]
 
+## Rider review: each pose seen side-on and three-quarter from behind. {pose, crank, lean}
+const RIDER_POSES := [
+	{"pose": "hoods_cruise", "crank": 0.0, "lean": 0.0},
+	{"pose": "hoods_cruise", "crank": 2.2, "lean": 0.0},
+	{"pose": "drops", "crank": 0.0, "lean": 0.0},
+	{"pose": "climb_seated_tops", "crank": 0.0, "lean": 0.0},
+	{"pose": "aero_tuck", "crank": 1.5 * PI, "lean": 0.0},
+	{"pose": "coast_corner", "crank": PI, "lean": 0.5},
+]
+const RIDER_VIEWS := ["side", "rear34"]
+
 var _ride: Node
 var _dir: String
 var _index := -1
@@ -26,10 +37,15 @@ func configured(ride: Node, dir: String) -> ShotsDriver:
 	_ride = ride
 	_dir = dir
 	DirAccess.make_dir_recursive_absolute(dir)
+	if ride.args.has("riders"):
+		_phase = "riders"
+		run_riders.call_deferred()
 	return self
 
 
 func _physics_process(dt: float) -> void:
+	if _phase == "riders":
+		return
 	if _phase == "start":
 		_next_scene()
 		return
@@ -85,3 +101,39 @@ func _press(action: String, strength: float) -> void:
 
 func _release_all() -> void:
 	TuningPanel.release_riding_inputs()
+
+
+## Rider review mode (--shots with --riders): fixed cameras, forced poses, bike held still.
+func run_riders() -> void:
+	var bike: BikeController = _ride.bike
+	bike.enabled = false
+	bike.teleport_to_drop(0)
+	_ride.hud.visible = false
+	var cam: ChaseCamera = _ride.camera
+	for entry in RIDER_POSES:
+		bike.visual.debug = entry
+		bike.state.lean = entry.lean
+		bike.state.steer = 0.0
+		for view in RIDER_VIEWS:
+			bike.visual.pose(bike.state, false, false, 0.0, 0.0)
+			bike.state.lean = entry.lean
+			bike.visual.rotation.z = -entry.lean
+			cam.fixed_view = _view(bike, view)
+			await get_tree().create_timer(0.3).timeout
+			await RenderingServer.frame_post_draw
+			var name := "rider_%s_%.1f_%s" % [entry.pose, entry.crank, view]
+			get_viewport().get_texture().get_image().save_png("%s/%s.png" % [_dir, name])
+	print("SHOTS saved to ", _dir)
+	get_tree().quit()
+
+
+func _view(bike: BikeController, view: String) -> Transform3D:
+	var origin := bike.global_position + Vector3(0, 0.85, 0)
+	var right := bike.global_transform.basis.x
+	var forward := -bike.global_transform.basis.z
+	var eye: Vector3
+	if view == "side":
+		eye = origin + right * 2.6
+	else:
+		eye = origin - forward * 2.2 + right * 1.5 + Vector3(0, 0.45, 0)
+	return Transform3D(Basis.looking_at(origin - eye, Vector3.UP), eye)
