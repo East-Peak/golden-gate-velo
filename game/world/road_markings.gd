@@ -9,12 +9,12 @@ extends RefCounted
 const TILE_M := 400.0
 const STEP_M := 2.0
 const END_TRIM_M := 5.0
-const LINE_W := 0.13
-const DOUBLE_GAP := 0.28
+const LINE_W := 0.10
+const DOUBLE_OFFSET := 0.10  # each line's center from the road center: 10 cm lines, 10 cm apart
 const DASH_M := 3.0
 const GAP_M := 6.0
-const YELLOW := Color(0.95, 0.78, 0.16)
-const WHITE := Color(0.93, 0.93, 0.90)
+const YELLOW := Color(0.84, 0.68, 0.22)  # traffic yellow, sun-faded
+const WHITE := Color(0.84, 0.84, 0.81)
 const DOUBLE_KINDS := ["secondary", "tertiary"]
 const DASH_KINDS := ["residential", "unclassified"]
 const DASH_MIN_WIDTH_M := 6.5
@@ -51,8 +51,8 @@ static func build(roads: Array, hf: HeightField) -> Dictionary:
 				tiles[key] = _Strip.new()
 			var strip: _Strip = tiles[key]
 			if style == "double":
-				strip.segment(a, b, side * DOUBLE_GAP, LINE_W, YELLOW, hf)
-				strip.segment(a, b, -side * DOUBLE_GAP, LINE_W, YELLOW, hf)
+				strip.segment(a, b, side * DOUBLE_OFFSET, LINE_W, YELLOW, hf)
+				strip.segment(a, b, -side * DOUBLE_OFFSET, LINE_W, YELLOW, hf)
 			elif fposmod(s, DASH_M + GAP_M) < DASH_M:
 				strip.segment(a, b, Vector2.ZERO, LINE_W, YELLOW, hf)
 			if EDGE_KINDS.has(kind):

@@ -29,3 +29,13 @@ func test_tertiary_road_gets_a_double_center_line() -> void:
 	assert_gt(tiles.size(), 0)
 	var mesh: ArrayMesh = tiles.values()[0]
 	assert_gt(mesh.get_surface_count(), 0)
+
+
+func test_double_yellow_is_two_ten_centimeter_lines_ten_centimeters_apart() -> void:
+	var hf := HeightField.from_arrays(3, 3, 100.0, 0.0, 0.0, PackedFloat32Array([0, 0, 0, 0, 0, 0, 0, 0, 0]))
+	var roads := [{"kind": "tertiary", "width_m": 8.0, "points": [[0, 0, 50], [100, 0, 50], [200, 0, 50]]}]
+	var mesh: ArrayMesh = RoadMarkings.build(roads, hf).values()[0]
+	var offsets := {}
+	for v: Vector3 in mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
+		offsets[snappedf(absf(v.z - 50.0), 0.001)] = true
+	assert_eq_deep(offsets.keys(), [0.05, 0.15])
