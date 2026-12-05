@@ -86,3 +86,39 @@ func test_same_inputs_give_the_same_power() -> void:
 	var other := RiderPower.new(t)
 	for i in 600:
 		assert_eq(rider.step(1.0, i % 200 < 80, DT), other.step(1.0, i % 200 < 80, DT))
+
+
+func _extreme() -> void:
+	t.steady_watts = 80.0
+	t.sprint_watts = 1500.0
+	t.power_release_s = 2.0
+	t.power_ramp_s = 0.05
+	t.sprint_reserve_kj = 60.0
+	rider = RiderPower.new(t)
+
+
+func test_release_from_a_sprint_ends_within_the_release_time_at_any_level() -> void:
+	_extreme()
+	_run(3.0, 1.0, true)
+	assert_almost_eq(rider.power_w, 1500.0, 1.0)
+	assert_eq(_run(t.power_release_s + 0.05, 0.0, false), 0.0, "stops pedaling in the release time, not 19x longer")
+
+
+func test_release_fall_is_linear_in_the_power_released() -> void:
+	_extreme()
+	_run(3.0, 1.0, true)
+	assert_almost_eq(_run(t.power_release_s * 0.5, 0.0, false), 750.0, 20.0)
+
+
+func test_a_drained_reserve_is_never_overdrawn_at_slider_extremes() -> void:
+	_extreme()
+	t.sprint_reserve_kj = 2.0
+	t.critical_power_w = 100.0
+	rider = RiderPower.new(t)
+	var balance := rider.capacity_j()
+	var lowest := balance
+	for i in 3600:
+		var w := rider.step(1.0, true, DT)
+		balance += (t.critical_power_w - w) * DT
+		lowest = minf(lowest, balance)
+	assert_gt(lowest, -1.0, "power above critical never exceeds the reserve that is left")

@@ -9,6 +9,7 @@ var power_w: float = 0.0
 var reserve_j: float
 var _tuning: Tuning
 var _locked: bool = false
+var _release_from_w: float = -1.0  # power when the current fall began; -1 when not falling
 
 
 func _init(tuning: Tuning) -> void:
@@ -35,7 +36,13 @@ func step(pedal: float, sprint: bool, dt: float) -> float:
 	if target > power_w:
 		power_w = minf(target, power_w + target / _tuning.power_ramp_s * dt)
 	else:
-		power_w = maxf(target, power_w - _tuning.steady_watts / _tuning.power_release_s * dt)
+		if _release_from_w < 0.0:
+			_release_from_w = power_w
+		power_w = maxf(target, power_w - _release_from_w / _tuning.power_release_s * dt)
+	if target >= power_w:
+		_release_from_w = -1.0
+	if dt > 0.0:
+		power_w = minf(power_w, _tuning.critical_power_w + reserve_j / dt)
 	_update_reserve(dt)
 	return power_w
 
