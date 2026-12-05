@@ -26,6 +26,7 @@ Open-world 3D cycling game of the real Bay Area. Project state, plans and decisi
 - `scripts/check` is the gate. Never claim done without running it and reading its output.
 - Every feel number goes in `game/rules/tuning.gd`, never as a literal in a scene or script.
 - American English. Small focused files; no dead code.
-- Local only: no remote, no deploy, no hosting until Stuart says so.
+- The remote (`origin`, East-Peak/golden-gate-velo) is public: nothing private goes in a commit. Push finished
+  batches, not every commit. No deploy or hosting until Stuart says so.
 - Commit by explicit pathspec (never `git add -A`); author is Stuart Watson <stuart@eastpeak.cc>.
 - No Google map data or imagery at any step.
