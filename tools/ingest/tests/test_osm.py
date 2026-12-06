@@ -118,6 +118,21 @@ def test_parse_keeps_mapped_trees_with_their_species():
     assert abs(p.trees[0]["x"]) < 1e-6 and p.trees[1]["x"] > 80
 
 
+def test_a_multipolygon_keeps_its_inner_rings_as_holes():
+    proj = LocalProjection(37.8, -122.46)
+    sq = lambda d: [{"lat": 37.8 + a, "lon": -122.46 + b} for a, b in
+                    [(-d, -d), (-d, d), (d, d), (d, -d), (-d, -d)]]
+    data = {"elements": [{"type": "relation", "id": 9, "tags": {"type": "multipolygon", "natural": "wood"},
+                          "members": [{"type": "way", "role": "outer", "geometry": sq(0.001)},
+                                      {"type": "way", "role": "inner", "geometry": sq(0.0003)}]}]}
+    areas = osm.parse(data, proj).areas
+    assert len(areas) == 1 and areas[0]["kind"] == "wood"
+    assert len(areas[0]["holes"]) == 1 and len(areas[0]["holes"][0]) == 4
+    from shapely.geometry import Point, Polygon
+    poly = Polygon(areas[0]["polygon"], areas[0]["holes"])
+    assert not poly.contains(Point(0, 0)) and poly.contains(Point(60, 0))
+
+
 def test_ring_is_ccw_seen_from_above_in_local_xz():
     # x east, z south: looking down from +y with north up, CCW = east -> north -> west -> south.
     east_north_west_south = [(10, 0), (0, -10), (-10, 0), (0, 10)]

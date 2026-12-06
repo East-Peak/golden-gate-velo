@@ -2,6 +2,7 @@ class_name AreaGrid
 extends RefCounted
 ## Area polygons (wood, sand, water, parking...) rasterized once onto a grid, so asking what is
 ## under a point is an array lookup. Later polygons overwrite earlier ones; anything uncovered is grass.
+## An area's "holes" (a clearing in a wood, an island in a pond) are not part of it.
 
 var _origin: Vector2
 var _cell: float
@@ -18,7 +19,9 @@ func _init(bounds: Rect2, cell: float, areas: Array) -> void:
 	_kinds.resize(_cols * _rows)
 	_kinds.fill(Surface.Kind.GRASS)
 	for area in areas:
-		_fill(area.polygon, Surface.from_area_kind(area.kind))
+		var rings: Array = [area.polygon]
+		rings.append_array(area.get("holes", []))
+		_fill(rings, Surface.from_area_kind(area.kind))
 
 
 func kind_at(x: float, z: float) -> Surface.Kind:
@@ -29,10 +32,11 @@ func kind_at(x: float, z: float) -> Surface.Kind:
 	return _kinds[row * _cols + col] as Surface.Kind
 
 
-func _fill(polygon: Array, kind: Surface.Kind) -> void:
+## Scanline fill, even-odd over all rings, so holes stay unfilled.
+func _fill(rings: Array, kind: Surface.Kind) -> void:
 	var min_z := INF
 	var max_z := -INF
-	for p in polygon:
+	for p in rings[0]:
 		min_z = minf(min_z, p[1])
 		max_z = maxf(max_z, p[1])
 	var row0 := maxi(0, ceili((min_z - _origin.y) / _cell))
@@ -40,11 +44,12 @@ func _fill(polygon: Array, kind: Surface.Kind) -> void:
 	for row in range(row0, row1 + 1):
 		var z := _origin.y + row * _cell
 		var xs: Array[float] = []
-		for i in polygon.size():
-			var a: Array = polygon[i]
-			var b: Array = polygon[(i + 1) % polygon.size()]
-			if (a[1] <= z) != (b[1] <= z):
-				xs.append(a[0] + (z - a[1]) / (b[1] - a[1]) * (b[0] - a[0]))
+		for polygon: Array in rings:
+			for i in polygon.size():
+				var a: Array = polygon[i]
+				var b: Array = polygon[(i + 1) % polygon.size()]
+				if (a[1] <= z) != (b[1] <= z):
+					xs.append(a[0] + (z - a[1]) / (b[1] - a[1]) * (b[0] - a[0]))
 		xs.sort()
 		for k in range(0, xs.size() - 1, 2):
 			var col0 := maxi(0, ceili((xs[k] - _origin.x) / _cell))

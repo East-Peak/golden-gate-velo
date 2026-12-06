@@ -41,18 +41,23 @@ def window_radius_m(h):
     return np.clip(1.0 + 0.12 * np.asarray(h, float), 1.5, 5.0)
 
 
-def canopy_surface(chm: np.ndarray) -> np.ndarray:
-    """Fill single-cell gaps (lidar pits) with the 3x3 median and smooth lightly, NaN treated as 0."""
+def canopy_surface(chm: np.ndarray, excluded: np.ndarray | None = None) -> np.ndarray:
+    """Fill single-cell gaps (lidar pits) with the 3x3 median and smooth lightly, NaN treated as 0.
+    Excluded cells (roofs, water, nothing green) are not gaps: they are never filled and stay 0."""
     a = np.nan_to_num(chm, nan=0.0)
     med = ndimage.median_filter(a, size=3)
     a = np.where(a < med - 1.0, med, a)
-    return ndimage.gaussian_filter(a, 0.7)
+    s = ndimage.gaussian_filter(a, 0.7)
+    if excluded is not None:
+        s[excluded] = 0.0
+    return s
 
 
-def detect_trees(chm: np.ndarray, cell_m: float = 1.0) -> list[dict]:
+def detect_trees(chm: np.ndarray, cell_m: float = 1.0, excluded: np.ndarray | None = None) -> list[dict]:
     """Trees in a canopy height model (meters above ground, NaN or 0 where there is none).
-    Returns dicts with row, col (cell of the top), height_m and crown_m (crown diameter)."""
-    s = canopy_surface(chm)
+    `excluded` marks cells that hold no vegetation whatever the lidar says: no top stands on one and
+    no crown spreads over one. Returns dicts with row, col (cell of the top), height_m and crown_m."""
+    s = canopy_surface(chm, excluded)
     tops = np.zeros(s.shape, bool)
     radii = np.unique(np.round(window_radius_m(np.arange(0, 70)) / cell_m).astype(int))
     for r in radii:
@@ -62,7 +67,7 @@ def detect_trees(chm: np.ndarray, cell_m: float = 1.0) -> list[dict]:
         tops |= peak & band
     tops &= s >= MIN_TREE_M
     # plateaus give several equal maxima: keep one per connected group
-    lab, n = ndimage.label(tops)
+    lab, n = ndimage.label(tops, structure=np.ones((3, 3)))
     if n == 0:
         return []
     centers = ndimage.center_of_mass(tops, lab, range(1, n + 1))

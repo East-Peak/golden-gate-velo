@@ -34,6 +34,21 @@ func test_data_kinds_map_to_tree_models_and_a_missing_model_falls_back_to_the_st
 	assert_true(oak == TreeModels.Kind.STREET or TreeModels.Kind.has("OAK"), "oak until there is an oak model")
 
 
+func test_middle_distance_folds_small_variant_groups_into_the_kinds_largest_in_the_tile() -> void:
+	var C := TreeModels.Kind.CYPRESS
+	var P := TreeModels.Kind.PINE
+	var big := range(30)
+	var near := {
+		Vector4i(0, 0, C, 2): big, Vector4i(0, 0, C, 0): [100, 101, 102],
+		Vector4i(0, 0, P, 0): [200, 201], Vector4i(1, 0, C, 0): [300],
+	}
+	var mid: Dictionary = Forest.mid_groups(near)
+	assert_eq(mid.size(), 3, "one cypress layer and one pine layer in tile (0,0), one in tile (1,0)")
+	assert_eq(mid[Vector4i(0, 0, C, 2)].size(), 33)
+	assert_eq(mid[Vector4i(0, 0, P, 0)], [200, 201], "a kind's only group stays as it is")
+	assert_eq(mid[Vector4i(1, 0, C, 0)], [300])
+
+
 func test_a_missing_file_is_an_empty_list() -> void:
 	var t := TreeList.load_dir("res://data/no_such_place")
 	assert_eq(t.size(), 0)

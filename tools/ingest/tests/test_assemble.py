@@ -28,6 +28,16 @@ def test_building_base_is_the_minimum_ground_under_the_footprint():
     assert assemble.base_height(g, h, foot) == pytest.approx(-0.6, abs=0.05)
 
 
+def test_clipping_keeps_a_hole_inside_the_box():
+    outer = [(-50, -50), (50, -50), (50, 50), (-50, 50)]
+    hole = [(10, 10), (20, 10), (20, 20), (10, 20)]
+    out = assemble.clip_area({"kind": "wood", "polygon": outer, "holes": [hole]}, box(0, 0, 40, 40))
+    assert len(out) == 1 and len(out[0]["holes"]) == 1
+    from shapely.geometry import Point, Polygon
+    poly = Polygon(out[0]["polygon"], out[0]["holes"])
+    assert not poly.contains(Point(15, 15)) and poly.contains(Point(5, 5))
+
+
 def test_areas_are_clipped_to_the_box_and_keep_counter_clockwise_winding():
     from ingest import osm
     poly = [(-50, -50), (50, -50), (50, 50), (-50, 50)]
