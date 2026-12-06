@@ -52,7 +52,6 @@ func _init(fit: RiderFit, tuning: Tuning) -> void:
 	var turn := _to_rig.basis.orthonormalized()
 	for bone in TRUNK + ["foot_l", "foot_r", "hand_l", "hand_r"]:
 		_rest_rig[bone] = turn * _skeleton.get_bone_global_rest(_skeleton.find_bone(bone)).basis
-	_lengthen_arms()
 	_dress()
 	_add_ik()
 	_find_curl_axes()
@@ -129,26 +128,23 @@ func _skeleton_to_rig() -> Transform3D:
 	return m
 
 
-## Moves the forearm and hand bones out along their rest direction (see RiderBody.ARM_LENGTH_SCALE).
-func _lengthen_arms() -> void:
-	for side in ["_l", "_r"]:
-		for bone in ["lowerarm", "hand"]:
-			var i := _skeleton.find_bone(bone + side)
-			_skeleton.set_bone_pose_position(i, _skeleton.get_bone_rest(i).origin * RiderBody.ARM_LENGTH_SCALE)
-
-
-## The axis each finger joint bends about toward the palm (across the finger; rest pose: palms down).
+## The axis each finger joint bends about (see RiderBody.curl_axis; rest pose: palms down).
 func _find_curl_axes() -> void:
 	for side in ["_l", "_r"]:
+		var across := _bone_rest_origin("pinky_01" + side) - _bone_rest_origin("index_01" + side)
 		for finger in RiderBody.FINGERS:
 			for k in 3:
 				var i := _skeleton.find_bone("%s_%02d%s" % [finger, k + 1, side])
 				var rest := _skeleton.get_bone_global_rest(i)
-				var child := _skeleton.get_bone_global_rest(_skeleton.find_bone("%s_%02d%s" % [finger, k + 2, side] if k < 2 else "%s_04_leaf%s" % [finger, side]))
-				var along := (child.origin - rest.origin).normalized()
-				var axis := along.cross(Vector3.DOWN).normalized()
+				var child := _bone_rest_origin("%s_%02d%s" % [finger, k + 2, side] if k < 2 else "%s_04_leaf%s" % [finger, side])
+				var along := (child - rest.origin).normalized()
+				var axis := RiderBody.curl_axis(along, Vector3.DOWN, across, finger == "thumb")
 				var local_axis := (rest.basis.inverse() * axis).normalized()
 				_curl_axes[i] = [_skeleton.get_bone_rest(i).basis.get_rotation_quaternion(), local_axis, finger, k]
+
+
+func _bone_rest_origin(bone: String) -> Vector3:
+	return _skeleton.get_bone_global_rest(_skeleton.find_bone(bone)).origin
 
 
 func _dress() -> void:
