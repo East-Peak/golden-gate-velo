@@ -11,6 +11,7 @@ const LOOK_PER_MS := 0.7
 const LOOK_MIN_M := 2.5  # the shortest it looks, into corners that come close together
 const LOOK_CUT_SHARE := 1.0  # the straight line to where it looks strays from the way by at most this share of the half width
 const LOOK_STEP_M := 1.0
+const ROAD_NEAR_M := 8.0  # the road it reads the half width of is this near (a route with no roads: no limit)
 const COMFORT_LATERAL := 4.0  # m/s^2 it is happy to corner at
 const BRAKE_FRACTION := 0.5  # share of the bike's braking it plans on
 const SCAN_STEP_M := 3.0
@@ -54,7 +55,7 @@ static func _progress(s: BikeState, route: Route, last: float, dt: float) -> flo
 ## looks no farther than where the straight line there would stray from the way by more than
 ## LOOK_CUT_SHARE of the road's half width: two close corners on a narrow street are not cut.
 static func _pursuit(s: BikeState, route: Route, progress: float) -> Dictionary:
-	var road = route.nearest_road(s.x, s.z)
+	var road = route.nearest_road(s.x, s.z, ROAD_NEAR_M)
 	var room: float = (road.half_width if road != null else INF) * LOOK_CUT_SHARE
 	var way := PackedVector2Array([Vector2(s.x, s.z)])  # the bike, then the way every LOOK_STEP_M
 	var full := LOOK_BASE_M + LOOK_PER_MS * s.speed
