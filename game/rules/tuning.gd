@@ -19,9 +19,31 @@ const MIN_BLEND_GAP_MS := 0.5  # the low-speed steering blend always spans at le
 @export_range(2.0, 20.0, 0.5) var launch_boost_speed_ms: float = 10.5
 @export_range(2.0, 12.0, 0.1) var brake_decel_ms2: float = 6.0
 @export_range(15.0, 55.0, 0.5) var max_lean_deg: float = 38.0
-@export_range(40.0, 500.0, 5.0) var lean_rate_dps: float = 160.0
-@export_range(1.0, 20.0, 0.1) var steer_press_rate: float = 5.0
-@export_range(1.0, 30.0, 0.1) var steer_release_rate: float = 9.0
+## Lean is a damped spring toward the steer target: rolling in at one frequency, standing up a little
+## quicker, blended smoothly. Damping near 1 settles without a wobble.
+@export_range(0.4, 3.0, 0.05) var lean_roll_in_hz: float = 1.4
+@export_range(0.4, 3.0, 0.05) var lean_stand_up_hz: float = 1.7
+@export_range(0.6, 1.2, 0.01) var lean_damping: float = 0.95
+## The spring's push is softly capped here, so a quick flick from one side to the other has weight.
+@export_range(200.0, 3000.0, 10.0) var lean_max_accel_dps2: float = 700.0
+## Keys are all-or-nothing, so they pass through a two-stage smoothing of this time constant each.
+@export_range(0.01, 0.3, 0.005) var steer_key_smooth_s: float = 0.07
+## Game controller stick: deadzone, then a power curve (1 = linear; higher = finer near center).
+@export_range(0.0, 0.4, 0.01) var stick_deadzone: float = 0.12
+@export_range(1.0, 3.0, 0.05) var stick_curve_exponent: float = 1.6
+## Feet down: at a standstill the bars pivot the bike in place, blending out by pivot_fade_ms.
+@export_range(10.0, 180.0, 1.0) var pivot_rate_dps: float = 60.0
+@export_range(0.3, 3.0, 0.05) var pivot_fade_ms: float = 1.5
+## Brake held once stopped walks the bike backward; feet changes ease in over about this long.
+@export_range(0.3, 1.9, 0.05) var walk_back_speed_ms: float = 1.0
+@export_range(0.1, 1.5, 0.05) var foot_ease_s: float = 0.45
+## Steepest grade a stopped rider holds with a foot down; steeper, a bike that cannot climb rolls back,
+## reaching rollback_speed_ms (feet dragging) over rollback_grade_span more grade.
+@export_range(0.05, 0.4, 0.005) var hold_grade: float = 0.15
+@export_range(0.02, 0.4, 0.01) var rollback_grade_span: float = 0.15
+@export_range(0.3, 1.9, 0.05) var rollback_speed_ms: float = 1.2
+## Below this speed and not pedaling, the rider puts a foot down (the picture reads feet_down).
+@export_range(0.1, 2.0, 0.05) var feet_down_speed_ms: float = 0.6
 ## Share of lean authority left at authority_speed_ms and above: calms the bars at speed.
 @export_range(0.2, 1.0, 0.01) var high_speed_authority: float = 0.7
 @export_range(6.0, 30.0, 0.5) var authority_speed_ms: float = 16.0
@@ -62,8 +84,12 @@ const MIN_BLEND_GAP_MS := 0.5  # the low-speed steering blend always spans at le
 @export_range(0.0, 40.0, 0.5) var cam_look_ahead_max_deg: float = 14.0
 @export_range(40.0, 100.0, 0.5) var cam_fov_deg: float = 68.0
 @export_range(0.0, 30.0, 0.5) var cam_fov_speed_gain_deg: float = 12.0
-@export_range(0.0, 0.5, 0.01) var cam_roll_fraction: float = 0.08
-@export_range(0.0, 10.0, 0.1) var cam_roll_max_deg: float = 3.5
+## The camera rolls with a share of the lean (softly capped), through its own lag, and slides a
+## little to the outside of the turn so the bike leans into the corner ahead of it.
+@export_range(0.0, 0.5, 0.01) var cam_roll_fraction: float = 0.25
+@export_range(0.0, 10.0, 0.1) var cam_roll_max_deg: float = 8.0
+@export_range(0.0, 1.0, 0.01) var cam_roll_lag_s: float = 0.18
+@export_range(0.0, 1.0, 0.01) var cam_lateral_shift_m: float = 0.3
 @export_range(0.1, 2.0, 0.05) var cam_clearance_m: float = 0.6
 
 @export_group("Look")

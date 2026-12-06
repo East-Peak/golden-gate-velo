@@ -25,9 +25,14 @@ raw responses are cached (gitignored) in `tools/ingest/cache/`.
 
 ## Assets
 
-| File | Title | Author | URL | License | Date | Changes |
+Third-party art that ships in the game. Credit lines are repeated in [CREDITS.md](../CREDITS.md).
+
+| File | Title | Author | URL | License | Fetched | Changed |
 |---|---|---|---|---|---|---|
+| `game/bike/assets/road_bike.glb`, `road_bike_lod1.glb`, `road_bike.json` | "Road Bike" | vinish.dev | https://vinish.dev/free-3d-models/bicycles (file: https://vinish-models.pages.dev/bicycles/road-bike.glb) | CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/); the page says "Free for commercial use under CC BY 4.0, no login" and the glb's own metadata carries the same license and credit line | 2026-12-05 | `tools/assets/process_bike.py` turns the 73,716-triangle source into the game's nodes: turned to face -Z; saddle lowered 7.5 mm, head tube shortened about 49 mm and the cockpit moved, bars narrowed to 96 percent and the drops and hoods squashed vertically to land on the grips in `data/rider/fit.json`; bottle, bottle cage and decals removed; tires, rims, chain and cassette rebuilt as clean geometry; the rest decimated; 21 source materials merged into 8 named base colors; split into `frame`, `steer`, `wheel_front`, `wheel_rear`, `crank`, `pedal_l`, `pedal_r`; the low LOD is a further reduction |
 | `game/rider/assets/rider.glb` | Universal Base Characters, Standard (free) pack: `Superhero_Male_FullBody.gltf` | Quaternius | https://quaternius.com/packs/universalbasecharacters.html (downloaded from https://quaternius.itch.io/universal-base-characters) | CC0 1.0 (pack page and `License_Standard.txt` in the zip) | 2026-12-05 | Built by `tools/rider/build_rider_glb.py` (Blender 5.3): eyes, eyebrows, textures, UVs and vertex colors dropped; arms, chest and neck slimmed; hem lines cut and the body split into kit material slots (jersey, bibs, skin, sock, shoe, glove); toes smoothed into a shoe; a shrink-wrapped helmet and wraparound glasses added, skinned to the head; normals welded smooth |
+
+The raw download is not in the repo; the script's header says where to fetch it.
 
 The free Standard pack has only the Superhero proportions; the Regular proportions are in the paid Source pack. Same
 skeleton, so a Regular body would drop in by rerunning the build script on it.
