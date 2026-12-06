@@ -172,7 +172,7 @@ def fetch_street_trees() -> Path:
     return path
 
 
-def _get(url, params, tries=4):
+def _get(url, params, tries=8):
     last = None
     for i in range(tries):
         try:
@@ -182,7 +182,7 @@ def _get(url, params, tries=4):
             last = f"HTTP {r.status_code}"
         except requests.RequestException as ex:
             last = repr(ex)
-        time.sleep(5 * 2 ** i)
+        time.sleep(min(5 * 2 ** i, 90))
     raise RuntimeError(f"fetch failed: {url}: {last}")
 
 
