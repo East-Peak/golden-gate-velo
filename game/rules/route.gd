@@ -3,6 +3,13 @@ extends RefCounted
 ## The roads, the marked loop and the ground types, queried by position. Pure data and lookups:
 ## nearest road point (back to the road, off-road detection), progress along the loop (lap gates),
 ## and what surface a point is on. Spatial hashes keep every query cheap.
+##
+## Roads can be added and removed by id (a tiled place streams them; one copy per id). A road's
+## `level` is ground (the default), bridge or tunnel; ground roads and the terrain are one surface,
+## so the ground queries (nearest_road, road_edge_hit, surface_at) see only rideable ground roads,
+## while bridges and tunnels are found with structures_within. A road with `rideable` false is kept
+## for drawing only. `joins` lists [point index, node id] where a road shares a node with another.
+## A place without a loop (tiled) has no lap; its start comes from set_start.
 
 const AREA_CELL_M := 3.0
 
@@ -10,10 +17,17 @@ var roads: Array = []
 var drops: Array = []
 var _route_pts: PackedVector3Array
 var _cum: PackedFloat64Array
-var _road_index := SegmentIndex.new()
+var _road_index := SegmentIndex.new()  # rideable ground roads
+var _structure_index := SegmentIndex.new()  # rideable bridges and tunnels
 var _route_index := SegmentIndex.new()
 var _areas: AreaGrid
 var _max_half_width: float = 0.0
+var _slots: Array = []  # owner number -> road, or null once removed
+var _free_slots: Array[int] = []
+var _owner_of := {}  # road id -> owner number
+var _node_roads := {}  # node id -> road ids that pass through it
+var _start := Vector3.ZERO
+var _start_heading := 0.0
 
 
 static func load_dir(dir: String) -> Route:
@@ -30,29 +44,106 @@ static func load_dir(dir: String) -> Route:
 
 static func from_data(roads_: Array, route: Dictionary, areas: Array, bounds: Rect2) -> Route:
 	var r := Route.new()
-	r.roads = roads_
 	r.drops = route.get("drops", [])
 	for road in roads_:
-		r._max_half_width = maxf(r._max_half_width, float(road.width_m) * 0.5)
-	for i in roads_.size():
-		var pts := PackedVector2Array()
-		var ys := PackedFloat32Array()
-		for p in roads_[i].points:
-			pts.append(Vector2(p[0], p[2]))
-			ys.append(p[1])
-		r._road_index.add_polyline(i, pts, ys)
+		r.add_road(road)
 	var flat := PackedVector2Array()
-	for p in route.points:
+	for p in route.get("points", []):
 		r._route_pts.append(Vector3(p[0], p[1], p[2]))
 		flat.append(Vector2(p[0], p[2]))
 	r._route_index.add_polyline(0, flat)
-	r._cum = PackedFloat64Array(route.cum_dist)
+	r._cum = PackedFloat64Array(route.get("cum_dist", []))
 	r._areas = AreaGrid.new(bounds, AREA_CELL_M, areas)
+	if r.has_loop():
+		r.set_start(r.point_at(0.0), r.heading_at(0.0))
 	return r
 
 
+## Adds a road unless one with its id is here already.
+func add_road(road: Dictionary) -> void:
+	var id := str(road.id)
+	if _owner_of.has(id):
+		return
+	var owner := _slots.size()
+	if _free_slots.is_empty():
+		_slots.append(road)
+	else:
+		owner = _free_slots.pop_back()
+		_slots[owner] = road
+	_owner_of[id] = owner
+	roads.append(road)
+	for j in road.get("joins", []):
+		var node := int(j[1])
+		if not _node_roads.has(node):
+			_node_roads[node] = []
+		_node_roads[node].append(id)
+	if not road.get("rideable", true):
+		return
+	_max_half_width = maxf(_max_half_width, float(road.width_m) * 0.5)
+	var pts := PackedVector2Array()
+	var ys := PackedFloat32Array()
+	for p in road.points:
+		pts.append(Vector2(p[0], p[2]))
+		ys.append(p[1])
+	(_road_index if level_of(road) == "ground" else _structure_index).add_polyline(owner, pts, ys)
+
+
+func remove_road(id: String) -> void:
+	if not _owner_of.has(id):
+		return
+	var owner: int = _owner_of[id]
+	var road: Dictionary = _slots[owner]
+	_road_index.remove_owner(owner)
+	_structure_index.remove_owner(owner)
+	for j in road.get("joins", []):
+		var list: Array = _node_roads.get(int(j[1]), [])
+		list.erase(id)
+		if list.is_empty():
+			_node_roads.erase(int(j[1]))
+	roads.erase(road)
+	_slots[owner] = null
+	_free_slots.append(owner)
+	_owner_of.erase(id)
+
+
+func has_road(id: String) -> bool:
+	return _owner_of.has(id)
+
+
+## The road with this id ({} if it is not here).
+func road(id: String) -> Dictionary:
+	return _slots[_owner_of[id]] if _owner_of.has(id) else {}
+
+
+## Ids of the roads through an OpenStreetMap node.
+func roads_at_node(node: int) -> Array:
+	return _node_roads.get(node, [])
+
+
+static func level_of(road: Dictionary) -> String:
+	return str(road.get("level", "ground"))
+
+
+func has_loop() -> bool:
+	return _cum.size() >= 2
+
+
+func set_start(point: Vector3, heading: float) -> void:
+	_start = point
+	_start_heading = heading
+
+
+## Where a ride begins and where "back to the road" falls back to: the loop start, or the place's start.
+func start_point() -> Vector3:
+	return _start
+
+
+func start_heading() -> float:
+	return _start_heading
+
+
 func length() -> float:
-	return _cum[_cum.size() - 1]
+	return _cum[_cum.size() - 1] if has_loop() else 0.0
 
 
 func nearest_road(x: float, z: float, max_dist: float = INF) -> RoadHit:
@@ -72,19 +163,32 @@ func road_edge_hit(x: float, z: float) -> RoadHit:
 	return best
 
 
-func _hit(n: Dictionary) -> RoadHit:
-	var road: Dictionary = roads[n.owner]
+## One hit per bridge or tunnel road within radius of (x, z): the nearest point of each.
+func structures_within(x: float, z: float, radius: float) -> Array[RoadHit]:
+	var best := {}  # owner -> nearest segment dictionary
+	for n in _structure_index.within(Vector2(x, z), radius):
+		if not best.has(n.owner) or n.dist < best[n.owner].dist:
+			best[n.owner] = n
+	var out: Array[RoadHit] = []
+	for owner in best:
+		out.append(_hit(best[owner], _structure_index))
+	return out
+
+
+func _hit(n: Dictionary, index: SegmentIndex = _road_index) -> RoadHit:
+	var road: Dictionary = _slots[n.owner]
 	var s: int = n.segment
-	var a := _road_index.seg_a[s]
-	var b := _road_index.seg_b[s]
+	var a := index.seg_a[s]
+	var b := index.seg_b[s]
 	var hit := RoadHit.new()
 	hit.road_id = road.id
 	hit.x = n.point.x
 	hit.z = n.point.y
-	hit.y = lerpf(_road_index.seg_ya[s], _road_index.seg_yb[s], n.t)
+	hit.y = lerpf(index.seg_ya[s], index.seg_yb[s], n.t)
 	hit.dist = n.dist
 	hit.heading = atan2(b.x - a.x, -(b.y - a.y))
 	hit.half_width = float(road.width_m) * 0.5
+	hit.level = level_of(road)
 	return hit
 
 

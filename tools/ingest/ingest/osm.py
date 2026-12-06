@@ -6,10 +6,13 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
+from . import roadnet
+
 RIDEABLE = {"primary", "secondary", "tertiary", "unclassified", "residential", "service",
             "living_street", "cycleway"}
 BIKE_IF_TAGGED = {"path", "track", "footway"}
-ROAD_WIDTH = {"primary": 9, "secondary": 9, "tertiary": 8, "residential": 7, "unclassified": 7,
+ROAD_WIDTH = {"motorway": 11, "trunk": 10, "motorway_link": 5, "trunk_link": 5, "primary_link": 5,
+              "secondary_link": 5, "tertiary_link": 5, "primary": 9, "secondary": 9, "tertiary": 8, "residential": 7, "unclassified": 7,
               "living_street": 6, "service": 5, "cycleway": 3.5}
 PATH_WIDTH = 3
 LANE_M = 3.3
@@ -129,6 +132,7 @@ class Parsed:
     buildings: list = field(default_factory=list)
     areas: list = field(default_factory=list)
     trees: list = field(default_factory=list)   # mapped single trees: id, x, z and any species tags
+    network: list = field(default_factory=list)  # every way roadnet keeps (ground, bridge, tunnel, motorway)
 
 
 def _local(proj, geom):
@@ -188,6 +192,13 @@ def parse(data: dict, proj) -> Parsed:
                                   **{k: tags[k] for k in ("species", "genus", "leaf_type", "height") if k in tags}})
             continue
         if el["type"] == "way" and "highway" in tags:
+            info = roadnet.classify(tags)
+            if info and len(el.get("geometry", [])) >= 2:
+                out.network.append({
+                    "id": el["id"], "name": tags.get("name", ""), "kind": tags["highway"], **info,
+                    "width_m": road_width(tags), "surface": tags.get("surface", ""),
+                    "node_ids": list(el["nodes"]), "xz": _local(proj, el["geometry"]),
+                })
             if is_rideable(tags) and len(el.get("geometry", [])) >= 2:
                 out.roads.append({
                     "id": el["id"], "name": tags.get("name", ""), "kind": tags["highway"],

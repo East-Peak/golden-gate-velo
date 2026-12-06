@@ -32,9 +32,13 @@ static func model_kind(name: String) -> int:
 
 ## Trees within FIRST_RADIUS_M of `start` get their meshes now; the rest are queued for finish().
 func build(hf: HeightField, trees: TreeList, start: Vector2) -> void:
-	_hf = hf
-	_trees = trees
-	count = trees.size()
+	setup(hf, trees, plan(trees, start))
+	while not _queue.is_empty() and _queue[0].d <= FIRST_RADIUS_M:
+		_run(_queue.pop_front())
+
+
+## The layers to mesh for these trees, nearest `start` first. Pure data, so a worker thread may plan.
+static func plan(trees: TreeList, start: Vector2) -> Array[Dictionary]:
 	var near_shapes := {}  # [Vector4i(tile x, tile y, kind, variant), shape] -> tree indices
 	var near_tiles := {}  # Vector4i(tile x, tile y, kind, variant) -> tree indices, all shapes
 	var far_tiles := {}
@@ -57,9 +61,23 @@ func build(hf: HeightField, trees: TreeList, start: Vector2) -> void:
 	for k: Vector4i in far_tiles:
 		jobs.append(_job(k, 0, TreeLodPlan.Lod.FAR, far_tiles[k], start))
 	jobs.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.d < b.d)
+	return jobs
+
+
+## Takes the trees, the ground under them and the planned layers, without meshing any yet.
+func setup(hf: HeightField, trees: TreeList, jobs: Array[Dictionary]) -> void:
+	_hf = hf
+	_trees = trees
+	count = trees.size()
 	_queue = jobs
-	while not _queue.is_empty() and _queue[0].d <= FIRST_RADIUS_M:
-		_run(_queue.pop_front())
+
+
+## Meshes the next planned layer; false once there are none left.
+func run_next() -> bool:
+	if _queue.is_empty():
+		return false
+	_run(_queue.pop_front())
+	return true
 
 
 ## Meshes the queued tiles, nearest first, a few milliseconds of work per frame.

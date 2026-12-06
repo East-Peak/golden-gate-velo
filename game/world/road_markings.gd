@@ -23,8 +23,23 @@ const EDGE_KINDS := ["secondary"]
 
 ## Returns {tile Vector2i: ArrayMesh}.
 static func build(roads: Array, hf: HeightField) -> Dictionary:
+	var out := {}
+	var arrays := build_arrays(roads, hf)
+	for key in arrays:
+		out[key] = TerrainChunk.to_mesh(arrays[key])
+	return out
+
+
+## Returns {tile Vector2i: surface arrays} (no resources, so a worker thread may call it). With a
+## clip rectangle, only the pieces that start inside it (a tiled place's tile draws its own share
+## of each road, measured from the road's own start so dashes line up across tile edges). Bridges
+## and tunnels carry no ground paint.
+static func build_arrays(roads: Array, hf: HeightField, clip: Rect2 = Rect2()) -> Dictionary:
+	var clipped := clip.has_area()
 	var tiles := {}
 	for road in roads:
+		if Route.level_of(road) != "ground":
+			continue
 		var kind: String = road.kind
 		var width := float(road.width_m)
 		var style := ""
@@ -44,6 +59,8 @@ static func build(roads: Array, hf: HeightField) -> Dictionary:
 				continue
 			var a := line[i]
 			var b := line[i + 1]
+			if clipped and not clip.has_point(a):
+				continue
 			var dir := (b - a).normalized()
 			var side := Vector2(-dir.y, dir.x)
 			var key := Vector2i(floori(a.x / TILE_M), floori(a.y / TILE_M))
@@ -61,7 +78,7 @@ static func build(roads: Array, hf: HeightField) -> Dictionary:
 				strip.segment(a, b, -side * off, LINE_W, WHITE, hf)
 	var out := {}
 	for key in tiles:
-		out[key] = tiles[key].to_mesh()
+		out[key] = tiles[key].to_arrays()
 	return out
 
 
@@ -99,7 +116,7 @@ class _Strip:
 		# seen from above (z down the screen) this order is clockwise
 		indices.append_array([base, base + 1, base + 3, base, base + 3, base + 2])
 
-	func to_mesh() -> ArrayMesh:
+	func to_arrays() -> Array:
 		var normals := PackedVector3Array()
 		normals.resize(verts.size())
 		normals.fill(Vector3.UP)
@@ -109,6 +126,4 @@ class _Strip:
 		arrays[Mesh.ARRAY_NORMAL] = normals
 		arrays[Mesh.ARRAY_COLOR] = colors
 		arrays[Mesh.ARRAY_INDEX] = indices
-		var mesh := ArrayMesh.new()
-		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-		return mesh
+		return arrays

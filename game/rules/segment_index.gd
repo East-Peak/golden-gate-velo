@@ -1,6 +1,7 @@
 class_name SegmentIndex
 extends RefCounted
-## A spatial hash of line segments for nearest-point queries on the ground plane.
+## A spatial hash of line segments for nearest-point queries on the ground plane. An owner's
+## segments can be removed again; their slots are reused, so memory follows what is live.
 
 const CELL := 16.0
 const MAX_SEARCH_M := 20000.0
@@ -11,13 +12,29 @@ var seg_owner := PackedInt32Array()
 var seg_ya := PackedFloat32Array()  # optional heights at each segment's ends
 var seg_yb := PackedFloat32Array()
 var _cells := {}
+var _owned := {}  # owner -> PackedInt32Array of its segments
+var _free := PackedInt32Array()
 
 
 func add_polyline(owner: int, points: PackedVector2Array, heights: PackedFloat32Array = PackedFloat32Array()) -> void:
 	for i in points.size() - 1:
-		_add_segment(owner, points[i], points[i + 1])
-		seg_ya.append(heights[i] if not heights.is_empty() else 0.0)
-		seg_yb.append(heights[i + 1] if not heights.is_empty() else 0.0)
+		var ya := heights[i] if not heights.is_empty() else 0.0
+		var yb := heights[i + 1] if not heights.is_empty() else 0.0
+		_add_segment(owner, points[i], points[i + 1], ya, yb)
+
+
+func remove_owner(owner: int) -> void:
+	for s in _owned.get(owner, PackedInt32Array()):
+		_each_cell(seg_a[s], seg_b[s], func(key: int) -> void:
+			var list: PackedInt32Array = _cells[key]
+			list.remove_at(list.find(s))
+			if list.is_empty():
+				_cells.erase(key)
+			else:
+				_cells[key] = list)
+		seg_owner[s] = -1
+		_free.append(s)
+	_owned.erase(owner)
 
 
 ## {segment, owner, t, point, dist} for the nearest segment within max_dist, or {} if none.
@@ -66,17 +83,35 @@ func _project(p: Vector2, s: int) -> Dictionary:
 	return {"segment": s, "owner": seg_owner[s], "t": t, "point": point, "dist": p.distance_to(point)}
 
 
-func _add_segment(owner: int, a: Vector2, b: Vector2) -> void:
+func _add_segment(owner: int, a: Vector2, b: Vector2, ya: float, yb: float) -> void:
 	var index := seg_a.size()
-	seg_a.append(a)
-	seg_b.append(b)
-	seg_owner.append(owner)
+	if _free.is_empty():
+		seg_a.append(a)
+		seg_b.append(b)
+		seg_owner.append(owner)
+		seg_ya.append(ya)
+		seg_yb.append(yb)
+	else:
+		index = _free[_free.size() - 1]
+		_free.remove_at(_free.size() - 1)
+		seg_a[index] = a
+		seg_b[index] = b
+		seg_owner[index] = owner
+		seg_ya[index] = ya
+		seg_yb[index] = yb
+	if not _owned.has(owner):
+		_owned[owner] = PackedInt32Array()
+	_owned[owner].append(index)
+	_each_cell(a, b, func(key: int) -> void:
+		if not _cells.has(key):
+			_cells[key] = PackedInt32Array()
+		_cells[key].append(index))
+
+
+func _each_cell(a: Vector2, b: Vector2, visit: Callable) -> void:
 	for cy in range(floori(minf(a.y, b.y) / CELL), floori(maxf(a.y, b.y) / CELL) + 1):
 		for cx in range(floori(minf(a.x, b.x) / CELL), floori(maxf(a.x, b.x) / CELL) + 1):
-			var key := _key(cx, cy)
-			if not _cells.has(key):
-				_cells[key] = PackedInt32Array()
-			_cells[key].append(index)
+			visit.call(_key(cx, cy))
 
 
 static func _key(cx: int, cy: int) -> int:

@@ -52,6 +52,7 @@ func setup(bike: BikeController, lap: LapTimer) -> void:
 	_lap_label.text = "lap  0:00.0\nbest --:--.-"
 	_lap_label.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_MINSIZE, 28)
 	_lap_label.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_lap_label.visible = lap != null  # a place without a loop has no lap
 	_hint = _label(root, 18)
 	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_hint.text = "W pedal    Shift sprint    S brake, then walk back    A / D lean to steer    R back to road    1-5 drop points    T tuning    C credits"
@@ -73,7 +74,8 @@ func _process(dt: float) -> void:
 	var fraction := _bike.rider.reserve_fraction()
 	_bar_fill.size.x = 180.0 * fraction
 	_bar_fill.color = Color(0.95, 0.75, 0.2, 0.95) if _bike.rider.sprint_available() else Color(0.7, 0.3, 0.25, 0.9)
-	_lap_label.text = "lap  %s\nbest %s" % ["void" if _lap.invalidated else _format(_lap.current_time(sim_time)), _format(_lap.best_lap) if _lap.laps > 0 else "--:--.-"]
+	if _lap != null:
+		_lap_label.text = "lap  %s\nbest %s" % ["void" if _lap.invalidated else _format(_lap.current_time(sim_time)), _format(_lap.best_lap) if _lap.laps > 0 else "--:--.-"]
 	_hint.modulate.a = clampf((HINT_SECONDS + HINT_FADE_SECONDS - _age) / HINT_FADE_SECONDS, 0.0, 1.0)
 
 

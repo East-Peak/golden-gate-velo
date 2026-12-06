@@ -1,6 +1,8 @@
 extends Node3D
 ## The ride: wires the world, bike, camera, HUD, tuning panel and credits together. Command line (after --):
 ##   --place=<name>   data folder under res://data (default: the velodrome/place project setting)
+##   --at=<x>,<z>     a tiled place's start (default: its meta.json "start", else the middle of its tiles)
+##   --seam=<dir>     ride a tiled place across tile seams at speed, write the evidence there, quit
 ##   --shots=<dir>    drive the bike with scripted input and save screenshots there, then quit
 ##   --rider=<variant>  body variant from the fit file (default road_racer)
 ##   --camtrace=<file>  with --autopilot: write the camera's transform each frame (regression evidence), quit
@@ -12,6 +14,7 @@ extends Node3D
 
 const USER_TUNING := "user://tuning.json"
 const START_BEHIND_GATE_M := 14.0
+const PREWARM_FRAMES := 3
 
 var tuning := Tuning.new()
 var world: WorldBuilder
@@ -27,7 +30,7 @@ var args := {}
 
 func _ready() -> void:
 	args = _parse_args()
-	var scripted := args.has("shots") or args.has("autopilot") or args.has("tour") or args.has("bench") or args.has("sliders") or args.has("trees") or args.has("accuracy") or args.has("camreview")
+	var scripted := args.has("shots") or args.has("autopilot") or args.has("tour") or args.has("bench") or args.has("sliders") or args.has("trees") or args.has("accuracy") or args.has("seam") or args.has("camreview")
 	if not scripted:
 		tuning.load_json(USER_TUNING)
 	for key in args:  # --t_<tuning name>=<value> overrides one tuning number (look experiments)
@@ -39,7 +42,11 @@ func _ready() -> void:
 	world = WorldBuilder.new()
 	world.progress.connect(loading.update)
 	add_child(world)
-	if not await world.build("res://data/%s" % place, tuning):
+	var at: Variant = null
+	if args.has("at"):
+		var xz := str(args.at).split(",")
+		at = Vector2(float(xz[0]), float(xz[1]))
+	if not await world.build("res://data/%s" % place, tuning, at):
 		push_error("No readable data in res://data/%s" % place)
 		get_tree().quit(1)
 		return
@@ -48,16 +55,23 @@ func _ready() -> void:
 	bike = BikeController.new()
 	add_child(bike)
 	bike.setup(tuning, world, args.get("rider", "road_racer"))
-	var length := world.route.length()
-	var gates: Array[float] = [0.0, length * 0.25, length * 0.5, length * 0.75]
-	lap = LapTimer.new(gates, length)
-	bike.respawned.connect(lap.invalidate)
-	_start_on_route(length)
+	if world.route.has_loop():
+		var length := world.route.length()
+		var gates: Array[float] = [0.0, length * 0.25, length * 0.5, length * 0.75]
+		lap = LapTimer.new(gates, length)
+		bike.respawned.connect(lap.invalidate)
+		_start_on_route(length)
+	else:
+		bike.place_in_lane(world.route.start_point().x, world.route.start_point().z, world.route.start_heading())
 	camera = ChaseCamera.new()
 	add_child(camera)
 	camera.setup(tuning, world, bike)
 	camera.accept_mouse = not scripted
 	world.look_rig.attach_post(camera)
+	bike.set_physics_process(false)  # the ride starts when the card goes, not while it is up
+	for i in PREWARM_FRAMES:  # draw the opening view under the card: its shaders and uploads are paid here
+		await get_tree().process_frame
+	bike.set_physics_process(true)
 	loading.queue_free()
 	ready_ms = Time.get_ticks_msec()
 	print("LAUNCH world build %s ms; ready to ride %d ms after process start" % [world.stats, ready_ms])
@@ -89,6 +103,8 @@ func _ready() -> void:
 		add_child(CameraReviewDriver.new().configured(self, str(args.camreview)))
 	elif args.has("accuracy"):
 		add_child(AccuracyDriver.new().configured(self, str(args.accuracy)))
+	elif args.has("seam"):
+		add_child(SeamDriver.new().configured(self, str(args.seam)))
 	elif args.has("autopilot"):
 		add_child(AutopilotDriver.new().configured(self))
 	if args.has("camtrace"):
@@ -100,7 +116,8 @@ func _physics_process(dt: float) -> void:
 		return  # the world is still building
 	sim_time += dt
 	hud.sim_time = sim_time
-	lap.update(world.route.route_progress(bike.state.x, bike.state.z), sim_time)
+	if lap != null:
+		lap.update(world.route.route_progress(bike.state.x, bike.state.z), sim_time)
 
 
 func _unhandled_input(event: InputEvent) -> void:
