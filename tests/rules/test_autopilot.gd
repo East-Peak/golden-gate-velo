@@ -58,3 +58,20 @@ func test_progress_does_not_jump_when_the_route_doubles_back() -> void:
 	assert_almost_eq(d.progress, 250.1333, 0.01)
 	var near := Autopilot.decide(s, r, t, 99.0, 1.0 / 60.0)
 	assert_almost_eq(near.progress, 100.0, 0.5)
+
+
+func test_it_follows_the_corner_closely_through_the_lean_lag() -> void:
+	var r := _route(true)
+	var s := BikeState.at(300.0, 0.0, PI / 2.0, 8.0)
+	var progress := -1.0
+	var worst := 0.0
+	var dt := 1.0 / 60.0
+	for i in 60 * 22:
+		var d := Autopilot.decide(s, r, t, progress, dt)
+		progress = d.progress
+		var steer := BikeInput.shape_stick(BikeInput.stick_for(d.steer, t), t)
+		s = BikeModel.step(s, BikeInput.make(t.steady_watts * d.pedal, d.brake, steer), BikeGround.make(0.0), t, dt)
+		worst = maxf(worst, r.nearest_road(s.x, s.z).dist)
+	assert_gt(s.z, 60.0, "came out of the corner heading south")
+	gut.p("worst distance from the line: %.2f m" % worst)
+	assert_lt(worst, 1.2)

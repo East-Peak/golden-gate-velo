@@ -54,14 +54,14 @@ func setup(bike: BikeController, lap: LapTimer) -> void:
 	_lap_label.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	_hint = _label(root, 18)
 	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_hint.text = "W pedal    Shift sprint    S brake    A / D steer    R back to road    1-4 drop points    T tuning"
+	_hint.text = "W pedal    Shift sprint    S brake, then walk back    A / D lean to steer    R back to road    1-4 drop points    T tuning"
 	_hint.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE, Control.PRESET_MODE_MINSIZE, 24)
 
 
 func _process(dt: float) -> void:
 	_age += dt
 	var s := _bike.state
-	_speed.text = "%d" % roundi(s.speed * 3.6)
+	_speed.text = "%d" % roundi(absf(s.speed) * 3.6)  # walking back reads as walking pace
 	_watts.text = "%d W" % roundi(_bike.power_w)
 	_grade.text = "%+.1f %%" % (_bike.grade * 100.0)
 	var fraction := _bike.rider.reserve_fraction()

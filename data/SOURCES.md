@@ -22,3 +22,13 @@ raw responses are cached (gitignored) in `tools/ingest/cache/`.
   route data are published, that database must be offered under ODbL. A game that merely displays a rendering
   ("produced work") needs the attribution but not share-alike for the game itself. Keep the OSM-derived files in `data/`,
   separate from code and art, so the share-alike boundary stays clean. Revisit before any public release.
+
+## Assets
+
+Third-party art that ships in the game. Credit lines are repeated in [CREDITS.md](../CREDITS.md).
+
+| File | Title | Author | URL | License | Fetched | Changed |
+|---|---|---|---|---|---|---|
+| `game/bike/assets/road_bike.glb`, `road_bike_lod1.glb`, `road_bike.json` | "Road Bike" | vinish.dev | https://vinish.dev/free-3d-models/bicycles (file: https://vinish-models.pages.dev/bicycles/road-bike.glb) | CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/); the page says "Free for commercial use under CC BY 4.0, no login" and the glb's own metadata carries the same license and credit line | 2026-12-05 | `tools/assets/process_bike.py` turns the 73,716-triangle source into the game's nodes: turned to face -Z; saddle lowered 7.5 mm, head tube shortened about 49 mm and the cockpit moved, bars narrowed to 96 percent and the drops and hoods squashed vertically to land on the grips in `data/rider/fit.json`; bottle, bottle cage and decals removed; tires, rims, chain and cassette rebuilt as clean geometry; the rest decimated; 21 source materials merged into 8 named base colors; split into `frame`, `steer`, `wheel_front`, `wheel_rear`, `crank`, `pedal_l`, `pedal_r`; the low LOD is a further reduction |
+
+The raw download is not in the repo; the script's header says where to fetch it.

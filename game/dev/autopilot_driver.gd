@@ -40,8 +40,9 @@ func _physics_process(dt: float) -> void:
 	_press("pedal", d.pedal)
 	_press("sprint", 1.0 if d.sprint else 0.0)
 	_press("brake", d.brake)
-	_press("steer_right", maxf(d.steer, 0.0))
-	_press("steer_left", maxf(-d.steer, 0.0))
+	var stick := BikeInput.stick_for(d.steer, _ride.tuning)
+	_press("steer_right", maxf(stick, 0.0))
+	_press("steer_left", maxf(-stick, 0.0))
 	_elapsed += dt
 	var hit := route.road_edge_hit(bike.state.x, bike.state.z)
 	if hit == null:

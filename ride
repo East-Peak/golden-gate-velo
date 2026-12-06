@@ -6,9 +6,11 @@ cd "$(dirname "$0")" || exit 1
 cat <<'CONTROLS'
 Velodrome: the Presidio loop
   W / Up      pedal            Shift   sprint (drains the reserve)
-  S / Down    brake            A / D   steer (or the arrow keys)
+  S / Down    brake; held once stopped, walk the bike backward
+  A / D       lean to steer (or the arrow keys); stopped, they pivot the bike
   R           back to the road 1-4     drop points (flat, climb, descent, corners)
   T           tuning panel     F3      fps and draw-call readout
-Gamepad: right trigger pedals, left stick steers.
+Gamepad: left stick steers, right trigger pedals, left trigger brakes,
+  RB or X sprints, Y back to the road (A pedals, B brakes too).
 CONTROLS
 exec godot --path . --resolution 1280x800 -- "$@"
