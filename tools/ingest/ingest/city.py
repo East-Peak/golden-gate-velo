@@ -296,19 +296,21 @@ def stage_tiles(procs: int = 4, only: list | None = None, shard: tuple | None = 
 
 
 # ---------------------------------------------------------------- assemble
-def stage_assemble(out: Path = OUT) -> dict:
+def stage_assemble(out: Path = OUT, partial: bool = False) -> dict:
     t0 = time.time()
     scheme = cityplan.SCHEME
     work = land_tiles()
     flat = np.load(WORK / "flat.npy")
     parts = {t: np.load(PARTS / f"{t[0]}_{t[1]}.npz") for t in work if (PARTS / f"{t[0]}_{t[1]}.npz").exists()}
     missing = [t for t in work if t not in parts]
-    if missing:
+    if missing and not partial:
         raise SystemExit(f"{len(missing)} tiles have no part yet, e.g. {missing[:5]}: run `tiles` first")
     cover = np.zeros((scheme.rows * tiles.COVER_PER + 1, scheme.cols * tiles.COVER_PER + 1), np.uint8)
     cover[...] = 9                                  # tiles that are left out are open water
     rows, roofs, blank = [], {}, {}
     for t in work:                                  # row order: a shared edge keeps the later tile's cells, both agree
+        if t not in parts:
+            continue
         z = parts[t]
         cover[t[1] * 512: t[1] * 512 + 513, t[0] * 512: t[0] * 512 + 513] = z["cover"]
         rows += json.loads(str(z["trees"]))
@@ -336,7 +338,7 @@ def stage_assemble(out: Path = OUT) -> dict:
     meta = tiles.write_place(out, scheme, flat, cover, roads, buildings, tree_rows, table, meta_extra)
     (out / "report").mkdir(exist_ok=True)
     (out / "report" / "structures.json").write_text((WORK / "structures.json").read_text())
-    (out / "report" / "build.json").write_text(json.dumps({"world": stats, "blank_land_share_max": max(blank.values()),
+    (out / "report" / "build.json").write_text(json.dumps({"world": stats, "blank_land_share_max": max(blank.values(), default=0.0), "missing_parts": len(missing),
                                                           "tiles": len(work)}, indent=1))
     _timed("assemble", t0)
     return meta
@@ -366,6 +368,7 @@ def main():
     ap.add_argument("--only", help="comma-separated tiles, e.g. 5_1,5_2")
     ap.add_argument("--shard", help="i/N")
     ap.add_argument("--out", type=Path, default=OUT)
+    ap.add_argument("--partial", action="store_true", help="assemble without every tile's trees and cover (for a look)")
     a = ap.parse_args()
     only = [tuple(map(int, t.split("_"))) for t in a.only.split(",")] if a.only else None
     shard = tuple(map(int, a.shard.split("/"))) if a.shard else None
@@ -376,7 +379,7 @@ def main():
     elif a.stage == "tiles":
         stage_tiles(a.procs, only, shard)
     else:
-        stage_assemble(a.out)
+        stage_assemble(a.out, a.partial)
 
 
 if __name__ == "__main__":
