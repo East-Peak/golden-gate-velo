@@ -272,6 +272,30 @@ func test_a_rounded_back_on_the_hoods_more_in_the_drops_least_climbing() -> void
 	assert_lt(stand, hoods, "standing")
 
 
+func test_any_spine_share_setting_still_solves() -> void:
+	var names := ["spine_pelvis_share", "spine_lower_share", "spine_mid_share", "spine_upper_share"]
+	var corners := [[], names]  # every share at its least, then at its most
+	for name in names:  # each share alone at its most, the rest at their least
+		corners.append([name])
+	var specs := {}
+	for spec in t.specs():
+		specs[spec.name] = spec
+	for high: Array in corners:
+		for name in names:
+			var spec: Dictionary = specs[name]
+			t.set(name, spec.max if name in high else spec.min)
+		for pose_input in [[9.0, true, false, 0.0], [11.0, false, true, 0.0], [6.0, true, false, 0.07]]:
+			var out := ride(2.0, state(pose_input[0]), pose_input[1], pose_input[2], pose_input[3])
+			var label := "%s high %s" % [body.pose_name, high]
+			assert_true(is_finite(torso_deg(out)), label + ": a pose")
+			var hip: Vector3 = (out.hip_l + out.hip_r) * 0.5
+			var want := Vector3(0, BB_Y, 0) + RiderFit.fp(Vector3(fit.pose(body.pose_name).hip.x, fit.pose(body.pose_name).hip.y, 0))
+			assert_almost_eq(hip, want, Vector3.ONE * 0.005, label + ": hips on the saddle")
+			for side in ["l", "r"]:
+				var reach: float = (out["shoulder_" + side] as Vector3).distance_to(out["wrist_" + side])
+				assert_lt(reach, (body.upper_arm + body.forearm) * 0.995, label + " " + side + ": the hand reaches the bar")
+
+
 func test_rounding_the_back_moves_no_contact() -> void:
 	var out := ride(3.0, state(9.0))
 	var c := contacts(0.0)
@@ -302,6 +326,23 @@ func test_standing_hips_up_and_forward_over_the_bottom_bracket() -> void:
 		# at the bottom of the stroke to stand_knee_bdc_deg, which lifts the hips clear of the saddle
 		assert_gt(hip.y - seated_hip.y, 0.045, "%s: hips up" % body.pose_name)
 		assert_gt((c.saddle as Transform3D).origin.z - hip.z, 0.18, "%s: well forward of the saddle" % body.pose_name)
+
+
+func test_standing_both_feet_reach_the_pedals_at_any_crank_and_lean() -> void:
+	var reach := body.thigh + body.shank
+	var limit := sqrt(body.thigh * body.thigh + body.shank * body.shank - 2.0 * body.thigh * body.shank * cos(deg_to_rad(t.knee_max_deg)))
+	for input in [[12.0, true, true, 0.0], [4.0, true, false, 0.1]]:
+		for lean_deg in [-t.max_lean_deg, -15.0, 0.0, 15.0, t.max_lean_deg]:
+			var s := state(input[0], deg_to_rad(lean_deg))
+			ride(2.0, s, input[1], input[2], input[3])
+			for i in 24:
+				var crank := i * TAU / 24.0
+				var roll := body.advance(s, input[1], input[2], input[3], crank, DT)
+				var out := body.solve(contacts(crank, 0.0, roll))
+				for side in ["l", "r"]:
+					var d: float = (out["hip_" + side] as Vector3).distance_to(out["ankle_" + side])
+					assert_lt(d, reach, "%s lean %.0f crank %d %s: the foot reaches the pedal" % [body.pose_name, lean_deg, i, side])
+					assert_lt(d, limit + 0.0005, "%s lean %.0f crank %d %s: the knee short of knee_max_deg" % [body.pose_name, lean_deg, i, side])
 
 
 func test_standing_the_knee_opens_to_the_tuned_angle_at_the_bottom_of_the_stroke() -> void:
@@ -466,12 +507,14 @@ func test_the_thumb_wraps_across_the_palm_not_back_up_the_forearm() -> void:
 	var across: Vector3 = r.pinky_01_l - r.index_01_l
 	var palm := Vector3.DOWN  # the rest pose holds the palms down
 	var thumb := Vector3(-0.0289, -0.0214, -0.0165).normalized()  # left thumb_01 to thumb_02 at rest, rig space
-	var axis := RiderBody.curl_axis(thumb, palm, across, true)
+	var axis := RiderBody.curl_axis(thumb, palm, across, t.thumb_pad_palm_share)
 	var wrapped := thumb.rotated(axis, deg_to_rad(90.0))
 	assert_gt(wrapped.dot(hand_dir), 0.0, "the tip still points down the hand")
 	assert_gt(wrapped.dot(across.normalized()), 0.3, "it has crossed toward the little finger")
 	var index := hand_dir
-	assert_gt(index.rotated(RiderBody.curl_axis(index, palm, across, false), deg_to_rad(90.0)).dot(palm), 0.99, "a finger curls toward the palm")
+	assert_gt(index.rotated(RiderBody.curl_axis(index, palm, across), deg_to_rad(90.0)).dot(palm), 0.99, "a finger curls toward the palm")
+	var flat := thumb.rotated(RiderBody.curl_axis(thumb, palm, across, 0.0), deg_to_rad(90.0))
+	assert_lt(absf(flat.dot(thumb.cross(across).normalized())), 0.001, "with no share toward the palm the thumb sweeps flat across it")
 
 
 func test_drops_two_fingers_reach_the_blade_from_the_hook() -> void:

@@ -178,15 +178,21 @@ const MIN_BLEND_GAP_MS := 0.5  # the low-speed steering blend always spans at le
 @export_range(0.0, 20.0, 0.5) var elbow_relax_deg: float = 5.0
 ## Standing: knee angle at the bottom of the stroke (sets how high the hips ride) and how far
 ## ahead of the bottom bracket the hips go.
-@export_range(140.0, 175.0, 0.5) var stand_knee_bdc_deg: float = 175.0
+@export_range(140.0, 175.0, 0.5) var stand_knee_bdc_deg: float = 170.0
 @export_range(-0.05, 0.1, 0.005) var stand_hip_ahead_m: float = -0.025
-## The trunk's forward pitch shared down the spine, pelvis first (cumulative: each bone adds its
-## share to the one below). Less in the pelvis and more in the upper back rounds the back the more
-## the rider reaches down, as a racer's does.
-@export_range(0.0, 1.0, 0.01) var spine_pelvis_share: float = 0.4
-@export_range(0.0, 1.0, 0.01) var spine_lower_share: float = 0.1
-@export_range(0.0, 1.0, 0.01) var spine_mid_share: float = 0.35
-@export_range(0.0, 1.0, 0.01) var spine_upper_share: float = 0.4
+## The knee never opens past this, whatever the pose, lean or sway: the hips come down instead, so
+## both feet stay on the pedals with a little reach to spare.
+@export_range(165.0, 178.0, 0.5) var knee_max_deg: float = 173.0
+## How the trunk's forward pitch is shared down the spine, pelvis first: relative weights (the
+## solver scales them to its fixed total curl). Less in the pelvis and more in the upper back
+## rounds the back the more the rider reaches down, as a racer's does.
+@export_range(0.25, 0.6, 0.01) var spine_pelvis_share: float = 0.4
+@export_range(0.0, 0.4, 0.01) var spine_lower_share: float = 0.1
+@export_range(0.1, 0.5, 0.01) var spine_mid_share: float = 0.35
+@export_range(0.1, 0.5, 0.01) var spine_upper_share: float = 0.4
+## How far the thumb's pad turns from facing across the palm toward facing into it (its curl wraps
+## under the hand rather than sweeping flat across it).
+@export_range(0.0, 1.0, 0.05) var thumb_pad_palm_share: float = 0.5
 ## How far out the elbows point (0 straight down, 1 straight out).
 @export_range(0.0, 1.0, 0.01) var elbow_out: float = 0.45
 

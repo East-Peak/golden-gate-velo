@@ -15,8 +15,13 @@ const STANDING_POSES := ["out_of_saddle_climb", "sprint_standing"]
 const GRIP_KINDS := ["hood", "drop", "tops", "tuck"]
 const SIDES := {"l": -1.0, "r": 1.0}
 const SPINE := ["pelvis", "spine_01", "spine_02", "spine_03"]
-const PITCH_RANGE := Vector2(0.15, 1.45)  # radians forward of upright the trunk may take
-const PITCH_STEPS := 14  # 1.3 rad / 2^14: well under a tenth of a degree
+## The spine's shares of the trunk's pitch add to this: a little more than one, so the chest curls
+## on past the hip-to-shoulder line (and more pitch always brings the shoulders toward the hands,
+## which the torso solve's bisection relies on).
+const SPINE_CURL := 1.25
+const PITCH_RANGE := Vector2(0.15, 1.75)  # radians forward of upright the trunk may take
+const PITCH_BRACKETS := 16  # coarse steps across the range, to bracket the reach before bisecting
+const PITCH_STEPS := 10  # 1.3 rad / 16 / 2^10: well under a tenth of a degree
 const READY_CRANK := PI * 4.0 / 3.0  # stopped: right pedal up at about 2 o'clock, ready to push off
 const WALK_SPEED_MS := -0.05  # slower than this (backward) is walking the bike
 const POLE_DIST := 0.5
@@ -55,7 +60,6 @@ const FINGER_POSE := {
 	"tops": {"index": Vector3(50, 60, 40), "middle": Vector3(50, 60, 40), "ring": Vector3(52, 60, 40), "pinky": Vector3(55, 60, 40), "thumb": Vector3(25, 30, 20)},
 	"tuck": {"index": Vector3(50, 60, 40), "middle": Vector3(50, 60, 40), "ring": Vector3(52, 60, 40), "pinky": Vector3(55, 60, 40), "thumb": Vector3(25, 30, 20)},
 }
-const THUMB_PAD_PALM_SHARE := 0.5  # how far the thumb's pad turns from across the palm toward it
 const BRAKE_FINGERS := ["index", "middle"]
 const BRAKE_SQUEEZE := Vector3(20, 25, 15)  # added to the brake fingers' curl at full braking
 
@@ -210,6 +214,7 @@ func solve(contacts: Dictionary) -> Dictionary:
 	var stand: float = w.sprint_standing + w.out_of_saddle_climb
 	hip += upright.basis.x * (_t.stand_sway_m * -sin(_crank) * stand)
 	hip += saddle.basis.z * (_t.brake_hip_back_m * _brake.value * (1.0 - stand))
+	hip = _within_leg_reach(hip, contacts)
 	var ground := {}
 	for side in SIDES:
 		ground[side] = _ground_ankle(upright, side)
@@ -270,13 +275,26 @@ func _normalized_weights() -> Dictionary:
 
 func _solve_torso(out: Dictionary, hip: Vector3, wrists: Dictionary, flex: float, head_pitch: float) -> void:
 	var reach := sqrt(upper_arm * upper_arm + forearm * forearm + 2.0 * upper_arm * forearm * cos(flex))
+	var gap := func(p: float) -> float:  # how far the farther hand is out of reach at pitch p
+		var chain := _chain(hip, p, 0.0, 0.0)
+		return maxf(chain.shoulder_l.distance_to(wrists.l), chain.shoulder_r.distance_to(wrists.r)) - reach
 	var lo := PITCH_RANGE.x
 	var hi := PITCH_RANGE.y
-	for i in PITCH_STEPS:  # bisection: bending forward brings the shoulders toward the hands
+	var closest := hi
+	for i in PITCH_BRACKETS + 1:  # bracket the most upright pitch that reaches (or the nearest miss)
+		var p := lerpf(PITCH_RANGE.x, PITCH_RANGE.y, float(i) / PITCH_BRACKETS)
+		if gap.call(p) <= 0.0:
+			lo = maxf(p - (PITCH_RANGE.y - PITCH_RANGE.x) / PITCH_BRACKETS, PITCH_RANGE.x)
+			hi = p
+			break
+		if gap.call(p) < gap.call(closest):
+			closest = p
+	if gap.call(hi) > 0.0:
+		lo = closest
+		hi = closest
+	for i in PITCH_STEPS:  # bisection inside the bracket
 		var mid := (lo + hi) * 0.5
-		var chain := _chain(hip, mid, 0.0, 0.0)
-		var d: float = maxf(chain.shoulder_l.distance_to(wrists.l), chain.shoulder_r.distance_to(wrists.r))  # both hands reach
-		if d > reach:
+		if gap.call(mid) > 0.0:
 			lo = mid
 		else:
 			hi = mid
@@ -297,9 +315,10 @@ func _chain(hip: Vector3, pitch: float, shift: float, breath: float) -> Dictiona
 	var r := _rest
 	var deltas: Array[Basis] = []
 	var shares := [_t.spine_pelvis_share, _t.spine_lower_share, _t.spine_mid_share, _t.spine_upper_share]
+	var scale_to_curl: float = SPINE_CURL / (shares[0] + shares[1] + shares[2] + shares[3])
 	var share := 0.0
 	for i in SPINE.size():
-		share += shares[i]
+		share += shares[i] * scale_to_curl
 		deltas.append(_roll(shift * share) * _pitch(pitch * share))
 	deltas[3] = deltas[3] * _pitch(-breath)
 	var hip_mid: Vector3 = (r.thigh_l + r.thigh_r) * 0.5
@@ -400,12 +419,30 @@ func _standing_hip(upright: Transform3D) -> Vector3:
 	return hip
 
 
+## hip lowered, if need be, until both hip joints (the pelvis rolled by the inside shift) are within
+## reach of their ankles on the pedals with the knee no straighter than knee_max_deg.
+func _within_leg_reach(hip: Vector3, contacts: Dictionary) -> Vector3:
+	var limit := sqrt(thigh * thigh + shank * shank - 2.0 * thigh * shank * cos(deg_to_rad(_t.knee_max_deg)))
+	var joints := _chain(hip, 0.0, _shift.value, 0.0)
+	for side in SIDES:
+		var pedal: Transform3D = contacts["pedal_" + side]
+		var ankle := _ankle_on_pedal(side, pedal.origin, pedal.basis * _pitch(deg_to_rad(toe_down_deg(side))))
+		var joint: Vector3 = joints["hip_" + side]
+		var flat := Vector2(joint.x - ankle.x, joint.z - ankle.z)
+		var highest := ankle.y + sqrt(maxf(limit * limit - flat.length_squared(), 0.0))
+		hip.y -= maxf(joint.y - highest, 0.0)
+		joints = _chain(hip, 0.0, _shift.value, 0.0)
+	return hip
+
+
 ## The axis a finger joint bends about, for a curl toward its pad: a finger's pad faces the palm; the
 ## thumb's faces across the palm toward the little finger (and a little toward the palm), so it
 ## wraps under the hand rather than folding back up the forearm. along is the bone's direction,
-## across runs from the index knuckle to the little finger's.
-static func curl_axis(along: Vector3, palm: Vector3, across: Vector3, thumb: bool) -> Vector3:
-	var pad := (across.normalized() + palm * THUMB_PAD_PALM_SHARE).normalized() if thumb else palm
+## across runs from the index knuckle to the little finger's; a thumb_pad_palm_share (Tuning) makes
+## it a thumb.
+static func curl_axis(along: Vector3, palm: Vector3, across: Vector3, thumb_pad_palm_share: float = NAN) -> Vector3:
+	var thumb := not is_nan(thumb_pad_palm_share)
+	var pad := (across.normalized() + palm * thumb_pad_palm_share).normalized() if thumb else palm
 	return along.cross(pad).normalized()
 
 

@@ -54,7 +54,7 @@ func _init(fit: RiderFit, tuning: Tuning) -> void:
 		_rest_rig[bone] = turn * _skeleton.get_bone_global_rest(_skeleton.find_bone(bone)).basis
 	_dress()
 	_add_ik()
-	_find_curl_axes()
+	_find_curl_axes(tuning.thumb_pad_palm_share)
 
 
 ## Steps the body's springs and returns the roll the bike should add under the rider.
@@ -129,7 +129,7 @@ func _skeleton_to_rig() -> Transform3D:
 
 
 ## The axis each finger joint bends about (see RiderBody.curl_axis; rest pose: palms down).
-func _find_curl_axes() -> void:
+func _find_curl_axes(thumb_pad_palm_share: float) -> void:
 	for side in ["_l", "_r"]:
 		var across := _bone_rest_origin("pinky_01" + side) - _bone_rest_origin("index_01" + side)
 		for finger in RiderBody.FINGERS:
@@ -138,7 +138,7 @@ func _find_curl_axes() -> void:
 				var rest := _skeleton.get_bone_global_rest(i)
 				var child := _bone_rest_origin("%s_%02d%s" % [finger, k + 2, side] if k < 2 else "%s_04_leaf%s" % [finger, side])
 				var along := (child - rest.origin).normalized()
-				var axis := RiderBody.curl_axis(along, Vector3.DOWN, across, finger == "thumb")
+				var axis := RiderBody.curl_axis(along, Vector3.DOWN, across, thumb_pad_palm_share) if finger == "thumb" else RiderBody.curl_axis(along, Vector3.DOWN, across)
 				var local_axis := (rest.basis.inverse() * axis).normalized()
 				_curl_axes[i] = [_skeleton.get_bone_rest(i).basis.get_rotation_quaternion(), local_axis, finger, k]
 
