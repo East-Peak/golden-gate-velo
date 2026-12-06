@@ -15,6 +15,8 @@ from ingest import species
     ("Sequoia sempervirens :: Coast Redwood", "pine"),
     ("Planting site (plant) :: Planting Site (plant)", None),
     ("Tree(s) ::", None),
+    ("Stump", None), ("Stump :: Stump", None), ("Paved Over", None), ("Paved over :: ", None),
+    ("Empty Site", None), ("Vacant Site :: Vacant", None),
     ("", None), (None, None),
 ])
 def test_kind_of_species(name, kind):

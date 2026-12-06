@@ -51,6 +51,8 @@ def build(out: Path = OUT) -> dict:
     inside = lambda x, z: grid.x0 <= x <= grid.x1 and grid.z0 <= z <= grid.z1
     buildings = [b for b in json.loads((PRESIDIO / "buildings.json").read_text())
                  if inside(*np.mean(b["footprint"], axis=0))]
+    buildings, dropped = roadnet.settle_buildings_over_tunnels(grid, raw, roads, buildings)
+    report["buildings_dropped"] = dropped
     t = json.loads((PRESIDIO / "trees.json").read_text())
     rows = [r for r in t["trees"] if inside(r[0], r[1])]
     table = {k: t[k] for k in ("columns", "kinds", "sources", "species")}

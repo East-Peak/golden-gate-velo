@@ -106,3 +106,135 @@ def test_resample_keeps_original_vertices_and_reports_their_indices():
     assert max(np.hypot(*np.diff(pts[:, [0, 2]], axis=0).T)) <= 4.5 + 1e-9
     assert np.allclose(pts[idx][:, [0, 2]], [[0, 0], [10, 0], [10, 3]])
     assert pts[idx][:, 1] == pytest.approx([0.0, 1.0, 2.0])
+
+
+def test_lidar_deck_heights_anchor_a_structure_that_has_no_ground_end():
+    g, h = flat_grid()
+    bridge = way(3, [30, 31, 32], [(-40, 0), (0, 0), (40, 0)], level="bridge")
+    out = roadnet.solve_structures(g, h, [], [bridge], deck={30: 20.0, 32: 20.0})
+    assert out.y["3"] == pytest.approx([20.0, 20.0, 20.0]) and out.unresolved == []
+
+
+def test_ground_anchors_win_over_the_lidar_where_a_node_is_both():
+    g, h = flat_grid()
+    ground = [way(1, [1, 2], [(-90, 0), (-60, 0)])]
+    bridge = way(3, [2, 3, 4], [(-60, 0), (-20, 0), (20, 0)], level="bridge")
+    out = roadnet.solve_structures(g, h, ground, [bridge], deck={2: 99.0, 3: -3.0, 4: -2.8})
+    assert out.y["3"][0] == pytest.approx(-6.0, abs=0.2) and out.y["3"][1] == pytest.approx(-3.0)
+
+
+def test_a_lidar_deck_height_that_makes_a_cliff_is_dropped():
+    g, h = flat_grid()
+    ground = [way(1, [1, 2], [(-90, 0), (-60, 0)]), way(2, [5, 6], [(60, 0), (90, 0)])]
+    bridge = way(3, [2, 3, 4, 5], [(-60, 0), (-20, 0), (20, 0), (60, 0)], level="bridge")
+    out = roadnet.solve_structures(g, h, ground, [bridge], deck={3: 40.0, 4: 40.0})      # the real deck is near -2
+    assert out.y["3"][1] == pytest.approx(-2.0, abs=0.3) and out.unresolved == []
+
+
+def test_tunnel_floor_goes_down_to_gain_cover_but_meets_the_portals_exactly():
+    s = np.arange(0, 201, 5.0)
+    f0 = np.full(len(s), 50.0)
+    g = np.full(len(s), 54.0)                                  # 4 m of ground over a flat floor: needs 5.4
+    anchors = np.zeros(len(s), bool)
+    anchors[[0, -1]] = True
+    f = roadnet.fit_tunnel_floor(s, f0, g, anchors)
+    assert f[0] == 50.0 and f[-1] == 50.0
+    assert np.all(np.abs(np.diff(f)) / 5.0 <= roadnet.TUNNEL_MAX_GRADE + 1e-9)
+    assert np.all(g[4:-4] - f[4:-4] >= roadnet.CLEAR_M + roadnet.ROOF_M - 1e-6)    # cover where the ground is high enough
+
+
+def test_tunnel_floor_leaves_a_deep_tunnel_alone():
+    s = np.arange(0, 101, 5.0)
+    f0 = np.linspace(40.0, 42.0, len(s))
+    g = np.full(len(s), 80.0)
+    anchors = np.zeros(len(s), bool)
+    anchors[[0, -1]] = True
+    assert roadnet.fit_tunnel_floor(s, f0, g, anchors) == pytest.approx(f0)
+
+
+def test_clear_height_is_what_the_cover_allows_and_never_under_the_minimum():
+    s = np.arange(0, 201, 5.0)
+    anchors = np.zeros(len(s), bool)
+    anchors[[0, -1]] = True
+    g = np.full(len(s), 50.0 + 4.9)                            # cover 4.9 m at the floor: clear 4.9 - 0.4 - 0.1
+    f = np.full(len(s), 50.0)
+    clear, thin = roadnet.tunnel_clear(s, f, g, anchors)
+    assert clear == pytest.approx(4.4) and not thin
+    clear, thin = roadnet.tunnel_clear(s, f, np.full(len(s), 52.0), anchors)
+    assert clear == roadnet.MIN_CLEAR_M and thin
+    clear, thin = roadnet.tunnel_clear(s, f, np.full(len(s), 90.0), anchors)
+    assert clear == roadnet.CLEAR_M and not thin
+
+
+def tunnel_road(width=8.0, clear=None):
+    r = {"id": "t", "level": "tunnel", "width_m": width, "points": [[x, 40.0, 0.0] for x in range(-100, 101, 5)]}
+    if clear:
+        r["clear_m"] = clear
+    return r
+
+
+def test_a_building_over_a_tunnel_sits_on_the_ground_above_the_bore():
+    from ingest.geo import Grid
+    g = Grid(cols=101, rows=101, spacing_m=3.0, x0=-150.0, z0=-150.0)
+    raw = np.full((101, 101), 60.0, np.float32)                      # 20 m of ground over the floor
+    b = {"id": "b", "footprint": [(-10, -5), (10, -5), (10, 5), (-10, 5)], "base_y": 41.0, "height_m": 6.0}
+    far = {"id": "f", "footprint": [(-10, 60), (10, 60), (10, 70), (-10, 70)], "base_y": 41.0, "height_m": 6.0}
+    kept, dropped = roadnet.settle_buildings_over_tunnels(g, raw, [tunnel_road()], [b, far])
+    assert dropped == [] and len(kept) == 2
+    assert kept[0]["base_y"] == pytest.approx(60.0) and kept[1]["base_y"] == 41.0
+
+
+def test_a_building_where_there_is_no_cover_is_a_portal_structure_and_is_dropped():
+    from ingest.geo import Grid
+    g = Grid(cols=101, rows=101, spacing_m=3.0, x0=-150.0, z0=-150.0)
+    raw = np.full((101, 101), 42.0, np.float32)                      # only 2 m over the floor
+    b = {"id": "b", "footprint": [(-10, -5), (10, -5), (10, 5), (-10, 5)], "base_y": 40.0, "height_m": 6.0}
+    kept, dropped = roadnet.settle_buildings_over_tunnels(g, raw, [tunnel_road()], [b])
+    assert kept == [] and dropped == [{"building": "b", "reason": "no cover over the tunnel"}]
+
+
+def test_a_ground_road_eases_into_a_tunnel_portal_without_a_spike():
+    xz = np.array([[x, 0.0] for x in range(0, 41, 4)], float)
+    y = np.full(len(xz), 50.0)
+    y[-1] = 53.0                                              # the cut face: the last step climbs 3 m
+    eased = roadnet.ease_into_portal(xz, y, at_end=True)
+    assert eased[-1] == 53.0 and eased[0] == 50.0
+    assert np.max(np.abs(np.diff(eased)) / 4.0) <= 0.2
+    same = roadnet.ease_into_portal(xz, y, at_end=False)      # no portal at the start: untouched
+    assert np.allclose(same, y)
+
+
+def test_an_isolated_lidar_deck_reading_is_not_trusted():
+    g, h = flat_grid()
+    ground = [way(1, [1, 2], [(-90, 0), (-60, 0)])]
+    bridge = way(3, [2, 3, 4, 5, 6, 7], [(-60, 0), (-30, 0), (0, 0), (30, 0), (60, 0), (90, 0)], level="bridge")
+    deck = {3: 10.0, 4: 10.4, 5: 10.9, 7: 99.0}           # nodes 3-5 agree with each other; node 7 stands alone
+    out = roadnet.solve_structures(g, h, ground, [bridge], deck=deck)
+    assert out.y["3"][-1] < 20.0                          # node 7 did not drag the end up to 99
+
+
+def test_a_bridge_and_a_tunnel_that_meet_share_the_height_at_the_meeting_node():
+    g, h = flat_grid()
+    ground = [way(1, [1, 2], [(-90, 0), (-60, 0)]), way(2, [8, 9], [(120, 0), (150, 0)])]
+    bridge = way(3, [2, 3, 4], [(-60, 0), (-20, 0), (20, 0)], level="bridge")
+    tunnel = way(4, [4, 5, 6, 8], [(20, 0), (60, 0), (90, 0), (120, 0)], level="tunnel")
+    out = roadnet.solve_structures(g, h, ground, [bridge, tunnel])
+    assert out.y["3"][-1] == pytest.approx(out.y["4"][0])
+
+
+def test_a_portal_takes_the_height_the_road_was_climbing_toward_not_the_cut_face():
+    g, h = flat_grid()                                         # a 10 percent slope toward the east; flat = h
+    ground = [way(1, [1, 2], [(0, 0), (40, 0)])]               # y = 0.1 x: 0 to 4 at the node
+    h2 = h.copy()
+    X, Z = g.cell_xz()
+    h2[X > 38] += 3.0                                          # the hillside rises at the mouth
+    py = roadnet.portal_heights(g, h2, ground, {2})
+    assert py[2] == pytest.approx(4.0, abs=0.35)               # the trend of the road, not +3 m of cut face
+
+
+def test_ease_into_portal_can_end_at_a_given_height():
+    xz = np.array([[x, 0.0] for x in range(0, 41, 4)], float)
+    y = np.linspace(0.0, 4.0, len(xz))
+    y[-1] = 7.0
+    out = roadnet.ease_into_portal(xz, y, at_end=True, y_end=4.0)
+    assert out[-1] == 4.0 and np.max(np.abs(np.diff(out)) / 4.0) <= 0.2

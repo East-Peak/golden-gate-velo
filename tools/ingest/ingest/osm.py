@@ -69,8 +69,11 @@ def road_width(tags: dict) -> float:
     w = _length_m(tags["width"]) if "width" in tags else None
     if w:
         return w
+    kind = tags.get("highway")
     if tags.get("lanes", "").isdigit():
-        return int(tags["lanes"]) * LANE_M
+        lanes_m = int(tags["lanes"]) * LANE_M
+        # lanes counts travel lanes only: a one-lane ramp or alley still has shoulders, curb and room to pass
+        return max(lanes_m, ROAD_WIDTH[kind]) if kind in ROAD_WIDTH and (kind.endswith("_link") or kind == "service") else lanes_m
     return ROAD_WIDTH.get(tags.get("highway"), PATH_WIDTH)
 
 
@@ -91,6 +94,13 @@ def building_height(tags: dict) -> float:
     if re.fullmatch(r"[0-9]+(\.[0-9]+)?", lv) and float(lv) > 0:
         return float(lv) * LEVEL_M
     return BUILDING_HEIGHT.get(tags.get("building"), DEFAULT_BUILDING_HEIGHT)
+
+
+def height_is_tagged(tags: dict) -> bool:
+    """True when building_height reads the height from the tags rather than defaulting it by building type."""
+    h = _length_m(tags["height"]) if "height" in tags else None
+    lv = tags.get("building:levels", "")
+    return bool(h and h >= 1.0) or (re.fullmatch(r"[0-9]+(\.[0-9]+)?", lv) is not None and float(lv) > 0)
 
 
 def area_kind(tags: dict) -> str | None:
@@ -226,6 +236,7 @@ def parse(data: dict, proj) -> Parsed:
                 out.buildings.append({
                     "id": el["id"] if i == 0 else f"{el['id']}_{i}", "name": tags.get("name", ""),
                     "kind": bkind, "height_m": building_height(tags),
+                    "height_known": height_is_tagged(tags),
                     "footprint": ensure_ccw(ring),
                 })
             elif akind:

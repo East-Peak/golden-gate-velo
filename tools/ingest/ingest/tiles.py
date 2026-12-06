@@ -100,6 +100,21 @@ def assign_buildings(scheme: TileScheme, buildings: list) -> dict:
     return out
 
 
+BAY_SURFACE_M = -1.07      # the DEM's bay surface; a building's base is the lowest ground in its footprint, which a pier
+                           # shed or a dock on the water finds in the bay floor
+
+
+def settle_on_bay(buildings: list) -> int:
+    """Raise bases below the bay surface to it (a building stands on a pier or the shore, not the bay floor).
+    Returns how many were raised."""
+    n = 0
+    for b in buildings:
+        if b["base_y"] < BAY_SURFACE_M - 1e-9:
+            b["base_y"] = BAY_SURFACE_M
+            n += 1
+    return n
+
+
 def encode_buildings(buildings: list) -> dict:
     kinds = sorted({b["kind"] for b in buildings})
     uses = sorted({b["use"] for b in buildings if b.get("use")})

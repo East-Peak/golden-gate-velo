@@ -30,7 +30,7 @@ def kind_of_species(name: str | None) -> str | None:
         return None
     sci = name.split("::")[0].strip()
     low = sci.lower()
-    if not low or low.startswith(("planting site", "tree(s)", "tree ", "potential site")) or low in ("tree", "-"):
+    if not low or low.startswith(("planting site", "tree(s)", "tree ", "potential site", "stump", "paved over", "empty", "vacant")) or low in ("tree", "-"):
         return None
     if " x " in low and low.split()[0] not in GENUS_KIND:
         return "street"

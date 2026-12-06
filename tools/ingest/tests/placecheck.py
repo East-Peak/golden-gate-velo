@@ -90,7 +90,7 @@ def check_roads_are_whole_and_complete(p: Place):
     return seen, level_counts
 
 
-def check_joins(seen: dict):
+def check_joins(seen: dict, cut: bool = False):
     """A join is a shared OSM node: the other road holds the same node id, and the surfaces meet with no step."""
     by_node = {}
     for r in seen.values():
@@ -99,6 +99,8 @@ def check_joins(seen: dict):
             by_node.setdefault(node, []).append((r["id"], idx))
     assert by_node
     for node, holders in by_node.items():
+        if cut and len({i for i, _ in holders}) < 2:
+            continue                                            # the other road lies outside the cut
         assert len({i for i, _ in holders}) >= 2, node
         ys = [seen[i]["points"][k][1] for i, k in holders]
         xz = {(seen[i]["points"][k][0], seen[i]["points"][k][2]) for i, k in holders}
@@ -120,8 +122,10 @@ def check_steps_and_ground(seen: dict, p: Place):
             g = Grid(N, N, 3.0, ox, oz)
             if inside.any():
                 err = np.abs(pts[inside, 1] - g.sample(h, pts[inside, 0], pts[inside, 2]))
-                eased = any(n in portal_nodes for _, n in r["joins"])      # a ramp into a tunnel portal leaves the cut face
-                assert err.max() < (2.5 if eased else 0.3), (r["id"], err.max())
+                for i, n in r["joins"]:                          # a ramp into a tunnel portal leaves the hillside's cut face
+                    if n in portal_nodes:
+                        err[np.hypot(pts[inside, 0] - pts[i, 0], pts[inside, 2] - pts[i, 2]) < 25.0] = 0.0
+                assert err.max() < 0.3, (r["id"], err.max())
 
 
 def check_buildings_and_trees(p: Place):

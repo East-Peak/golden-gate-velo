@@ -15,7 +15,9 @@ CACHE = Path(__file__).resolve().parent.parent / "cache"
 UA = "map-ingest-script/0.1"
 DEM_URL = "https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer/exportImage"
 OVERPASS = [
+    "https://overpass.openstreetmap.fr/api/interpreter",
     "https://overpass-api.de/api/interpreter",
+    "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
     "https://overpass.kumi.systems/api/interpreter",
     "https://overpass.private.coffee/api/interpreter",
 ]
@@ -36,30 +38,38 @@ def utm_bounds():
     return w, s, e, n
 
 
-def fetch_dem() -> Path:
-    """GeoTIFF (float32 meters) in UTM 10N covering the box; tiles stitched in dem.py."""
+def fetch_dem(bounds=None, index_name: str = "dem_tiles.json", workers: int = 1) -> Path:
+    """GeoTIFF (float32 meters) in UTM 10N covering the box (or `bounds`); tiles stitched in dem.py."""
     CACHE.mkdir(exist_ok=True)
-    w, s, e, n = utm_bounds()
+    w, s, e, n = bounds or utm_bounds()
     tile_px = 1000
     step = tile_px * DEM_PIXEL_M
-    tiles = []
+    jobs = []
     y = s
     while y < n:
         x = w
         while x < e:
-            x2, y2 = min(x + step, e), min(y + step, n)
-            path = CACHE / f"dem_{int(x)}_{int(y)}_{int(x2)}_{int(y2)}.tif"
-            if not path.exists():
-                size = f"{int((x2 - x) / DEM_PIXEL_M)},{int((y2 - y) / DEM_PIXEL_M)}"
-                params = dict(bbox=f"{x},{y},{x2},{y2}", bboxSR=26910, imageSR=26910, size=size,
-                              format="tiff", pixelType="F32", noData=-9999,
-                              interpolation="RSP_BilinearInterpolation", f="image")
-                r = _get(DEM_URL, params)
-                path.write_bytes(r.content)
-            tiles.append(((x, y, x2, y2), path))
+            jobs.append((x, y, min(x + step, e), min(y + step, n)))
             x += step
         y += step
-    index = CACHE / "dem_tiles.json"
+
+    def one(b):
+        x, y, x2, y2 = b
+        path = CACHE / f"dem_{int(x)}_{int(y)}_{int(x2)}_{int(y2)}.tif"
+        if not path.exists():
+            size = f"{int((x2 - x) / DEM_PIXEL_M)},{int((y2 - y) / DEM_PIXEL_M)}"
+            params = dict(bbox=f"{x},{y},{x2},{y2}", bboxSR=26910, imageSR=26910, size=size,
+                          format="tiff", pixelType="F32", noData=-9999,
+                          interpolation="RSP_BilinearInterpolation", f="image")
+            tmp = path.with_suffix(".part")
+            tmp.write_bytes(_get(DEM_URL, params).content)
+            tmp.rename(path)
+        return b, path
+
+    from concurrent.futures import ThreadPoolExecutor
+    with ThreadPoolExecutor(workers) as ex:
+        tiles = list(ex.map(one, jobs))
+    index = CACHE / index_name
     index.write_text(json.dumps({"pixel_m": DEM_PIXEL_M, "tiles": [[list(b), p.name] for b, p in tiles]}))
     return index
 
@@ -77,12 +87,12 @@ def box_3857():
     return x0, y0, x1, y1
 
 
-def fetch_naip(workers: int = 2) -> Path:
+def fetch_naip(workers: int = 2, box=None, index_name: str = "naip_tiles.json", want=None) -> Path:
     """USDA NAIP 4-band (R, G, B, NIR) GeoTIFF tiles in EPSG:3857 covering the box. Reference imagery for
     checking and classifying ground cover; it is never shipped."""
     from concurrent.futures import ThreadPoolExecutor
     CACHE.mkdir(exist_ok=True)
-    x0, y0, x1, y1 = box_3857()
+    x0, y0, x1, y1 = box or box_3857()
     step = NAIP_TILE_PX * NAIP_PIXEL
     x0, y0 = (x0 // step) * step, (y0 // step) * step
     jobs = []
@@ -90,7 +100,8 @@ def fetch_naip(workers: int = 2) -> Path:
     while y < y1:
         x = x0
         while x < x1:
-            jobs.append((x, y, x + step, y + step))
+            if want is None or want((x, y, x + step, y + step)):
+                jobs.append((x, y, x + step, y + step))
             x += step
         y += step
 
@@ -104,6 +115,8 @@ def fetch_naip(workers: int = 2) -> Path:
             for qy in range(2):
                 for qx in range(2):
                     qb = (b[0] + qx * half, b[1] + qy * half, b[0] + (qx + 1) * half, b[1] + (qy + 1) * half)
+                    if want is not None and not want(qb):
+                        continue                                  # open water: no imagery is served, do not ask
                     params = dict(bbox=",".join(str(v) for v in qb), bboxSR=3857, imageSR=3857,
                                   size=f"{px},{px}", format="tiff", pixelType="U8",
                                   bandIds="0,1,2,3", interpolation="RSP_BilinearInterpolation", f="image")
@@ -119,12 +132,13 @@ def fetch_naip(workers: int = 2) -> Path:
                     if arr.shape[0] == 4:
                         arr = np.moveaxis(arr, 0, -1)
                     img[(1 - qy) * px:(2 - qy) * px, qx * px:(qx + 1) * px] = arr[..., :4]   # north is up
-            tifffile.imwrite(path, img)
+            tifffile.imwrite(path.with_suffix(".part.tif"), img)
+            path.with_suffix(".part.tif").rename(path)
         return [list(b), path.name]
 
     with ThreadPoolExecutor(workers) as ex:
         tiles = list(ex.map(one, jobs))
-    index = CACHE / "naip_tiles.json"
+    index = CACHE / index_name
     index.write_text(json.dumps({"pixel": NAIP_PIXEL, "tiles": tiles}))
     return index
 
@@ -162,7 +176,7 @@ def fetch_street_trees() -> Path:
     return path
 
 
-def _get(url, params, tries=4):
+def _get(url, params, tries=8):
     last = None
     for i in range(tries):
         try:
@@ -172,7 +186,7 @@ def _get(url, params, tries=4):
             last = f"HTTP {r.status_code}"
         except requests.RequestException as ex:
             last = repr(ex)
-        time.sleep(5 * 2 ** i)
+        time.sleep(min(5 * 2 ** i, 90))
     raise RuntimeError(f"fetch failed: {url}: {last}")
 
 
