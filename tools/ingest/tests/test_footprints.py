@@ -72,3 +72,9 @@ def test_osm_tags_name_the_kind_and_osm_only_buildings_are_added():
     assert out[0]["kind"] == "apartments" and out[0]["height_m"] == 9.5       # the lidar height stays
     added = [x for x in out if x["source"] == "osm"]
     assert [x["id"] for x in added] == ["osm_2"] and added[0]["height_m"] == 30.0
+
+
+def test_assessor_rows_with_missing_fields_do_not_break_the_join():
+    b = footprints.parse_footprints([row("a", -122.466, 37.7995)], P)
+    footprints.join_assessor(b, [{"parcel_number": "9", "the_geom": {"type": "Point", "coordinates": [-122.46595, 37.79955]}}], P)
+    assert b[0].get("year_built", 0) == 0 and b[0].get("stories", 0) == 0

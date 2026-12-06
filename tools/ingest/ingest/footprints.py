@@ -59,7 +59,7 @@ def _plausible(year) -> int:
 
 
 def _summary(rows):
-    years = sorted(y for y in (_plausible(r["year_property_built"]) for r in rows) if y)
+    years = sorted(y for y in (_plausible(r.get("year_property_built")) for r in rows) if y)
     stories = [int(float(r["number_of_stories"])) for r in rows if str(r.get("number_of_stories", "")).replace(".", "", 1).isdigit()]
     uses = collections.Counter(r["use_definition"] for r in rows if r.get("use_definition"))
     return {"year_built": years[len(years) // 2] if years else 0, "stories": max(stories) if stories else 0,
@@ -78,7 +78,7 @@ def join_assessor(buildings: list, rows: list, proj) -> None:
         inside[int(bi)].append(geo[int(pi)])
     by_parcel = collections.defaultdict(list)
     for r in rows:
-        by_parcel[r["parcel_number"]].append(r)
+        by_parcel[r.get("parcel_number", "")].append(r)
     for i, b in enumerate(buildings):
         match = inside.get(i) or by_parcel.get(b["mblr"][2:], [])
         if match:
