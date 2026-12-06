@@ -22,8 +22,8 @@ static func rest() -> Dictionary:
 		"thigh": Vector3(-0.0906, 0.9712, 0.036), "calf": Vector3(-0.0906, 0.5424, 0.0361),
 		"foot": Vector3(-0.0906, 0.0865, 0.0875), "ball": Vector3(-0.0906, 0.0152, -0.0547),
 		"clavicle": Vector3(-0.031, 1.495, -0.033), "upperarm": Vector3(-0.1919, 1.4555, 0.0654),
-		"lowerarm": Vector3(-0.4969, 1.4555, 0.0746), "hand": Vector3(-0.7522, 1.4555, 0.0666),
-		"index_01": Vector3(-0.8465, 1.4478, 0.0399), "pinky_01": Vector3(-0.8301, 1.4481, 0.1014),
+		"lowerarm": Vector3(-0.5149, 1.4555, 0.0752), "hand": Vector3(-0.7757, 1.4555, 0.0669),
+		"index_01": Vector3(-0.8677, 1.4480, 0.0409), "pinky_01": Vector3(-0.8517, 1.4483, 0.1009),
 	}
 	var r := {
 		"pelvis": Vector3(0, 0.9491, 0.043), "spine_01": Vector3(0, 1.072, 0.0069),
@@ -233,16 +233,99 @@ func side_elbow_bend_deg(out: Dictionary, side: String) -> float:
 ## Trunk angle (hip joint to shoulder joint, above the bike's horizontal) and side-on elbow bend
 ## measured off side-on photos of road racers (Wikimedia Commons; the photos and the points read off
 ## them stay outside the repo). Hoods: three racers at race effort; drops: five racers descending;
-## standing: three racers out of the saddle on the Mur de Huy, whose hip joints ride from 3 cm
-## behind to 9 cm ahead of the bottom bracket.
-const PHOTO_HOODS := {"trunk": 34.1, "elbow": 52.0}
-const PHOTO_DROPS := {"trunk": 31.7, "elbow": 33.9}
-const PHOTO_STANDING := {"trunk": 46.0, "elbow": 47.9}
-const PHOTO_STANDING_HIP_AHEAD_M := Vector2(-0.026, 0.091)
+## standing: seven racers out of the saddle on the Mur de Huy (three women, four men), whose hip
+## joints ride from 3 cm behind to 18 cm ahead of the bottom bracket.
+## Neck: shoulder joint to ear above the same horizontal.
+const PHOTO_HOODS := {"trunk": 34.1, "elbow": 52.0, "neck": 30.6}
+const PHOTO_DROPS := {"trunk": 31.7, "elbow": 33.9, "neck": 16.7}
+const PHOTO_STANDING := {"trunk": 38.1, "elbow": 49.4, "neck": 25.2}
+const PHOTO_STANDING_HIP_AHEAD_M := Vector2(-0.026, 0.178)
 const PHOTO_MATCH_DEG := 5.0
-## The character's arms are 5 cm shorter than the fit's, so with the hands fixed on the bars its
-## shoulders sit lower than the photographed racers'; this is how far lower that can leave the trunk.
-const SHORT_ARM_DEG := 7.0
+const PHOTO_NECK_MATCH_DEG := 8.0
+## Points on the character's meshes in rest rig space, read off rider.glb: the ear opening (the
+## widest point of the head at ear height, midway between the ears), the helmet's tail, the low
+## back corner of its rim and its crown, the back of the jersey collar and the trapezius beside it.
+const EAR_REST := Vector3(0, 1.690, 0.029)
+const HELMET_TAIL_REST := Vector3(0, 1.6621, 0.1572)
+const HELMET_RIM_REST := Vector3(0.07, 1.6825, 0.1326)
+const HELMET_TOP_REST := Vector3(0, 1.8319, 0.0070)
+const COLLAR_BACK_REST := Vector3(0, 1.500, 0.118)
+const TRAPEZIUS_REST := Vector3(0.07, 1.575, 0.075)
+const HELMET_CLEARANCE_M := 0.03
+## The top of the back as the chase camera sees it: the rearmost points of the body mesh across the
+## shoulder blades, read off rider.glb the same way.
+const BACK_TOP_REST := [
+	Vector3(0.014, 1.386, 0.131), Vector3(0.049, 1.411, 0.1355), Vector3(0.05, 1.4385, 0.137),
+	Vector3(0.049, 1.466, 0.134), Vector3(0.048, 1.49, 0.13), Vector3(0.045, 1.512, 0.124),
+	Vector3(0.036, 1.542, 0.105), Vector3(0.12, 1.467, 0.123), Vector3(0.17, 1.465, 0.124),
+	Vector3(0.12, 1.49, 0.119), Vector3(0.12, 1.511, 0.107),
+]
+## The bike's own origin (where the chase camera hangs from) sits this far ahead of the bottom
+## bracket (game/bike/assets/road_bike.json).
+const BIKE_ORIGIN_AHEAD_OF_BB_M := 0.0885
+## How far the helmet crown shows above the back from the chase camera: about half the helmet.
+const HELMET_SHOWN_DEG := 1.5
+const SPINE_CHAIN := ["pelvis", "spine_01", "spine_02", "spine_03", "neck_01", "Head"]
+
+
+## Where a rest point carried by a spine-chain bone lands in a solve.
+func carried(out: Dictionary, bone: String, rest_point: Vector3) -> Vector3:
+	var r := rest()
+	var at: Vector3 = out.pelvis
+	var i := 0
+	while SPINE_CHAIN[i] != bone:
+		at += (out.bones[SPINE_CHAIN[i]] as Basis) * ((r[SPINE_CHAIN[i + 1]] - r[SPINE_CHAIN[i]]) * body.scale)
+		i += 1
+	return at + (out.bones[bone] as Basis) * ((rest_point - r[bone]) * body.scale)
+
+
+func neck_deg(out: Dictionary) -> float:
+	var sh: Vector3 = (out.shoulder_l + out.shoulder_r) * 0.5
+	var ear := carried(out, "Head", EAR_REST)
+	return rad_to_deg(atan2(ear.y - sh.y, sh.z - ear.z))
+
+
+func photo_poses() -> Dictionary:
+	return {
+		"hoods": [PHOTO_HOODS, ride(3.0, state(9.0))],
+		"drops": [PHOTO_DROPS, ride(3.0, state(11.0), false, true)],
+		"standing": [PHOTO_STANDING, ride(3.0, state(4.0), true, false, t.stand_grade + 0.01)],
+	}
+
+
+func test_head_carriage_matches_the_photos() -> void:
+	var poses := photo_poses()
+	for name in poses:
+		assert_almost_eq(neck_deg(poses[name][1]), poses[name][0].neck, PHOTO_NECK_MATCH_DEG, name)
+
+
+## Angle above the chase camera's eye level at which it sees a point, the camera straight behind.
+func chase_elevation_deg(p: Vector3) -> float:
+	var eye := Vector3(0, t.cam_height_m, t.cam_distance_m - BIKE_ORIGIN_AHEAD_OF_BB_M)
+	return rad_to_deg(atan2(p.y - eye.y, eye.z - p.z))
+
+
+func test_the_helmet_clears_the_back_and_shows_above_it_from_the_chase_camera() -> void:
+	var poses := photo_poses()
+	for name in poses:
+		var out: Dictionary = poses[name][1]
+		var tail := carried(out, "Head", HELMET_TAIL_REST)
+		assert_gt(tail.distance_to(carried(out, "spine_03", COLLAR_BACK_REST)), HELMET_CLEARANCE_M, name + ": helmet tail clear of the collar")
+		var rim := carried(out, "Head", HELMET_RIM_REST)
+		assert_gt(rim.distance_to(carried(out, "spine_03", TRAPEZIUS_REST)), HELMET_CLEARANCE_M, name + ": helmet rim clear of the back")
+		var back := -90.0
+		for p: Vector3 in BACK_TOP_REST:
+			back = maxf(back, chase_elevation_deg(carried(out, "spine_03", p)))
+		var crown := chase_elevation_deg(carried(out, "Head", HELMET_TOP_REST))
+		assert_gt(crown - back, HELMET_SHOWN_DEG, name + ": helmet shows above the back from the chase camera")
+
+
+## The character's arms come to within 1.5 cm of the fit's (an ordinary 1.78 m man's), so with the
+## hands on the bars its shoulders land near where the fit's do; any longer and its arm span would
+## pass 1.04 of its height.
+func test_the_arms_are_near_the_fit_lengths() -> void:
+	assert_almost_eq(body.upper_arm, fit.upper_arm, 0.015, "upper arm")
+	assert_almost_eq(body.forearm, fit.forearm, 0.005, "forearm")
 
 
 func test_race_effort_hoods_match_the_photos() -> void:
@@ -252,9 +335,9 @@ func test_race_effort_hoods_match_the_photos() -> void:
 		assert_almost_eq(side_elbow_bend_deg(out, side), PHOTO_HOODS.elbow, PHOTO_MATCH_DEG, side + " elbow")
 
 
-func test_drops_match_the_photos_but_for_the_shorter_arms() -> void:
+func test_drops_match_the_photos() -> void:
 	var out := ride(3.0, state(11.0), false, true)
-	assert_between(torso_deg(out), PHOTO_DROPS.trunk - SHORT_ARM_DEG, PHOTO_DROPS.trunk + PHOTO_MATCH_DEG, "trunk")
+	assert_almost_eq(torso_deg(out), PHOTO_DROPS.trunk, PHOTO_MATCH_DEG, "trunk")
 	for side in ["l", "r"]:
 		assert_almost_eq(side_elbow_bend_deg(out, side), PHOTO_DROPS.elbow, PHOTO_MATCH_DEG, side + " elbow")
 

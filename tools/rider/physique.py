@@ -11,9 +11,12 @@ import math
 import bpy
 from mathutils import Vector
 
-UPPER_ARM_LONGER = 0.054  # meters: elbow to shoulder joint becomes 0.17 of height, a real arm's
-FOREARM_LONGER = 0.015
-HAND_SCALE = 0.82  # wrist to fingertip about 0.11 of height
+# meters: shoulder joint to elbow and elbow to wrist come to within 1.5 cm of the bike fit's (0.331
+# and 0.260 m once the character is scaled to the fit's legs), as long as the arm span (fingertip to
+# fingertip, arms out) stays at 1.04 of height
+UPPER_ARM_LONGER = 0.072
+FOREARM_LONGER = 0.0205
+HAND_SCALE = 0.80  # wrist to fingertip about 0.095 of height
 HAND_BONES = ("hand", "index", "middle", "ring", "pinky", "thumb")
 
 FRONT, BACK, UP, DOWN = Vector((0, -1, 0)), Vector((0, 1, 0)), Vector((0, 0, 1)), Vector((0, 0, -1))

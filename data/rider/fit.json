@@ -677,7 +677,7 @@
     0.636
    ],
    "grip": "hood",
-   "head_neck": "head up so eyes level; neck extension ~30 deg relative to torso line",
+   "head_neck": "head up so eyes level; neck extension ~32 deg relative to torso line",
    "wrist": "neutral to 10 deg extension, thumb wrapped around hood",
    "src": "measured: mean of three side-on photos of racers on the hoods at race effort (torso 35, 24, 43; side-on elbow 51, 71, 34; see data/SOURCES.md); elbow, shoulder and hip angles solved to close. Was 38.9 from a bike-fit norm (Burt 2014 via review PMC9219349) that matches a rider cruising in the bunch (photo: torso 38, elbow 9), not race effort"
   },
@@ -703,7 +703,7 @@
     0.521
    ],
    "grip": "drop",
-   "head_neck": "neck extension ~35 deg to see road",
+   "head_neck": "neck extension ~40 deg to see road",
    "wrist": "neutral, fingers on lever",
    "src": "norm+solved"
   },
@@ -790,20 +790,20 @@
    "src": "estimate"
   },
   "out_of_saddle_climb": {
-   "torso_deg_from_horizontal": 44.0,
-   "shoulder_angle_deg": 43.5,
-   "elbow_flexion_deg": 47.0,
+   "torso_deg_from_horizontal": 40.0,
+   "shoulder_angle_deg": 52.7,
+   "elbow_flexion_deg": 54.4,
    "hip_xy": [
-    0.09,
+    0.02,
     0.815
    ],
    "shoulder_xy": [
-    0.459,
-    1.171
+    0.413,
+    1.144
    ],
    "elbow_xy": [
-    0.445,
-    0.854
+    0.427,
+    0.834
    ],
    "wrist_xy": [
     0.55,
@@ -811,9 +811,9 @@
    ],
    "knee_flexion_at_bdc_deg": 27.5,
    "bike_lean_deg": 8,
-   "src": "measured: three side-on photos of racers out of the saddle on the Mur de Huy (torso 44, 46, 49; side-on elbow 47, 55, 42; hip joint 6, -3, 9 cm ahead of the BB; see data/SOURCES.md); hips set 9 cm ahead, where the fit's proportions close at both a photographed torso and elbow; elbow, shoulder and hip angles solved to close. Was an unmeasured estimate (torso 41.2, hips 5 cm behind the BB)",
+   "src": "measured: seven side-on photos of racers out of the saddle on the Mur de Huy, three women and four men (torso 44, 46, 49 and 36, 25, 35, 33, mean 38; side-on elbow mean 49; hip joint -3 to 18 cm ahead of the BB, mean 9; see data/SOURCES.md); hips set 2 cm ahead, where the fit's proportions close at both the mean torso and elbow; elbow, shoulder and hip angles solved to close. Was an unmeasured estimate (torso 41.2, hips 5 cm behind the BB)",
    "grip": "hood",
-   "head_neck": "head over bars, neck extension 30 deg",
+   "head_neck": "head out over the bars looking down the road just ahead, neck extension 16 deg",
    "note": "standing climb: hips ahead of the BB, rock bike side to side"
   },
   "sprint_standing": {

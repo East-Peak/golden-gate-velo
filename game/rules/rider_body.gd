@@ -25,7 +25,7 @@ const PITCH_STEPS := 10  # 1.3 rad / 16 / 2^10: well under a tenth of a degree
 const READY_CRANK := PI * 4.0 / 3.0  # stopped: right pedal up at about 2 o'clock, ready to push off
 const WALK_SPEED_MS := -0.05  # slower than this (backward) is walking the bike
 const POLE_DIST := 0.5
-const NECK_SHARE := 0.3  # the neck follows the back; the head does most of the looking up
+const NECK_SHARE := 0.15  # the neck mostly follows the back; the head does the looking up, so the crown stays in the chase view
 const TUCK_ELBOW_IN := 0.8  # share of the elbows' outward bend taken away in a tuck
 const TUCK_KNEE_IN := 0.12  # radians: knees in against the top tube in a tuck
 const BAR_IN_PALM := 0.02  # the bar's center sits this far on the palm side of the knuckles
@@ -221,7 +221,7 @@ func solve(contacts: Dictionary) -> Dictionary:
 	var down: float = maxf(_down.l.value, _down.r.value)
 	hip = hip.lerp(_stop_hip(upright, ground), down)
 	flex *= (1.0 - BRAKE_ARM_BRACE * _brake.value) * (1.0 - _t.stop_arm_ease * down)
-	gaze -= deg_to_rad(BRAKE_HEAD_UP_DEG) * _brake.value + deg_to_rad(_t.head_lift_deg)
+	gaze -= deg_to_rad(BRAKE_HEAD_UP_DEG) * _brake.value
 	_solve_torso(out, hip, wrists, flex, gaze)
 	for side in SIDES:
 		_solve_leg(out, side, contacts["pedal_" + side], ground[side])

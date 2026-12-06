@@ -80,7 +80,7 @@ func test_poses_match_the_file_torso_angles() -> void:
 	assert_almost_eq(fit.pose("hoods_cruise").torso_deg, 34.0, 0.01)
 	assert_almost_eq(fit.pose("drops").torso_deg, 29.2, 0.01)
 	assert_almost_eq(fit.pose("aero_tuck").torso_deg, 27.6, 0.01)
-	assert_almost_eq(fit.pose("out_of_saddle_climb").torso_deg, 44.0, 0.01)
+	assert_almost_eq(fit.pose("out_of_saddle_climb").torso_deg, 40.0, 0.01)
 
 
 func test_shoulders_sit_where_the_file_puts_them() -> void:

@@ -146,8 +146,6 @@ const MIN_BLEND_GAP_MS := 0.5  # the low-speed steering blend always spans at le
 ## The head looks this many seconds of turn rate into a corner, up to the max.
 @export_range(0.0, 1.5, 0.01) var head_turn_s: float = 0.5
 @export_range(0.0, 45.0, 0.5) var head_turn_max_deg: float = 25.0
-## Head lifted this much above the fit's neck angles: eyes up the road.
-@export_range(0.0, 30.0, 0.5) var head_lift_deg: float = 8.0
 ## Stand on climbs steeper than this grade.
 @export_range(0.04, 0.2, 0.005) var stand_grade: float = 0.08
 ## Bike roll each way under a standing rider, in time with the stroke.
@@ -181,7 +179,7 @@ const MIN_BLEND_GAP_MS := 0.5  # the low-speed steering blend always spans at le
 ## Standing: knee angle at the bottom of the stroke (sets how high the hips ride) and how far
 ## ahead of the bottom bracket the hips go.
 @export_range(140.0, 175.0, 0.5) var stand_knee_bdc_deg: float = 170.0
-@export_range(-0.05, 0.12, 0.005) var stand_hip_ahead_m: float = 0.09
+@export_range(-0.05, 0.12, 0.005) var stand_hip_ahead_m: float = 0.02
 ## The knee never opens past this, whatever the pose, lean or sway: the hips come down instead, so
 ## both feet stay on the pedals with a little reach to spare.
 @export_range(165.0, 178.0, 0.5) var knee_max_deg: float = 173.0
