@@ -3,8 +3,8 @@ extends RefCounted
 ## What covers the ground, one byte per height-grid node (data/<place>/cover.bin, made by the
 ## ingest from OSM, the vegetation map, lidar canopy and NAIP). PLAIN means no source says anything,
 ## and the terrain shader draws it as plain neutral ground, never decorated. For the shader the
-## covers become two one-hot RGBA images: [lawn, grass, scrub, wood] and [sand, paved, wetland, bare].
-## Water is in neither: the DEM already sinks it under the sea plane.
+## covers become two one-hot RGBA images, [lawn, grass, scrub, wood] and [sand, paved, wetland, bare],
+## and an R8 image of water (inland water above the sea plane, such as the Palace of Fine Arts lagoon).
 
 enum Cover { PLAIN, LAWN, GRASS, SCRUB, WOOD, SAND, PAVED, WETLAND, BARE, WATER }
 
@@ -38,17 +38,22 @@ func cover_at(x: float, z: float) -> Cover:
 	return _cover[row * width + col] as Cover
 
 
-## [lawn, grass, scrub, wood] and [sand, paved, wetland, bare], 255 in the cover's channel.
+## [lawn, grass, scrub, wood], [sand, paved, wetland, bare] and [water], 255 in the cover's channel.
 func images() -> Array[Image]:
 	var a := PackedByteArray()
 	var b := PackedByteArray()
+	var w := PackedByteArray()
 	a.resize(width * height * 4)
 	b.resize(width * height * 4)
+	w.resize(width * height)
 	for k in _cover.size():
 		var c := int(_cover[k])
 		if c >= Cover.LAWN and c <= Cover.WOOD:
 			a[k * 4 + c - Cover.LAWN] = 255
 		elif c >= Cover.SAND and c <= Cover.BARE:
 			b[k * 4 + c - Cover.SAND] = 255
+		elif c == Cover.WATER:
+			w[k] = 255
 	return [Image.create_from_data(width, height, false, Image.FORMAT_RGBA8, a),
-		Image.create_from_data(width, height, false, Image.FORMAT_RGBA8, b)]
+		Image.create_from_data(width, height, false, Image.FORMAT_RGBA8, b),
+		Image.create_from_data(width, height, false, Image.FORMAT_R8, w)]

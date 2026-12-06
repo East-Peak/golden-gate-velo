@@ -1,5 +1,5 @@
 // Ground, painted from data only: the cover raster (GroundMask: lawn, wild grass, scrub, forest
-// floor, sand, paving, marsh, bare ground) and the baked road raster (asphalt with a lighter worn
+// floor, sand, paving, marsh, bare ground, inland water) and the baked road raster (asphalt with a lighter worn
 // edge, paths) so roads are part of the ground and cannot z-fight. Where no source says what covers
 // the ground it stays one plain neutral tone, never decorated. Fine world-space grain only.
 shader_type spatial;
@@ -8,6 +8,7 @@ render_mode specular_disabled;
 
 uniform sampler2D cover_a : filter_linear, repeat_disable;  // R lawn, G grass, B scrub, A forest floor
 uniform sampler2D cover_b : filter_linear, repeat_disable;  // R sand, G paved, B wetland, A bare
+uniform sampler2D cover_water : filter_linear, repeat_disable;  // R inland water above the sea plane
 uniform sampler2D road_tex : filter_linear, repeat_disable;    // R edge distance, G class
 uniform sampler2D noise_tex : filter_linear, repeat_enable;
 uniform vec4 ground_rect;  // x0, z0, width, height in meters
@@ -46,6 +47,7 @@ void fragment() {
 	vec4 b = texture(cover_b, gu);
 	a = vec4(crisp(a.r, ragged * 0.5), crisp(a.g, ragged), crisp(a.b, ragged), crisp(a.a, ragged));
 	b = vec4(crisp(b.r, ragged), crisp(b.g, ragged * 0.4), crisp(b.b, ragged), crisp(b.a, ragged));
+	float wet = crisp(texture(cover_water, gu).r, ragged * 0.3);
 	float h = v_pos.y;
 	float grain = 0.95 + 0.1 * n4;
 
@@ -57,6 +59,7 @@ void fragment() {
 	vec3 sand = mix(to_linear(vec3(0.84, 0.76, 0.56)), to_linear(vec3(0.90, 0.83, 0.66)), n3) * grain;
 	vec3 paved = to_linear(vec3(0.33, 0.33, 0.34)) * (0.94 + 0.1 * n3);
 	vec3 marsh = mix(to_linear(vec3(0.38, 0.43, 0.30)), to_linear(vec3(0.45, 0.42, 0.30)), n2) * grain;
+	vec3 pond = mix(to_linear(vec3(0.16, 0.25, 0.24)), to_linear(vec3(0.19, 0.29, 0.27)), n1);
 	vec3 bare = mix(to_linear(vec3(0.58, 0.50, 0.38)), to_linear(vec3(0.52, 0.47, 0.40)), n2) * grain;
 
 	vec3 col = plain;
@@ -68,6 +71,7 @@ void fragment() {
 	col = mix(col, paved, b.g);
 	col = mix(col, marsh, b.b);
 	col = mix(col, bare, b.a);
+	col = mix(col, pond, wet);
 	// wet sand at the waterline
 	col *= 1.0 - 0.3 * (1.0 - smoothstep(0.1, 1.4, h)) * b.r;
 

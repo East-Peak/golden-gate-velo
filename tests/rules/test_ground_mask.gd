@@ -23,11 +23,15 @@ func test_each_cover_lands_in_its_own_channel() -> void:
 	assert_eq(b.get_pixel(3, 1), Color(0, 0, 0, 1), "bare: second image, alpha")
 
 
-func test_plain_and_water_paint_nothing() -> void:
-	var m := _mask()
-	for img in m.images():
-		assert_eq(img.get_pixel(0, 2), Color(0, 0, 0, 0))
-		assert_eq(img.get_pixel(1, 2), Color(0, 0, 0, 0))
+func test_plain_paints_nothing_and_inland_water_has_its_own_image() -> void:
+	var imgs := _mask().images()
+	assert_eq(imgs.size(), 3)
+	for img in imgs:
+		assert_eq(img.get_pixel(0, 2).r, 0.0, "plain")
+	assert_eq(imgs[0].get_pixel(1, 2), Color(0, 0, 0, 0))
+	assert_eq(imgs[1].get_pixel(1, 2), Color(0, 0, 0, 0))
+	assert_eq(imgs[2].get_pixel(1, 2).r, 1.0, "water: third image, red")
+	assert_eq(imgs[2].get_pixel(0, 0).r, 0.0, "lawn is not water")
 
 
 func test_lookups_clamp_to_the_grid_and_round_to_the_nearest_node() -> void:

@@ -92,7 +92,7 @@ def block_mean(a, k=3):
 
 
 def build_cover(grid, raw, proj, areas, veg, hag, ndvi_1m, rgb_1m):
-    from scipy.ndimage import maximum_filter
+    from scipy.ndimage import distance_transform_edt, maximum_filter
     stand = np.zeros((grid.rows, grid.cols), np.uint8)
     for f in veg["features"]:
         code = cover.stand_code(f["properties"].get("MAP_CLASS_"))
@@ -101,13 +101,16 @@ def build_cover(grid, raw, proj, areas, veg, hag, ndvi_1m, rgb_1m):
         stand[trees_mod.rasterize_polygons(grid, trees_mod.stand_lookup({"features": [f]}, proj)[0])] = code
     veg_h = maximum_filter(hag, size=3)[::3, ::3]
     floor = block_mean(cover.forest_floor(hag)) >= 0.5
-    meas = cover.measured(block_mean(ndvi_1m), block_mean(rgb_1m), veg_h, floor, raw)
+    water = raw <= WATER_LEVEL_M
+    shore = distance_transform_edt(~water) * grid.spacing_m <= cover.SHORE_DIST_M
+    ndvi, rgb = block_mean(ndvi_1m), block_mean(rgb_1m)
+    meas = cover.measured(ndvi, rgb, veg_h, floor, shore)
     layers = []
     for kind in osm.AREA_PAINT_ORDER:
         polys = [Polygon(a["polygon"]) for a in areas if a["kind"] == kind and len(a["polygon"]) >= 3]
         if polys:
             layers.append((kind, trees_mod.rasterize_polygons(grid, [p if p.is_valid else p.buffer(0) for p in polys])))
-    return cover.combine(stand, meas, layers, raw <= WATER_LEVEL_M)
+    return cover.combine(stand, meas, layers, water, cover.majority(cover.dry_grass(ndvi, rgb, veg_h)) == 1)
 
 
 MARINA_GREEN = (-122.4390, 37.8053)   # Marina Boulevard along the south edge of Marina Green

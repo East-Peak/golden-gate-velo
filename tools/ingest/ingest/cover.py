@@ -4,8 +4,10 @@ Layers, later over earlier:
   1. the fine-scale vegetation map (2018) stand class, where it names a ground cover;
   2. measured: lidar canopy and the NAIP image, where they are unambiguous (closed canopy is forest
      floor; green and low is grass or lawn, green and shrub-high is scrub; bright and warm with no
-     green is sand, dark and gray is paving);
-  3. OSM areas in osm.AREA_PAINT_ORDER (an OSM wood only where nothing else said anything);
+     green is sand by the shore, earth or concrete inland, dark and gray is paving; a scrub or
+     grassland stand keeps its class where the image only says green);
+  3. OSM areas in osm.AREA_PAINT_ORDER (an OSM wood only where nothing else said anything; an OSM
+     lawn the image shows summer-dry is grass);
   4. water from the DEM.
 Anything still unclassified stays PLAIN: the game draws it as plain neutral ground."""
 from __future__ import annotations
@@ -52,13 +54,22 @@ def forest_floor(canopy_1m: np.ndarray, cell_m: float = 1.0) -> np.ndarray:
     return (area >= CLOSED_CANOPY_M2)[lab]
 
 
-SHORE_M = 5.0   # bright bare ground lower than this (above the datum) is beach sand; higher, bare earth
+SHORE_DIST_M = 120.0   # pale bare ground this close to the water is beach sand
+WARM_EARTH = 12.0      # red minus blue: pale ground warmer than this is earth, cooler is concrete
 
 
-def measured(ndvi, rgb, veg_h, floor, elev) -> np.ndarray:
+def dry_grass(ndvi, rgb, veg_h) -> np.ndarray:
+    """Summer-dry grass: a little near-infrared, warm tan, low."""
+    r, g, b = rgb[..., 0], rgb[..., 1], rgb[..., 2]
+    bright = (r + g + b) / 3.0
+    return ((ndvi >= NDVI_BARE) & (ndvi < NDVI_GREEN) & (veg_h < SHRUB_M) & (r - b >= WARM_EARTH)
+            & (bright > 95) & (bright < 170))
+
+
+def measured(ndvi, rgb, veg_h, floor, shore) -> np.ndarray:
     """Cover where the image and the canopy agree on something unambiguous; PLAIN elsewhere.
     ndvi (rows, cols), rgb (rows, cols, 3) 0..255, veg_h vegetation height (m), floor bool,
-    elev ground height (m)."""
+    shore bool (within SHORE_DIST_M of water)."""
     out = np.full(ndvi.shape, PLAIN, np.uint8)
     r, g, b = rgb[..., 0], rgb[..., 1], rgb[..., 2]
     bright = (r + g + b) / 3.0
@@ -67,12 +78,12 @@ def measured(ndvi, rgb, veg_h, floor, elev) -> np.ndarray:
     out[green & (veg_h < SHRUB_M) & (ndvi < NDVI_LAWN)] = GRASS
     out[green & (veg_h < SHRUB_M) & (ndvi >= NDVI_LAWN)] = LAWN
     out[green & (veg_h >= SHRUB_M)] = SCRUB
-    dry = (ndvi >= NDVI_BARE) & (ndvi < NDVI_GREEN) & (veg_h < SHRUB_M) & (warm >= 12) & (bright > 95) & (bright < 170)
-    out[dry] = GRASS                       # summer-dry grass: a little near-infrared, warm tan
+    out[dry_grass(ndvi, rgb, veg_h)] = GRASS
     hard = ndvi < NDVI_BARE
     light = hard & (bright >= 140) & (warm >= 3)
-    out[light & (elev < SHORE_M)] = SAND
-    out[light & (elev >= SHORE_M)] = BARE
+    out[light & shore] = SAND
+    out[light & ~shore & (warm >= WARM_EARTH)] = BARE
+    out[light & ~shore & (warm < WARM_EARTH)] = PAVED
     out[hard & (bright >= 70) & (bright < 180) & (warm < 0)] = PAVED
     out[floor] = WOOD
     return majority(out)
@@ -85,15 +96,21 @@ def majority(codes: np.ndarray, size: int = 3) -> np.ndarray:
     return counts.argmax(0).astype(np.uint8)
 
 
-def combine(stand, meas, osm_layers, water) -> np.ndarray:
+def combine(stand, meas, osm_layers, water, dry) -> np.ndarray:
     """stand, meas: code rasters (PLAIN = says nothing); osm_layers: [(kind, bool mask)] in paint
-    order; water: bool. Returns the final cover."""
+    order; water: bool; dry: bool, summer-dry grass in the image. Returns the final cover."""
     out = stand.copy()
-    out[meas != PLAIN] = meas[meas != PLAIN]
+    said = meas != PLAIN
+    # the image says "green and low"; a scrub or grassland stand says which of those it is
+    low_green = (meas == LAWN) | (meas == GRASS)
+    said &= ~(low_green & (stand == SCRUB)) & ~((meas == LAWN) & (stand == GRASS))
+    out[said] = meas[said]
     for kind, mask in osm_layers:
         code = AREA_CODE[kind]
         if kind == "wood":
             mask = mask & (out == PLAIN)
         out[mask] = code
+        if kind == "lawn":
+            out[mask & dry] = GRASS   # a mapped lawn that is brown in the image is not watered
     out[water] = WATER
     return out

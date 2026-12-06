@@ -130,7 +130,8 @@ func _build_terrain() -> void:
 	var covers := ground_mask.images()
 	var cover_a := ImageTexture.create_from_image(covers[0])
 	var cover_b := ImageTexture.create_from_image(covers[1])
-	_terrain_mat = Look.terrain_material(cover_a, cover_b, road_tex, _noise, rect, road_rect)
+	var cover_water := ImageTexture.create_from_image(covers[2])
+	_terrain_mat = Look.terrain_material(cover_a, cover_b, cover_water, road_tex, _noise, rect, road_rect)
 	_terrain_parent = Node3D.new()
 	_terrain_parent.name = "Terrain"
 	_stretched.add_child(_terrain_parent)
