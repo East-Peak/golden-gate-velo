@@ -3,6 +3,7 @@ extends Node3D
 ##   --place=<name>   data folder under res://data (default: the velodrome/place project setting)
 ##   --at=<x>,<z>     a tiled place's start (default: its meta.json "start", else the middle of its tiles)
 ##   --seam=<dir>     ride a tiled place across tile seams at speed, write the evidence there, quit
+##   --city=<dir>     windowed, with --place=sf --at --to --label: whole-city frame rate, load times, pictures, quit
 ##   --cases=<dir>    ride every hard case of a tiled place (cases.json) both ways, judge, write evidence, quit
 ##   --shots=<dir>    drive the bike with scripted input and save screenshots there, then quit
 ##   --rider=<variant>  body variant from the fit file (default road_racer)
@@ -32,7 +33,7 @@ var args := {}
 
 func _ready() -> void:
 	args = _parse_args()
-	var scripted := args.has("shots") or args.has("autopilot") or args.has("tour") or args.has("bench") or args.has("sliders") or args.has("trees") or args.has("accuracy") or args.has("seam") or args.has("cases") or args.has("camreview") or args.has("facades")
+	var scripted := args.has("shots") or args.has("autopilot") or args.has("tour") or args.has("bench") or args.has("sliders") or args.has("trees") or args.has("accuracy") or args.has("seam") or args.has("cases") or args.has("city") or args.has("camreview") or args.has("facades")
 	if not scripted:
 		tuning.load_json(USER_TUNING)
 	for key in args:  # --t_<tuning name>=<value> overrides one tuning number (look experiments)
@@ -109,6 +110,8 @@ func _ready() -> void:
 		add_child(FacadeDriver.new().configured(self, str(args.facades)))
 	elif args.has("seam"):
 		add_child(SeamDriver.new().configured(self, str(args.seam)))
+	elif args.has("city"):
+		add_child(CityDriver.new().configured(self, str(args.city)))
 	elif args.has("cases"):
 		add_child(CaseDriver.new().configured(self, str(args.cases)))
 	elif args.has("autopilot"):

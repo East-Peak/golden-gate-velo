@@ -26,7 +26,8 @@ var book := TileBook.new()
 var roads := TileRoads.new()
 var focus := Vector2.ZERO
 var focus_velocity := Vector2.ZERO
-var stats := {"loaded": 0, "unloaded": 0, "failed": 0, "worst_piece_us": 0}
+## read_ms and build_ms: per tile made ready, the worker's read time and the main thread's build time.
+var stats := {"loaded": 0, "unloaded": 0, "failed": 0, "worst_piece_us": 0, "read_ms": [], "build_ms": []}
 var last_pump_us := 0  # main-thread time the last frame's streaming took (pieces and teardown)
 var held_back := {}  # test hook: tiles that are not loaded until released (a load that arrives late)
 
@@ -152,7 +153,9 @@ func _start_load(t: Vector2i) -> void:
 
 ## Worker thread: read and build arrays, then hand the result over.
 func _work(t: Vector2i, gen: int, clear: Vector2) -> void:  # clear: (default clear height, minimum)
+	var t0 := Time.get_ticks_usec()
 	var data := TileLoader.read(_dir, grid, t, clear.x, clear.y)
+	data.read_ms = (Time.get_ticks_usec() - t0) / 1000.0
 	data.gen = gen
 	_mutex.lock()
 	_arrived.append(data)
@@ -176,16 +179,20 @@ func _take_arrivals() -> void:
 			stats.failed += 1
 			tile_event.emit("failed %d_%d" % [t.x, t.y])
 			continue
-		_builds.append({"t": t, "gen": data.gen, "pieces": _pieces(data), "next": 0})
+		_builds.append({"t": t, "gen": data.gen, "pieces": _pieces(data), "next": 0, "read_ms": data.read_ms, "main_us": 0})
 
 
 func _run_piece() -> void:
 	var job: Dictionary = _builds[0]
 	var pieces: Array = job.pieces
+	var t0 := Time.get_ticks_usec()
 	(pieces[job.next] as Callable).call()
+	job.main_us += Time.get_ticks_usec() - t0
 	job.next += 1
 	if job.next >= pieces.size():
 		_builds.pop_front()
+		stats.read_ms.append(job.read_ms)
+		stats.build_ms.append(job.main_us / 1000.0)
 
 
 ## The main-thread work for one tile, in order, each piece small.
@@ -228,7 +235,8 @@ func _begin(t: Vector2i, d: Dictionary) -> void:
 	var road_tex := ImageTexture.create_from_image(d.road_image)
 	var size := (2 * grid.cells + 1) * px
 	var mat := Look.terrain_material(cover, Vector3(o.x, o.y, px), road_tex, _noise, Vector4(o.x - 0.5 * px, o.y - 0.5 * px, size, size))
-	_tiles[t] = {"ground": ground, "things": things, "bodies": [], "committed": false, "fresh": [], "mat": mat, "forest": null}
+	_tiles[t] = {"ground": ground, "things": things, "bodies": [], "committed": false, "fresh": [], "mat": mat, "forest": null,
+		"buildings": d.building_count, "trees": d.trees.size()}
 
 
 func _chunk(t: Vector2i, c: Dictionary) -> void:
@@ -309,6 +317,17 @@ func _commit(t: Vector2i, d: Dictionary) -> void:
 	book.built(t, book.generation(t))
 	stats.loaded += 1
 	tile_event.emit("ready %d_%d" % [t.x, t.y])
+
+
+## {tiles, buildings, trees} of the ready tiles.
+func loaded_counts() -> Dictionary:
+	var out := {"tiles": 0, "buildings": 0, "trees": 0}
+	for t in _tiles:
+		if _tiles[t].committed:
+			out.tiles += 1
+			out.buildings += _tiles[t].buildings
+			out.trees += _tiles[t].trees
+	return out
 
 
 func _unload(t: Vector2i) -> void:

@@ -15,7 +15,8 @@ const SKIRT_MIN_M := 3.0
 
 
 ## {ok, t, heights, cover, road_image, roads, chunks [{detail, coarse, center}], markings [arrays],
-## structures [arrays], building_groups [{key, geo}], colliders [{id, faces, base_y}], trees, tree_jobs, patch}.
+## structures [arrays], building_groups [{key, geo}], building_count, colliders [{id, faces, base_y}],
+## trees, tree_jobs, patch}.
 static func read(dir: String, grid: TileGrid, t: Vector2i, clear_height_m: float, min_clear_m: float) -> Dictionary:
 	var out := {"ok": false, "t": t}
 	var n := grid.cells + 1
@@ -84,6 +85,7 @@ static func _chunks(grid: TileGrid, patch: HeightField, cut: TunnelCut) -> Array
 static func _buildings(out: Dictionary, data: Dictionary, patch: HeightField, ground: Array) -> void:
 	out.building_groups = []
 	out.colliders = []
+	out.building_count = data.buildings.size()
 	var col := {}
 	for i in data.columns.size():
 		col[data.columns[i]] = i

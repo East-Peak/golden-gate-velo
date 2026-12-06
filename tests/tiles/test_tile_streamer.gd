@@ -182,3 +182,16 @@ func test_holding_back_a_ready_tile_drops_it_until_released() -> void:
 	_streamer.hold_back(t)
 	assert_false(_streamer.is_ready(t), "a late load starts from nothing")
 	assert_false(_hf.has_ground(WEST.x, WEST.y))
+
+
+## What a measurement run reports: each tile's worker read time and main-thread build time, and the
+## buildings and trees of the ready tiles.
+func test_it_times_each_tile_and_counts_what_is_loaded() -> void:
+	await _streamer.load_now(WEST)
+	assert_eq(_streamer.stats.read_ms.size(), _streamer.stats.loaded)
+	assert_eq(_streamer.stats.build_ms.size(), _streamer.stats.loaded)
+	assert_gt(_streamer.stats.read_ms[0], 0.0)
+	var counts := _streamer.loaded_counts()
+	assert_eq(counts.tiles, _streamer.stats.loaded)
+	assert_gt(counts.buildings, 0)
+	assert_gt(counts.trees, 0)
