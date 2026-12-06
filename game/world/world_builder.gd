@@ -159,7 +159,7 @@ func _build_tiled(start_hint: Variant) -> bool:
 		start = await _fallback_start(grid, start)
 		if start == Vector2.INF:
 			return false
-	var hit := route.nearest_road(start.x, start.y)
+	var hit := route.start_hit(start.x, start.y)
 	if hit != null:
 		route.set_start(Vector3(hit.x, hit.y, hit.z), hit.heading)
 	else:

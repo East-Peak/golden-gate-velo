@@ -164,6 +164,13 @@ func road_edge_hit(x: float, z: float) -> RoadHit:
 	return best
 
 
+## The road a start at (x, z) is on, to face along: the one it lies deepest inside (a path
+## crossing a street gives way to the street), else the nearest; null when there is no road.
+func start_hit(x: float, z: float) -> RoadHit:
+	var hit := road_edge_hit(x, z)
+	return hit if hit != null else nearest_road(x, z)
+
+
 ## One hit per bridge or tunnel road within radius of (x, z): the nearest point of each.
 func structures_within(x: float, z: float, radius: float) -> Array[RoadHit]:
 	var best := {}  # owner -> nearest segment dictionary
