@@ -236,11 +236,52 @@ func side_elbow_bend_deg(out: Dictionary, side: String) -> float:
 	return rad_to_deg(absf(upper.angle_to(lower)))
 
 
-func test_the_elbow_bend_shows_from_the_side_on_the_hoods_and_more_in_the_drops() -> void:
-	var hoods := side_elbow_bend_deg(ride(3.0, state(9.0)), "r")
-	var drops := side_elbow_bend_deg(ride(3.0, state(11.0), false, true), "r")
+func test_the_elbow_bend_shows_from_the_side_and_bends_more_in_the_drops() -> void:
+	var on_hoods := ride(3.0, state(9.0))
+	var hoods := side_elbow_bend_deg(on_hoods, "r")
+	var hoods_flex := elbow_flex_deg(on_hoods, "r")
+	var in_drops := ride(3.0, state(11.0), false, true)
 	assert_between(hoods, 15.0, 30.0, "hoods: soft elbows, not propped")
-	assert_gt(drops, hoods, "drops: more bend")
+	assert_between(side_elbow_bend_deg(in_drops, "r"), 15.0, 40.0, "drops: the bend shows from the side too")
+	assert_gt(elbow_flex_deg(in_drops, "r"), hoods_flex + 5.0, "drops: more bend")
+
+
+## How far the upper back (the spine_03 joint) bows out above the straight line from the hips to
+## the shoulders, in meters: a racer's rounded back rather than a plank.
+func back_round_m(out: Dictionary) -> float:
+	var r := rest()
+	var at: Vector3 = out.pelvis
+	for i in 3:
+		var bone: String = RiderBody.SPINE[i]
+		at += (out.bones[bone] as Basis) * ((r[RiderBody.SPINE[i + 1]] - r[bone]) * body.scale)
+	var hip: Vector3 = (out.hip_l + out.hip_r) * 0.5
+	var sh: Vector3 = (out.shoulder_l + out.shoulder_r) * 0.5
+	var line := (sh - hip).normalized()
+	var up := Vector3(1, 0, 0).cross(line)  # perpendicular to the line in the bike's plane, toward the sky
+	return (at - hip).dot(up)
+
+
+func test_a_rounded_back_on_the_hoods_more_in_the_drops_least_climbing() -> void:
+	var hoods := back_round_m(ride(3.0, state(9.0)))
+	var drops := back_round_m(ride(3.0, state(11.0), false, true))
+	var tops := back_round_m(ride(3.0, state(6.0), true, false, 0.07))
+	var stand := back_round_m(ride(3.0, state(4.0), true, false, 0.1))
+	assert_gt(hoods, 0.025, "hoods")
+	assert_gt(drops, hoods + 0.005, "drops")
+	assert_lt(tops, hoods, "tops")
+	assert_lt(stand, hoods, "standing")
+
+
+func test_rounding_the_back_moves_no_contact() -> void:
+	var out := ride(3.0, state(9.0))
+	var c := contacts(0.0)
+	var hip: Vector3 = (out.hip_l + out.hip_r) * 0.5
+	var want := Vector3(0, BB_Y, 0) + RiderFit.fp(Vector3(fit.pose("hoods_cruise").hip.x, fit.pose("hoods_cruise").hip.y, 0))
+	assert_almost_eq(hip, want, Vector3.ONE * 0.001, "hips on the saddle")
+	for side in ["l", "r"]:
+		var reach: float = (out["shoulder_" + side] as Vector3).distance_to(out["wrist_" + side])
+		assert_lt(reach, body.upper_arm + body.forearm, side + ": the hand still reaches the hood")
+		assert_lt((out["wrist_" + side] as Vector3).distance_to(c["grip_hood_" + side].origin), 0.12, side + ": the wrist stays at the hood")
 
 
 func test_drops_lower_than_the_hoods_by_a_clear_margin() -> void:
@@ -259,7 +300,7 @@ func test_standing_hips_up_and_forward_over_the_bottom_bracket() -> void:
 		assert_lt(absf(hip.z - (c.upright as Transform3D).origin.z), 0.05, "%s: over the bottom bracket" % body.pose_name)
 		# the leg sets the height: over the bottom bracket the knee opens from the seated 145 degrees
 		# at the bottom of the stroke to stand_knee_bdc_deg, which lifts the hips clear of the saddle
-		assert_gt(hip.y - seated_hip.y, 0.03, "%s: hips up" % body.pose_name)
+		assert_gt(hip.y - seated_hip.y, 0.045, "%s: hips up" % body.pose_name)
 		assert_gt((c.saddle as Transform3D).origin.z - hip.z, 0.18, "%s: well forward of the saddle" % body.pose_name)
 
 

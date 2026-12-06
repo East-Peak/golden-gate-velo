@@ -15,10 +15,6 @@ const STANDING_POSES := ["out_of_saddle_climb", "sprint_standing"]
 const GRIP_KINDS := ["hood", "drop", "tops", "tuck"]
 const SIDES := {"l": -1.0, "r": 1.0}
 const SPINE := ["pelvis", "spine_01", "spine_02", "spine_03"]
-## Share of the trunk's forward pitch each spine bone adds, pelvis first: most of it rolls the
-## pelvis forward (a flat lower back), the rest rounds the upper back; the shares add to more than
-## one so the chest curls on past the hip-to-shoulder line, a racer's gently rounded back.
-const SPINE_SHARE := [0.6, 0.15, 0.2, 0.2]
 const PITCH_RANGE := Vector2(0.15, 1.45)  # radians forward of upright the trunk may take
 const PITCH_STEPS := 14  # 1.3 rad / 2^14: well under a tenth of a degree
 const READY_CRANK := PI * 4.0 / 3.0  # stopped: right pedal up at about 2 o'clock, ready to push off
@@ -300,9 +296,10 @@ func _solve_torso(out: Dictionary, hip: Vector3, wrists: Dictionary, flex: float
 func _chain(hip: Vector3, pitch: float, shift: float, breath: float) -> Dictionary:
 	var r := _rest
 	var deltas: Array[Basis] = []
+	var shares := [_t.spine_pelvis_share, _t.spine_lower_share, _t.spine_mid_share, _t.spine_upper_share]
 	var share := 0.0
 	for i in SPINE.size():
-		share += SPINE_SHARE[i]
+		share += shares[i]
 		deltas.append(_roll(shift * share) * _pitch(pitch * share))
 	deltas[3] = deltas[3] * _pitch(-breath)
 	var hip_mid: Vector3 = (r.thigh_l + r.thigh_r) * 0.5
