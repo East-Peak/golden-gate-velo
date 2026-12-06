@@ -188,7 +188,7 @@ const MIN_BLEND_GAP_MS := 0.5  # the low-speed steering blend always spans at le
 @export_range(0.0, 60.0, 1.0) var head_look_pitch_up_deg: float = 30.0
 @export_range(0.0, 60.0, 1.0) var head_look_pitch_down_deg: float = 25.0
 @export_range(0.0, 1.0, 0.01) var head_look_pitch_neck_share: float = 0.35
-@export_range(0.05, 1.0, 0.01) var head_look_settle_s: float = 0.2
+@export_range(0.05, 1.0, 0.01) var head_look_settle_s: float = 0.25
 ## Stand on climbs steeper than this grade.
 @export_range(0.04, 0.2, 0.005) var stand_grade: float = 0.08
 ## Bike roll each way under a standing rider, in time with the stroke.

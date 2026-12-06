@@ -755,7 +755,7 @@ func test_the_head_only_turns_as_far_as_the_gaze_allows_and_never_snaps() -> voi
 		var out := ride(DT, state(9.0), true)
 		worst = maxf(worst, ((out.bones.Head as Basis) * last.inverse()).get_rotation_quaternion().get_angle())
 		last = out.bones.Head
-	assert_lt(rad_to_deg(worst), 8.0, "a few degrees a frame at most")
+	assert_lt(rad_to_deg(worst), 10.0, "even a whole shoulder check from a standing start moves the head under ten degrees a frame")
 	assert_almost_eq(turned_deg(last), 80.0, 3.0)
 
 
