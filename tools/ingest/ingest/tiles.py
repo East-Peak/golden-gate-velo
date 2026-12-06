@@ -95,7 +95,8 @@ def assign_buildings(scheme: TileScheme, buildings: list) -> dict:
     """Each building lives in the one tile that holds its representative point."""
     out: dict = {}
     for b in buildings:
-        p = Polygon(b["footprint"]).representative_point()
+        stored = [(round(x, 1), round(z, 1)) for x, z in b["footprint"]]      # the tile must hold what is written
+        p = Polygon(stored).representative_point()
         out.setdefault(scheme.tile_of(p.x, p.y), []).append(b)
     return out
 

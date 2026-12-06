@@ -65,3 +65,22 @@ def test_the_tile_work_list_is_land_or_road_tiles_in_row_order():
     h[300, 10] = 5.0                                              # land in tile (0, 1)
     roads = [{"id": "r", "width_m": 7.0, "points": [[1000.0, 0.0, 100.0], [1100.0, 0.0, 100.0]]}]   # tile (1, 0)
     assert citytile.work_list(s, h, roads) == [(1, 0), (0, 1)]
+
+
+def test_a_built_place_gives_back_its_cover_trees_and_building_heights():
+    from pathlib import Path
+    root = Path(__file__).resolve().parents[3] / "data" / "tiletest"
+    if not (root / "meta.json").exists():
+        pytest.skip("data/tiletest not built")
+    import json
+    meta = json.loads((root / "meta.json").read_text())
+    t = meta["tiles"]
+    scheme = tiles.TileScheme(t["x0"], t["z0"], t["cols"], t["rows"])
+    cover, table, rows, roofs = citytile.read_built(root, scheme)
+    n_trees = sum(len(json.loads((root / "tiles" / f"{a}_{b}" / "trees.json").read_text())["trees"]) for a, b in t["present"])
+    assert cover.shape == (scheme.rows * tiles.COVER_PER + 1, scheme.cols * tiles.COVER_PER + 1)
+    assert len(rows) == n_trees and table["columns"][:2] == ["x", "z"] and len(roofs) > 300
+    a, b = t["present"][0]
+    off = tiles.COVER_PER
+    assert np.array_equal(cover[b * off: b * off + off + 1, a * off: a * off + off + 1],
+                          np.fromfile(root / "tiles" / f"{a}_{b}" / "cover.bin", np.uint8).reshape(off + 1, off + 1))

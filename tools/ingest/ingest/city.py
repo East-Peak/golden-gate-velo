@@ -2,6 +2,7 @@
 
     uv run python -m ingest.city world       # fetch DEM, OSM, footprints; roads, heights, buildings, areas
     uv run python -m ingest.city naip        # NAIP for the tiles with land (two requests at a time)
+    uv run python -m ingest.city refresh --src data/sf --out X   # new roads/heights/buildings, same cover and trees
     uv run python -m ingest.city tiles       # trees and ground cover per tile (--procs N, --only 5_1,5_2)
     uv run python -m ingest.city assemble    # data/sf/ from the parts (--out DIR)
 """
@@ -320,6 +321,27 @@ def stage_assemble(out: Path = OUT, partial: bool = False) -> dict:
         roofs.update(json.loads(str(z["roofs"])))
         blank[t] = float(z["blank"])
     table, tree_rows = citytile.global_trees(rows)
+    meta = _write_city(out, flat, cover, table, tree_rows, roofs)
+    build = json.loads((out / "report" / "build.json").read_text())
+    build.update(blank_land_share_max=max(blank.values(), default=0.0), missing_parts=len(missing), tiles=len(work))
+    (out / "report" / "build.json").write_text(json.dumps(build, indent=1))
+    _timed("assemble", t0)
+    return meta
+
+
+def stage_refresh(src: Path, out: Path) -> dict:
+    """Rebuild a city whose roads, terrain cuts and buildings changed from the finished place `src`: its cover, trees
+    and roof heights are kept (they do not depend on the change); heights, roads, buildings and far/ come from the
+    work store (a fresh `world` run)."""
+    t0 = time.time()
+    scheme = cityplan.SCHEME
+    cover, table, tree_rows, roofs = citytile.read_built(src, scheme)
+    meta = _write_city(out, np.load(WORK / "flat.npy"), cover, table, tree_rows, roofs)
+    _timed("refresh", t0)
+    return meta
+
+
+def _write_city(out: Path, flat, cover, table, tree_rows, roofs) -> dict:
     buildings = _load("buildings.json")
     for b in buildings:
         if b["id"] in roofs:
@@ -340,12 +362,10 @@ def stage_assemble(out: Path = OUT, partial: bool = False) -> dict:
             "stories and use; OSM buildings the footprints do not cover are added with their tagged height or the 2023 lidar's.",
         ],
     }
-    meta = tiles.write_place(out, scheme, flat, cover, roads, buildings, tree_rows, table, meta_extra)
+    meta = tiles.write_place(out, cityplan.SCHEME, flat, cover, roads, buildings, tree_rows, table, meta_extra)
     (out / "report").mkdir(exist_ok=True)
     (out / "report" / "structures.json").write_text((WORK / "structures.json").read_text())
-    (out / "report" / "build.json").write_text(json.dumps({"world": stats, "blank_land_share_max": max(blank.values(), default=0.0), "missing_parts": len(missing),
-                                                          "tiles": len(work)}, indent=1))
-    _timed("assemble", t0)
+    (out / "report" / "build.json").write_text(json.dumps({"world": stats}, indent=1))
     return meta
 
 
@@ -368,11 +388,12 @@ def SOURCES(today: str, stats: dict) -> list:
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("stage", choices=["world", "naip", "tiles", "assemble"])
+    ap.add_argument("stage", choices=["world", "naip", "tiles", "assemble", "refresh"])
     ap.add_argument("--procs", type=int, default=4)
     ap.add_argument("--only", help="comma-separated tiles, e.g. 5_1,5_2")
     ap.add_argument("--shard", help="i/N")
     ap.add_argument("--out", type=Path, default=OUT)
+    ap.add_argument("--src", type=Path, default=OUT, help="refresh: the finished place whose cover and trees are kept")
     ap.add_argument("--partial", action="store_true", help="assemble without every tile's trees and cover (for a look)")
     a = ap.parse_args()
     only = [tuple(map(int, t.split("_"))) for t in a.only.split(",")] if a.only else None
@@ -383,6 +404,8 @@ def main():
         stage_naip()
     elif a.stage == "tiles":
         stage_tiles(a.procs, only, shard)
+    elif a.stage == "refresh":
+        stage_refresh(a.src, a.out)
     else:
         stage_assemble(a.out, a.partial)
 

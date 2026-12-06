@@ -2,6 +2,9 @@
 neighbors agree, by the same methods as the Presidio (ingest.trees, ingest.build.build_cover)."""
 from __future__ import annotations
 
+import json
+from pathlib import Path
+
 import numpy as np
 
 from . import species, tiles, trees as trees_mod
@@ -63,3 +66,23 @@ def work_list(scheme, heights: np.ndarray, roads: list) -> list:
             by_tile.setdefault(t, []).append(r)
     present = tiles.present_tiles(scheme, heights, by_tile)
     return sorted(present, key=lambda t: (t[1], t[0]))
+
+
+def read_built(root: Path, scheme):
+    """What a finished tiled place holds that a roads-only rebuild keeps: (cover mosaic, tree table, tree rows with
+    indexes, {building id: height_m}). Shared cover edges agree, so the order the tiles are read in does not matter."""
+    meta = json.loads((root / "meta.json").read_text())
+    per = tiles.COVER_PER
+    cover = np.full((scheme.rows * per + 1, scheme.cols * per + 1), 9, np.uint8)
+    rows, roofs = [], {}
+    for tx, tz in sorted(map(tuple, meta["tiles"]["present"]), key=lambda t: (t[1], t[0])):
+        d = root / "tiles" / f"{tx}_{tz}"
+        cover[tz * per: tz * per + per + 1, tx * per: tx * per + per + 1] = \
+            np.fromfile(d / "cover.bin", np.uint8).reshape(per + 1, per + 1)
+        t = json.loads((d / "trees.json").read_text())
+        for r in t["trees"]:
+            rows.append([r[0], r[1], r[2], r[3], t["kinds"][r[4]], t["sources"][r[5]],
+                         t["species"][r[6]] if r[6] >= 0 else None])
+        roofs.update({b[0]: b[4] for b in json.loads((d / "buildings.json").read_text())["buildings"]})
+    table, indexed = global_trees(rows)
+    return cover, table, indexed, roofs
