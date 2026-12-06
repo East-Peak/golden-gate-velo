@@ -1,0 +1,105 @@
+extends GutTest
+
+
+func _b(over: Dictionary) -> Dictionary:
+	var b := {"id": "201006.0001", "height_m": 9.5, "year_built": 1927, "stories": 3, "units": 4,
+		"use": "Multi-Family Residential", "hood": "Marina"}
+	b.merge(over, true)
+	return b
+
+
+func test_neighborhoods_map_to_style_families() -> void:
+	assert_eq(FacadeStyle.family("Marina"), "marina")
+	assert_eq(FacadeStyle.family("Outer Richmond"), "richmond")
+	assert_eq(FacadeStyle.family("Inner Richmond"), "richmond")
+	assert_eq(FacadeStyle.family("Financial District South"), "downtown")
+	assert_eq(FacadeStyle.family("South of Market"), "downtown")
+	assert_eq(FacadeStyle.family("Noe Valley"), "city")
+	assert_eq(FacadeStyle.family(null), "city")
+
+
+func test_eras_follow_the_year_built() -> void:
+	assert_eq(FacadeStyle.era(1895), "victorian")
+	assert_eq(FacadeStyle.era(1912), "edwardian")
+	assert_eq(FacadeStyle.era(1928), "interwar")
+	assert_eq(FacadeStyle.era(1962), "midcentury")
+	assert_eq(FacadeStyle.era(1999), "modern")
+
+
+func test_a_marina_flat_gets_a_garage_a_bay_and_light_stucco() -> void:
+	var d := FacadeStyle.describe(_b({}), 8.0)
+	assert_eq(d.family, "marina")
+	assert_eq(d.era, "interwar")
+	assert_eq(d.ground, "garage")
+	assert_eq(d.floors, 3)
+	assert_ne(d.bay, "none")
+	assert_eq(d.material, "stucco")
+	assert_gt(d.wall.get_luminance(), 0.55, "Marina stucco is pale")
+
+
+func test_a_richmond_row_house_gets_an_angled_bay_over_a_garage() -> void:
+	var d := FacadeStyle.describe(_b({"hood": "Outer Richmond", "year_built": 1924, "height_m": 8.5, "stories": 2, "units": 2}), 7.6)
+	assert_eq(d.family, "richmond")
+	assert_eq(d.ground, "garage")
+	assert_eq(d.bay, "angled")
+
+
+func test_a_prewar_downtown_office_has_storefronts_a_cornice_and_punched_windows() -> void:
+	var d := FacadeStyle.describe(_b({"hood": "Financial District South", "year_built": 1909, "height_m": 34.0, "stories": 9, "units": 0, "use": "Commercial Office"}), 40.0)
+	assert_eq(d.ground, "storefront")
+	assert_eq(d.cornice, "heavy")
+	assert_eq(d.windows, "punched")
+	assert_eq(d.bay, "none")
+	assert_true(d.material in ["brick", "stone", "terracotta"])
+
+
+func test_a_modern_tower_is_a_curtain_wall_over_a_lobby() -> void:
+	var d := FacadeStyle.describe(_b({"hood": "Financial District South", "year_built": 1985, "height_m": 120.0, "stories": 30, "units": 0, "use": "Commercial Office"}), 45.0)
+	assert_eq(d.windows, "curtain")
+	assert_eq(d.ground, "lobby")
+	assert_eq(d.cornice, "none")
+
+
+func test_a_story_count_that_cannot_fit_the_height_is_replaced_from_the_height() -> void:
+	var d := FacadeStyle.describe(_b({"stories": 1, "height_m": 9.6}), 8.0)
+	assert_eq(d.floors, 3)
+	assert_false(d.stories_from_data)
+	var e := FacadeStyle.describe(_b({"stories": 3, "height_m": 9.6}), 8.0)
+	assert_true(e.stories_from_data)
+
+
+func test_an_unknown_year_is_inferred_from_the_neighborhood() -> void:
+	var d := FacadeStyle.describe(_b({"year_built": null}), 8.0)
+	assert_eq(d.era, "interwar")
+	assert_false(d.year_from_data)
+
+
+func test_floor_heights_fill_the_wall() -> void:
+	for h in [7.0, 9.5, 12.0, 34.0, 120.0]:
+		var d := FacadeStyle.describe(_b({"height_m": h, "stories": null}), 10.0)
+		var filled: float = d.ground_h + (d.floors - 1) * d.floor_h + d.roof_zone_h
+		assert_almost_eq(filled, h, 0.01, "height %s" % h)
+		assert_between(d.floor_h, 2.6, 4.6, "floor height at %s" % h)
+
+
+func test_a_narrow_frontage_gets_no_bay() -> void:
+	assert_eq(FacadeStyle.describe(_b({}), 3.0).bay, "none")
+
+
+func test_the_same_building_always_dresses_the_same() -> void:
+	var a := FacadeStyle.describe(_b({}), 8.0)
+	var b := FacadeStyle.describe(_b({}), 8.0)
+	assert_eq(a, b)
+
+
+func test_neighbors_differ_in_color() -> void:
+	var colors := {}
+	for i in 24:
+		var d := FacadeStyle.describe(_b({"id": "201006.%04d" % (i * 37)}), 8.0)
+		colors[d.wall.to_html()] = true
+	assert_gt(colors.size(), 8)
+
+
+func test_a_wide_apartment_house_gets_a_lobby_entry_and_several_garages() -> void:
+	var d := FacadeStyle.describe(_b({"units": 15, "height_m": 11.0, "stories": 3}), 22.0)
+	assert_eq(d.ground, "garages")

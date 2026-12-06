@@ -1,0 +1,71 @@
+{
+ "origin_lat": 37.78811,
+ "origin_lon": -122.40116499999999,
+ "grid": {
+  "cols": 141,
+  "rows": 141,
+  "spacing_m": 3.0,
+  "x0": -210.0,
+  "z0": -210.0
+ },
+ "height_min": 2.35,
+ "height_max": 15.48,
+ "facades": {
+  "key": "downtown",
+  "name": "New Montgomery Street, Market to Mission (downtown)",
+  "street": "New Montgomery Street",
+  "segment": [
+   [
+    -77.07,
+    -76.59
+   ],
+   [
+    77.07,
+    76.58
+   ]
+  ],
+  "views": [
+   {
+    "name": "market_south",
+    "photo": "File:New Montgomery street from Market street terminus.jpg",
+    "x": -72.67,
+    "z": -69.93,
+    "heading_deg": 134.6,
+    "hfov": 60.0
+   }
+  ]
+ },
+ "sources": [
+  {
+   "name": "DataSF Building Footprints (ynuv-fyni)",
+   "license": "PDDL 1.0",
+   "credit": "City and County of San Francisco",
+   "fetched": "2026-12-06"
+  },
+  {
+   "name": "DataSF Assessor Historical Secured Property Tax Rolls (wv5m-vpq2), roll 2025",
+   "license": "PDDL 1.0",
+   "credit": "San Francisco Office of the Assessor-Recorder",
+   "fetched": "2026-12-06"
+  },
+  {
+   "name": "OpenStreetMap via Overpass",
+   "license": "ODbL 1.0",
+   "credit": "(c) OpenStreetMap contributors",
+   "fetched": "2026-12-06"
+  },
+  {
+   "name": "USGS 3DEP elevation (ImageServer)",
+   "license": "public domain",
+   "credit": "U.S. Geological Survey",
+   "fetched": "2026-12-06"
+  }
+ ],
+ "cover": {
+  "cols": 281,
+  "rows": 281,
+  "spacing_m": 1.5,
+  "x0": -210.0,
+  "z0": -210.0
+ }
+}
