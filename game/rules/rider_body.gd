@@ -21,9 +21,6 @@ const SPINE := ["pelvis", "spine_01", "spine_02", "spine_03"]
 const SPINE_SHARE := [0.6, 0.15, 0.2, 0.2]
 const PITCH_RANGE := Vector2(0.15, 1.45)  # radians forward of upright the trunk may take
 const PITCH_STEPS := 14  # 1.3 rad / 2^14: well under a tenth of a degree
-## The rest skeleton's arms are shorter for its trunk than the fit's body; the forearm and hand
-## bones are moved out this much so the fit's riding positions close with bent elbows.
-const ARM_LENGTH_SCALE := 1.1
 const READY_CRANK := PI * 4.0 / 3.0  # stopped: right pedal up at about 2 o'clock, ready to push off
 const WALK_SPEED_MS := -0.05  # slower than this (backward) is walking the bike
 const POLE_DIST := 0.5
@@ -62,6 +59,7 @@ const FINGER_POSE := {
 	"tops": {"index": Vector3(50, 60, 40), "middle": Vector3(50, 60, 40), "ring": Vector3(52, 60, 40), "pinky": Vector3(55, 60, 40), "thumb": Vector3(25, 30, 20)},
 	"tuck": {"index": Vector3(50, 60, 40), "middle": Vector3(50, 60, 40), "ring": Vector3(52, 60, 40), "pinky": Vector3(55, 60, 40), "thumb": Vector3(25, 30, 20)},
 }
+const THUMB_PAD_PALM_SHARE := 0.5  # how far the thumb's pad turns from across the palm toward it
 const BRAKE_FINGERS := ["index", "middle"]
 const BRAKE_SQUEEZE := Vector3(20, 25, 15)  # added to the brake fingers' curl at full braking
 
@@ -106,8 +104,8 @@ func _init(fit: RiderFit, tuning: Tuning, rest: Dictionary) -> void:
 		_rest[key] = rest[key] * scale
 	thigh = _rest.thigh_l.distance_to(_rest.calf_l)
 	shank = _rest.calf_l.distance_to(_rest.foot_l)
-	upper_arm = _rest.upperarm_l.distance_to(_rest.lowerarm_l) * ARM_LENGTH_SCALE
-	forearm = _rest.lowerarm_l.distance_to(_rest.hand_l) * ARM_LENGTH_SCALE
+	upper_arm = _rest.upperarm_l.distance_to(_rest.lowerarm_l)
+	forearm = _rest.lowerarm_l.distance_to(_rest.hand_l)
 	ankle_height = _rest.foot_l.y - _rest.shoe_sole.y
 	for name in SEATED_POSES + STANDING_POSES:
 		_poses[name] = fit.pose(name)
@@ -121,6 +119,11 @@ func _init(fit: RiderFit, tuning: Tuning, rest: Dictionary) -> void:
 	_brake = Spring.new(0.0, 0.0)
 	_effort = Spring.new(COAST_EFFORT, 0.0)
 	_refresh_settle()
+
+
+## A joint of the character's rest pose as it was handed in (rig space, unscaled).
+func rest_joint(key: String) -> Vector3:
+	return _rest[key] / scale
 
 
 ## The bike's roll under a standing rider: away from the driving foot, most when that pedal is
@@ -325,10 +328,7 @@ func _chain(hip: Vector3, pitch: float, shift: float, breath: float) -> Dictiona
 func _solve_leg(out: Dictionary, side: String, pedal: Transform3D, ground: Vector3) -> void:
 	var s: float = SIDES[side]
 	var foot_on_pedal := pedal.basis * _pitch(deg_to_rad(toe_down_deg(side)))  # the pedal turns with the clipped-in foot
-	var sole_to_ball: float = _rest["ball_" + side].y - _rest.shoe_sole.y
-	var ball := pedal.origin + foot_on_pedal * Vector3(0.0, RiderFit.SOLE_ABOVE_SPINDLE_M + sole_to_ball, RiderFit.BALL_BEHIND_SPINDLE_M)
-	var foot_vec: Vector3 = _rest["ball_" + side] - _rest["foot_" + side]
-	var on_pedal := ball - foot_on_pedal * foot_vec
+	var on_pedal := _ankle_on_pedal(side, pedal.origin, foot_on_pedal)
 	var foot_on_ground := _yaw(s * TOE_OUT)
 	var wd: float = _down[side].value
 	var arc := sin(PI * clampf(wd, 0.0, 1.0))
@@ -340,6 +340,13 @@ func _solve_leg(out: Dictionary, side: String, pedal: Transform3D, ground: Vecto
 	out["ankle_" + side] = ankle
 	out["foot_" + side] = foot
 	out["knee_pole_" + side] = (hip + ankle) * 0.5 + (forward * cos(open) + Vector3(s, 0.0, 0.0) * sin(open)) * POLE_DIST
+
+
+## The ankle of a foot clipped into the pedal at spindle, the foot (and pedal) turned to foot.
+func _ankle_on_pedal(side: String, spindle: Vector3, foot: Basis) -> Vector3:
+	var sole_to_ball: float = _rest["ball_" + side].y - _rest.shoe_sole.y
+	var ball := spindle + foot * Vector3(0.0, RiderFit.SOLE_ABOVE_SPINDLE_M + sole_to_ball, RiderFit.BALL_BEHIND_SPINDLE_M)
+	return ball - foot * (_rest["ball_" + side] - _rest["foot_" + side])
 
 
 ## How far a foot's toe points down (degrees) at the current crank angle: most just past the
@@ -383,12 +390,26 @@ func _ground_ankle(upright: Transform3D, side: String) -> Vector3:
 
 
 ## Out of the saddle: over the bottom bracket (a little ahead), as high as the leg reaching the
-## pedal at the bottom of the stroke with the knee at stand_knee_bdc_deg allows.
+## pedal at the bottom of the stroke with the knee at stand_knee_bdc_deg allows, the foot toed down
+## on that pedal as the stroke has it there.
 func _standing_hip(upright: Transform3D) -> Vector3:
-	var ankle_y: float = upright.origin.y - _fit.crank_length + RiderFit.SOLE_ABOVE_SPINDLE_M + ankle_height
+	var spindle := upright.origin + Vector3(SIDES.r * RiderFit.ANKLE_HALF_SPACING, -_fit.crank_length, 0.0)
+	var ankle := _ankle_on_pedal("r", spindle, _pitch(_fit.toe_down_mean + _fit.toe_down_amplitude))
 	var knee := deg_to_rad(_t.stand_knee_bdc_deg)
 	var reach := sqrt(thigh * thigh + shank * shank - 2.0 * thigh * shank * cos(knee))
-	return Vector3(0.0, ankle_y + reach, upright.origin.z - _t.stand_hip_ahead_m)
+	var hip := Vector3(upright.origin.x, 0.0, upright.origin.z - _t.stand_hip_ahead_m)
+	var flat := Vector2(hip.x + _rest.thigh_r.x - ankle.x, hip.z - ankle.z)
+	hip.y = ankle.y + sqrt(maxf(reach * reach - flat.length_squared(), 0.0))
+	return hip
+
+
+## The axis a finger joint bends about, for a curl toward its pad: a finger's pad faces the palm; the
+## thumb's faces across the palm toward the little finger (and a little toward the palm), so it
+## wraps under the hand rather than folding back up the forearm. along is the bone's direction,
+## across runs from the index knuckle to the little finger's.
+static func curl_axis(along: Vector3, palm: Vector3, across: Vector3, thumb: bool) -> Vector3:
+	var pad := (across.normalized() + palm * THUMB_PAD_PALM_SHARE).normalized() if thumb else palm
+	return along.cross(pad).normalized()
 
 
 ## Finger curls for the hands on the grips these weights hold, each eased through the pose springs,

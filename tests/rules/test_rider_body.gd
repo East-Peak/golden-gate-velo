@@ -19,17 +19,17 @@ func before_each() -> void:
 ## Rest joint positions in rig space (x right, y up, -z forward), unscaled.
 static func rest() -> Dictionary:
 	var left := {
-		"thigh": Vector3(-0.1143, 0.9712, 0.036), "calf": Vector3(-0.1143, 0.5424, 0.0361),
-		"foot": Vector3(-0.1143, 0.0865, 0.0875), "ball": Vector3(-0.1143, 0.0152, -0.0547),
-		"clavicle": Vector3(-0.031, 1.495, -0.033), "upperarm": Vector3(-0.212, 1.4555, 0.0654),
-		"lowerarm": Vector3(-0.463, 1.4555, 0.073), "hand": Vector3(-0.7065, 1.4555, 0.0654),
-		"index_01": Vector3(-0.824, 1.448, 0.025), "pinky_01": Vector3(-0.805, 1.449, 0.1),
+		"thigh": Vector3(-0.0906, 0.9712, 0.036), "calf": Vector3(-0.0906, 0.5424, 0.0361),
+		"foot": Vector3(-0.0906, 0.0865, 0.0875), "ball": Vector3(-0.0906, 0.0152, -0.0547),
+		"clavicle": Vector3(-0.031, 1.495, -0.033), "upperarm": Vector3(-0.1919, 1.4555, 0.0654),
+		"lowerarm": Vector3(-0.4969, 1.4555, 0.0746), "hand": Vector3(-0.7522, 1.4555, 0.0666),
+		"index_01": Vector3(-0.8465, 1.4478, 0.0399), "pinky_01": Vector3(-0.8301, 1.4481, 0.1014),
 	}
 	var r := {
 		"pelvis": Vector3(0, 0.9491, 0.043), "spine_01": Vector3(0, 1.072, 0.0069),
 		"spine_02": Vector3(0, 1.178, -0.004), "spine_03": Vector3(0, 1.3109, -0.0069),
 		"neck_01": Vector3(0, 1.52, 0.041), "Head": Vector3(0, 1.5998, 0.0174),
-		"shoe_sole": Vector3(0, -0.010, 0),
+		"shoe_sole": Vector3(0, -0.0158, 0),
 	}
 	for name in left:
 		r[name + "_l"] = left[name]
@@ -90,6 +90,20 @@ func torso_deg(out: Dictionary) -> float:
 	var hip: Vector3 = (out.hip_l + out.hip_r) * 0.5
 	var sh: Vector3 = (out.shoulder_l + out.shoulder_r) * 0.5
 	return rad_to_deg(atan2(sh.y - hip.y, hip.z - sh.z))
+
+
+func test_the_rest_table_is_the_character_asset_skeleton() -> void:
+	var rig := RiderRig.new(fit, t)
+	var table := rest()
+	for key in table:
+		assert_almost_eq(rig.body.rest_joint(key), table[key], Vector3.ONE * 0.002, key)
+	rig.free()
+
+
+func test_the_arms_are_the_characters_own_length() -> void:
+	var r := rest()
+	assert_almost_eq(body.upper_arm, r.upperarm_l.distance_to(r.lowerarm_l) * body.scale, 0.001)
+	assert_almost_eq(body.forearm, r.lowerarm_l.distance_to(r.hand_l) * body.scale, 0.001)
 
 
 func test_the_character_is_scaled_to_the_fit_legs() -> void:
@@ -211,10 +225,16 @@ func test_standing_hips_up_and_forward_over_the_bottom_bracket() -> void:
 		var out := ride(3.0, state(input[0]), input[1], input[2], input[3])
 		var hip: Vector3 = (out.hip_l + out.hip_r) * 0.5
 		assert_lt(absf(hip.z - (c.upright as Transform3D).origin.z), 0.05, "%s: over the bottom bracket" % body.pose_name)
-		# the leg sets the height: from behind the bottom bracket to over it the hip can only rise as
-		# far as the bottom-of-stroke knee opens, a centimeter or two
-		assert_gt(hip.y - seated_hip.y, 0.008, "%s: hips up" % body.pose_name)
+		# the leg sets the height: over the bottom bracket the knee opens from the seated 145 degrees
+		# at the bottom of the stroke to stand_knee_bdc_deg, which lifts the hips clear of the saddle
+		assert_gt(hip.y - seated_hip.y, 0.03, "%s: hips up" % body.pose_name)
 		assert_gt((c.saddle as Transform3D).origin.z - hip.z, 0.18, "%s: well forward of the saddle" % body.pose_name)
+
+
+func test_standing_the_knee_opens_to_the_tuned_angle_at_the_bottom_of_the_stroke() -> void:
+	for input in [[12.0, true, true, 0.0], [4.0, true, false, 0.1]]:
+		var out := ride(3.0, state(input[0]), input[1], input[2], input[3], 0.0)
+		assert_almost_eq(knee_deg(out, "r"), t.stand_knee_bdc_deg, 2.0, "%s: right pedal at the bottom" % body.pose_name)
 
 
 func test_stopped_hands_still_reach_the_hoods() -> void:
@@ -365,6 +385,20 @@ func test_hoods_two_fingers_on_the_blade_the_others_and_the_thumb_wrapped() -> v
 		assert_lt(curl(out, f), curl(out, "ring") - 40.0, f + " lies along the blade")
 	assert_almost_eq(curl(out, "ring"), curl(out, "pinky"), 25.0)
 	assert_gt(curl(out, "thumb"), 90.0, "thumb wrapped inside the hood")
+
+
+func test_the_thumb_wraps_across_the_palm_not_back_up_the_forearm() -> void:
+	var r := rest()
+	var hand_dir: Vector3 = ((r.index_01_l + r.pinky_01_l) * 0.5 - r.hand_l).normalized()
+	var across: Vector3 = r.pinky_01_l - r.index_01_l
+	var palm := Vector3.DOWN  # the rest pose holds the palms down
+	var thumb := Vector3(-0.0289, -0.0214, -0.0165).normalized()  # left thumb_01 to thumb_02 at rest, rig space
+	var axis := RiderBody.curl_axis(thumb, palm, across, true)
+	var wrapped := thumb.rotated(axis, deg_to_rad(90.0))
+	assert_gt(wrapped.dot(hand_dir), 0.0, "the tip still points down the hand")
+	assert_gt(wrapped.dot(across.normalized()), 0.3, "it has crossed toward the little finger")
+	var index := hand_dir
+	assert_gt(index.rotated(RiderBody.curl_axis(index, palm, across, false), deg_to_rad(90.0)).dot(palm), 0.99, "a finger curls toward the palm")
 
 
 func test_drops_two_fingers_reach_the_blade_from_the_hook() -> void:
