@@ -108,6 +108,26 @@ def _components(structures):
 
 
 MAX_DECK_ROUNDS = 12
+DECK_SUPPORT_M = 80.0      # a lidar deck reading needs another within this distance that it agrees with
+DECK_SUPPORT_GRADE = 0.08
+
+
+def _supported_decks(comp, deck: dict) -> dict:
+    """The lidar deck readings of a structure that a neighboring reading backs up: within DECK_SUPPORT_M and a
+    grade between them of at most DECK_SUPPORT_GRADE. A reading alone out on a span is as likely a ship or a cable."""
+    at = {}
+    for s in comp:
+        for n, p in zip(s["node_ids"], s["xz"]):
+            if n in deck:
+                at[n] = p
+    keep = {}
+    for n, p in at.items():
+        for m, q in at.items():
+            d = float(np.hypot(p[0] - q[0], p[1] - q[1]))
+            if m != n and d <= DECK_SUPPORT_M and abs(deck[n] - deck[m]) <= DECK_SUPPORT_GRADE * max(d, 1.0):
+                keep[n] = deck[n]
+                break
+    return keep
 
 
 def _steep_nodes(comp, y) -> set:
@@ -209,7 +229,7 @@ def solve_structures(grid, flat, ground: list, structures: list, deck: dict | No
     out = Solved()
     ground_nodes = set(anchors)
     for comp in _components(structures):
-        used = {n: y for n, y in (deck or {}).items() if n not in ground_nodes}
+        used = {n: y for n, y in _supported_decks(comp, deck or {}).items() if n not in ground_nodes}
         for _ in range(MAX_DECK_ROUNDS):
             known = {**{n: y for n, y in anchors.items() if n in ground_nodes}, **used}
             y, problem = _solve_component(grid, flat, comp, known)

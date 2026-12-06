@@ -118,8 +118,8 @@ def test_lidar_deck_heights_anchor_a_structure_that_has_no_ground_end():
 def test_ground_anchors_win_over_the_lidar_where_a_node_is_both():
     g, h = flat_grid()
     ground = [way(1, [1, 2], [(-90, 0), (-60, 0)])]
-    bridge = way(3, [2, 3], [(-60, 0), (-20, 0)], level="bridge")
-    out = roadnet.solve_structures(g, h, ground, [bridge], deck={2: 99.0, 3: -3.0})
+    bridge = way(3, [2, 3, 4], [(-60, 0), (-20, 0), (20, 0)], level="bridge")
+    out = roadnet.solve_structures(g, h, ground, [bridge], deck={2: 99.0, 3: -3.0, 4: -2.8})
     assert out.y["3"][0] == pytest.approx(-6.0, abs=0.2) and out.y["3"][1] == pytest.approx(-3.0)
 
 
@@ -127,7 +127,7 @@ def test_a_lidar_deck_height_that_makes_a_cliff_is_dropped():
     g, h = flat_grid()
     ground = [way(1, [1, 2], [(-90, 0), (-60, 0)]), way(2, [5, 6], [(60, 0), (90, 0)])]
     bridge = way(3, [2, 3, 4, 5], [(-60, 0), (-20, 0), (20, 0), (60, 0)], level="bridge")
-    out = roadnet.solve_structures(g, h, ground, [bridge], deck={3: 40.0})      # the real deck is near -2
+    out = roadnet.solve_structures(g, h, ground, [bridge], deck={3: 40.0, 4: 40.0})      # the real deck is near -2
     assert out.y["3"][1] == pytest.approx(-2.0, abs=0.3) and out.unresolved == []
 
 
@@ -202,3 +202,12 @@ def test_a_ground_road_eases_into_a_tunnel_portal_without_a_spike():
     assert np.max(np.abs(np.diff(eased)) / 4.0) <= 0.2
     same = roadnet.ease_into_portal(xz, y, at_end=False)      # no portal at the start: untouched
     assert np.allclose(same, y)
+
+
+def test_an_isolated_lidar_deck_reading_is_not_trusted():
+    g, h = flat_grid()
+    ground = [way(1, [1, 2], [(-90, 0), (-60, 0)])]
+    bridge = way(3, [2, 3, 4, 5, 6, 7], [(-60, 0), (-30, 0), (0, 0), (30, 0), (60, 0), (90, 0)], level="bridge")
+    deck = {3: 10.0, 4: 10.4, 5: 10.9, 7: 99.0}           # nodes 3-5 agree with each other; node 7 stands alone
+    out = roadnet.solve_structures(g, h, ground, [bridge], deck=deck)
+    assert out.y["3"][-1] < 20.0                          # node 7 did not drag the end up to 99
