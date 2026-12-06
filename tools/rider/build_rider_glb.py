@@ -10,7 +10,7 @@
 #      above the knee, calves with a high belly, glutes
 #   3. cuts hem lines placed from the skeleton and splits the body into kit material slots (kit.py):
 #      jersey, bibs, skin, sock, shoe, glove
-#   4. models low-cut road shoes skinned to the foot bones, with the bare foot tucked inside them
+#   4. models low-cut road shoes skinned to the foot bones, the bare feet inside them removed
 #      (shoe.py), a road helmet (helmet.py) and wraparound glasses (gear.py) skinned to the Head bone
 #   5. welds normals smooth (the toon outline hull extrudes along them) and exports a glb
 import os
@@ -54,7 +54,6 @@ def main() -> None:
     physique.lengthen_arms(body, arm)
     physique.shape(body, arm)
     kit.cut_and_paint(body, arm)
-    shoe.tuck_feet(body, arm)
     shoes = [shoe.make_shoe(body, arm, side, materials) for side in ("l", "r")]
     head = gear.head_box(body)
     shell = helmet.make_helmet(body, head, materials)

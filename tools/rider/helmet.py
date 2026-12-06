@@ -15,7 +15,7 @@ from kit import SLOTS
 BROW, TEMPLE, NAPE = 0.62, 0.6, 0.5
 WIDTH = 0.9  # the shell's half width as a share of the head's (its box takes in the ears)
 FULLNESS = 0.8  # under 1 rounds the shell's shoulders out and flattens its crown
-CROWN_RISE = 0.024  # the shell's top over the crown
+CROWN_RISE = 0.019  # the shell's top over the crown
 CLEARANCE = 0.006  # least room between the skin and the shell's inside
 SHELL = 0.014
 TAIL = 0.18  # the back drawn out by this share of its own depth behind the head's middle...
