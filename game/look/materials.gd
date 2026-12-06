@@ -125,16 +125,14 @@ static func marking_material() -> Material:
 	return _cache["marking"]
 
 
-## cover_a, cover_b, cover_water: GroundMask.images() ([lawn, grass, scrub, wood], [sand, paved, wetland, bare], [water]).
-static func terrain_material(cover_a: Texture2D, cover_b: Texture2D, cover_water: Texture2D, roads: Texture2D, noise: Texture2D, ground_rect: Vector4, road_rect: Vector4) -> Material:
+## cover: GroundMask.code_image() as a texture; cover_grid: its first node (x, z) and spacing.
+static func terrain_material(cover: Texture2D, cover_grid: Vector3, roads: Texture2D, noise: Texture2D, road_rect: Vector4) -> Material:
 	var m := ShaderMaterial.new()
 	m.shader = shader("terrain")
-	m.set_shader_parameter("cover_a", cover_a)
-	m.set_shader_parameter("cover_b", cover_b)
-	m.set_shader_parameter("cover_water", cover_water)
+	m.set_shader_parameter("cover_codes", cover)
+	m.set_shader_parameter("cover_grid", cover_grid)
 	m.set_shader_parameter("road_tex", roads)
 	m.set_shader_parameter("noise_tex", noise)
-	m.set_shader_parameter("ground_rect", ground_rect)
 	m.set_shader_parameter("road_rect", road_rect)
 	m.set_shader_parameter("road_range", RoadMask.RANGE_M)
 	return m

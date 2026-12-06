@@ -8,6 +8,13 @@
   "x0": -1851.0,
   "z0": -1389.0
  },
+ "cover": {
+  "cols": 3291,
+  "rows": 1853,
+  "spacing_m": 1.5,
+  "x0": -1851.0,
+  "z0": -1389.0
+ },
  "height_min": -5.0,
  "height_max": 120.21515655517578,
  "sources": [
@@ -56,7 +63,7 @@
   "bridge and tunnel ways, motorways and trunk roads are not included.",
   "the origin and grid corner are those of the first box (east edge -122.445); the box now reaches -122.431 and the grid only gained columns.",
   "trees.json: every tree from data (lidar tops, inventory street trees); kind 'by shape' is labeled in its source.",
-  "cover.bin: one byte per grid node, 0 plain (no data) 1 lawn 2 grass 3 scrub 4 forest floor 5 sand 6 paved 7 wetland 8 bare 9 water."
+  "cover.bin: one byte per node of the 'cover' grid (1.5 m, same corner as the height grid), 0 plain (no data, or calm city ground between houses) 1 lawn 2 grass 3 scrub 4 forest floor 5 sand (beach, tidal mud) 6 paved 7 wetland 8 bare 9 water."
  ],
  "generated": "2026-12-05"
 }

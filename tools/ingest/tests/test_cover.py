@@ -72,3 +72,54 @@ def test_stand_classes_name_ground_cover():
     assert cover.stand_code("Sarcocornia pacifica (Salicornia depressa) Alliance") == cover.WETLAND
     assert cover.stand_code("Developed") == cover.PLAIN
     assert cover.stand_code("Hesperocyparis macrocarpa Ruderal Provisional Semi-Natural Association") == cover.PLAIN
+
+
+def test_open_water_is_dark_in_the_near_infrared():
+    nd = np.array([[-0.25, -0.12, -0.05, 0.3]])
+    nir = np.array([[47.0, 60.0, 110.0, 160.0]])
+    assert cover.open_water(nd, nir).tolist() == [[True, True, False, False]]
+
+
+def test_specks_under_the_minimum_patch_join_their_surroundings_but_locked_cells_stay():
+    codes = np.full((20, 20), cover.GRASS, np.uint8)
+    codes[5:7, 5:7] = cover.PAVED        # 4 cells: a speck
+    codes[12:14, 12:14] = cover.PAVED    # the same, but from an OSM polygon
+    codes[0:10, 15:20] = cover.LAWN      # 50 cells: a real patch
+    locked = np.zeros(codes.shape, bool)
+    locked[12:14, 12:14] = True
+    out = cover.clean(codes, locked, min_cells=20)
+    assert out[5, 5] == cover.GRASS and out[12, 12] == cover.PAVED and out[3, 17] == cover.LAWN
+
+
+def test_image_paving_survives_only_by_a_road_or_building_or_as_a_large_compact_patch():
+    codes = np.full((40, 40), cover.GRASS, np.uint8)
+    codes[2:5, 2:12] = cover.PAVED       # 30 cells beside a road
+    codes[20:23, 2:12] = cover.PAVED     # 30 cells out in the field
+    codes[25:38, 20:38] = cover.BARE     # a big compact bare patch
+    codes[10, 15:39] = cover.PAVED       # a long thin smear, not near anything
+    context = np.zeros(codes.shape, bool)
+    context[0:2, :] = True               # the road runs along the top
+    out = cover.hard_in_context(codes, np.zeros(codes.shape, bool), context, min_cells=100)
+    assert out[3, 5] == cover.PAVED
+    assert out[21, 5] == cover.GRASS
+    assert out[30, 30] == cover.BARE
+    assert out[10, 30] == cover.GRASS
+
+
+def test_dense_city_blocks_are_one_calm_ground():
+    codes = np.full((40, 40), cover.GRASS, np.uint8)
+    codes[::3, ::2] = cover.PAVED        # speckle
+    roofs = np.zeros(codes.shape, bool)
+    roofs[:, :20] = np.tile([True, True, False, False], 5)   # rows of houses on the west half
+    locked = np.zeros(codes.shape, bool)
+    locked[30:35, 2:6] = True            # an OSM-mapped garden keeps its class
+    codes[30:35, 2:6] = cover.LAWN
+    codes[roofs] = cover.PAVED                # roofs read gray; the yards between are long thin strips
+    codes[25:30, 6:18] = cover.LAWN           # a real lawn between buildings (5 x 12 cells): a park
+    codes[12:25, 8:10] = cover.LAWN           # a thin strip of back yards running into it
+    out = cover.calm_city(codes, locked, roofs, radius_cells=4, park_cells=2)
+    assert (out[5:12, 2:16] == cover.PLAIN).all()
+    assert out[32, 3] == cover.LAWN
+    assert out[27, 10] == cover.LAWN
+    assert out[18, 8] == cover.PLAIN
+    assert out[20, 35] in (cover.GRASS, cover.PAVED)

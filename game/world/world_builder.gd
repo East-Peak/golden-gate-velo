@@ -14,7 +14,7 @@ signal world_complete
 
 const CHUNK_CELLS := 48
 ## Terrain blocks within this distance of the start are meshed before the ride begins.
-const TERRAIN_FIRST_RADIUS_M := 900.0
+const TERRAIN_FIRST_RADIUS_M := 600.0
 const ROAD_PIXEL_M := 1.5
 const SEA_SIZE_M := 24000.0
 const SEA_CELLS := 120
@@ -28,6 +28,7 @@ var meta: Dictionary
 var look_rig: LookRig
 var road_mask: RoadMask
 var ground_mask: GroundMask
+var _cover_grid: Vector3  # first cover node (x, z) and spacing
 var buildings: BuildingBatch
 var stats := {}  # build timings, for the launch report
 var _tuning: Tuning
@@ -101,7 +102,9 @@ func _read_json(file: String) -> Variant:
 
 func _bake_textures() -> void:
 	var hf := height_field
-	ground_mask = GroundMask.load_dir(data_dir, Vector2(hf.x0, hf.z0), hf.spacing, hf.cols, hf.rows)
+	var cg: Dictionary = meta.get("cover", {"x0": hf.x0, "z0": hf.z0, "spacing_m": hf.spacing, "cols": hf.cols, "rows": hf.rows})
+	ground_mask = GroundMask.load_dir(data_dir, Vector2(cg.x0, cg.z0), cg.spacing_m, int(cg.cols), int(cg.rows))
+	_cover_grid = Vector3(cg.x0, cg.z0, cg.spacing_m)
 	var bounds := Rect2(hf.x0, hf.z0, (hf.cols - 1) * hf.spacing, (hf.rows - 1) * hf.spacing)
 	road_mask = RoadMask.bake(route.roads, bounds, ROAD_PIXEL_M)
 	var noise := FastNoiseLite.new()
@@ -124,14 +127,10 @@ func _ground_rect() -> Vector4:
 
 func _build_terrain() -> void:
 	var hf := height_field
-	var rect := _ground_rect()
 	var road_rect := Vector4(road_mask.origin.x - 0.5 * ROAD_PIXEL_M, road_mask.origin.y - 0.5 * ROAD_PIXEL_M, road_mask.width * ROAD_PIXEL_M, road_mask.height * ROAD_PIXEL_M)
 	var road_tex := ImageTexture.create_from_image(road_mask.to_image())
-	var covers := ground_mask.images()
-	var cover_a := ImageTexture.create_from_image(covers[0])
-	var cover_b := ImageTexture.create_from_image(covers[1])
-	var cover_water := ImageTexture.create_from_image(covers[2])
-	_terrain_mat = Look.terrain_material(cover_a, cover_b, cover_water, road_tex, _noise, rect, road_rect)
+	var cover := ImageTexture.create_from_image(ground_mask.code_image())
+	_terrain_mat = Look.terrain_material(cover, _cover_grid, road_tex, _noise, road_rect)
 	_terrain_parent = Node3D.new()
 	_terrain_parent.name = "Terrain"
 	_stretched.add_child(_terrain_parent)
@@ -177,12 +176,14 @@ func _build_terrain() -> void:
 		await get_tree().process_frame
 
 
-## Meshes the rest of the ground (one block per frame) and then the far trees, nearest the start
+## Meshes the rest of the ground (one block per frame), then the far buildings and trees, nearest the start
 ## first, so the world is rideable long before the far hills are done. Emits world_complete.
 func finish_world() -> void:
 	while not _terrain_queue.is_empty():
 		_build_terrain_block(_terrain_queue.pop_front())
 		await get_tree().process_frame
+	if buildings != null:
+		await buildings.finish()
 	if forest_node != null:
 		await forest_node.finish()
 	world_done = true
@@ -281,7 +282,8 @@ func _build_buildings() -> void:
 	buildings.name = "Buildings"
 	add_child(buildings)
 	var hf := height_field
-	buildings.build(list, route, hf, Rect2(hf.x0, hf.z0, (hf.cols - 1) * hf.spacing, (hf.rows - 1) * hf.spacing))
+	var start := route.point_at(0.0)
+	buildings.build(list, route, hf, Vector2(start.x, start.z))
 
 
 func _build_forest() -> void:

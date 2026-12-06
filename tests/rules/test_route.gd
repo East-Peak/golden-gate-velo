@@ -55,6 +55,14 @@ func test_surface_in_areas() -> void:
 	assert_eq(r.surface_at(-40.0, 120.0), Surface.Kind.GRASS)
 
 
+func test_a_hole_in_an_area_is_not_that_area() -> void:
+	var areas := [{"kind": "wood", "polygon": [[0, 0], [100, 0], [100, 100], [0, 100]],
+		"holes": [[[40, 40], [60, 40], [60, 60], [40, 60]]]}]
+	var r := Route.from_data([], {"points": [], "cum_dist": [], "drops": []}, areas, Rect2(-50, -50, 200, 200))
+	assert_eq(r.area_kind_at(20.0, 20.0), Surface.Kind.WOOD)
+	assert_eq(r.area_kind_at(50.0, 50.0), Surface.Kind.GRASS, "the clearing")
+
+
 func test_route_progress_is_distance_along_the_route() -> void:
 	var r := _tiny()
 	assert_almost_eq(r.route_progress(50.0, 4.0), 50.0, 0.01)
