@@ -7,10 +7,13 @@ Needs:  Blender 5.x, stdlib and bpy only. Run from the repo root.
 What it does, in order:
   1. Bakes every source mesh into one frame (meters), turns it to face the game's forward and
      measures the source geometry (bottom bracket, axles, head tube, saddle, bars).
-  2. Fits it to data/rider/fit.json where a contact point matters: lowers the saddle, shortens the
-     head tube, moves the cockpit (stem stretch + a vertical squash of the drops) so the hoods and
-     drops land on the fit's grips, and rebuilds the steerer.
-  3. Replaces what decimation would ruin (chain, cassette) with clean geometry, decimates the rest.
+  2. Lowers the saddle to the fit. Deletes the source cockpit (stem, bar, tape, hoods, levers, housings),
+     the triple's chainrings, the bottle with its cap and cage, and the boxy front derailleur cage; trims
+     the rear brake cable to its top-tube run. No source part is scaled or bent.
+  3. Replaces what decimation would ruin (chain, cassette) with clean geometry, decimates the rest, then
+     adds the clean generated parts of bike_parts.py: the cockpit (compact bar, Shimano-style rim-brake
+     hoods with brake and shift blades, 4-bolt stem, spacer, top cap, four housings), 53/39 chainrings
+     and a front derailleur. The hood, drop and tops grips come from the built cockpit.
   4. Splits the result into the nodes the game animates, with origins on their rotation axes.
   5. Writes the glb, a low LOD glb, and the measured joints as road_bike.json.
 Node names avoid the suffix "_wheel": Godot's importer turns any node whose name contains "_wheel" into a
@@ -22,16 +25,15 @@ import bmesh
 import bpy
 import json
 import math
+import os
 import sys
 from mathutils import Matrix, Vector
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import bike_parts  # noqa: E402  (Blender runs this file as a script, so its folder is not on the path)
+
 OUT_DIR = "game/bike/assets"
 FIT_PATH = "data/rider/fit.json"
-BAR_SQUASH = 0.8  # vertical scale of the drops below the bar tops (hood to drop distance)
-HOOD_SQUASH = 0.65  # vertical scale of the hood bodies above HOOD_PIVOT (source hoods stand 28 mm too tall)
-BAR_NARROW = 0.96  # lateral scale of the cockpit: source bars are 435 mm wide, the fit's 400 mm
-HOOD_PIVOT = 0.62  # height above the bottom bracket where the hood body starts
-HEAD_SHORTEN_MAX = 0.046  # most the head tube may lose so the stem can sit lower
 LOD1_TRIS = 1500
 
 # Source material name -> game material name and base color.
@@ -53,10 +55,6 @@ SOURCE_MATERIAL = {
     "Tread_Slick": "rubber", "Alu_Rim": "rim", "Pedal": "black_alloy", "Bottle": "rubber",
     "Decals": "frame_paint",
 }
-
-
-def clamp01(x):
-    return max(0.0, min(1.0, x))
 
 
 # --- scene helpers ----------------------------------------------------------------------------
@@ -300,8 +298,7 @@ def mark_sharp(bm, degrees=35.0):
 
 
 PROTECTED = ("Cable", "Spoke_Black", "Pad", "Steel", "chain", "rubber", "metal")
-NODE_PROTECTED = {"frame": PROTECTED + ("Plastic_Black",), "steer": PROTECTED + ("Plastic_Black",),
-                  "crank": PROTECTED + ("Steel_Dark",)}  # chainring teeth turn to shards when decimated
+NODE_PROTECTED = {"frame": PROTECTED + ("Plastic_Black",)}
 
 
 SMALL_LIMIT = {"pedal_l": 0.0, "pedal_r": 0.0, "frame": 0.03, "steer": 0.04}
@@ -309,10 +306,9 @@ LOD_SMALL = {"frame": 0.07, "steer": 0.07}  # the low LOD drops parts smaller th
 SMALL_ISLAND = 0.05  # meters: islands smaller than this (levers, nipples, bolts) are never decimated
 
 
-LEVER_ISLAND = lambda isl: "Alu_Black" in isl["mats"] and min(abs(isl["lo"].x), abs(isl["hi"].x)) > 0.15  # brake levers
 
 
-def decimate(obj, keep, protected=PROTECTED, keep_island=None, small_limit=SMALL_ISLAND, floor=0.15, drop_small=False):
+def decimate(obj, keep, protected=PROTECTED, small_limit=SMALL_ISLAND, floor=0.15, drop_small=False):
     """Collapse-decimates each (material, big island) group on its own so groups never melt into
     each other and small parts stay intact. keep is the target triangle count for the whole object,
     spent on the unprotected big groups."""
@@ -321,7 +317,7 @@ def decimate(obj, keep, protected=PROTECTED, keep_island=None, small_limit=SMALL
     probe = to_bmesh(obj)
     small = set()
     for isl in islands(probe, obj):
-        if max((isl["hi"] - isl["lo"])[k] for k in range(3)) < small_limit or (keep_island and keep_island(isl)):
+        if max((isl["hi"] - isl["lo"])[k] for k in range(3)) < small_limit:
             small.update(f.index for f in isl["faces"])
     key = {f.index: (f.material_index, f.index in small or names[f.material_index] in protected) for f in probe.faces}
     probe.free()
@@ -355,63 +351,24 @@ def decimate(obj, keep, protected=PROTECTED, keep_island=None, small_limit=SMALL
     from_bmesh(out, obj)
 
 
-# --- measuring the source ------------------------------------------------------------------------
-
-def fit_verts(fr, isl):
-    return [fr.to_fit(v.co) for v in isl["verts"]]
-
-
-def of_side(isls, side, mat, min_x=0.08):
-    out = []
-    for i in isls:
-        if mat in i["mats"] and (i["lo"].x > min_x if side > 0 else i["hi"].x < -min_x):
-            out.append(i)
-    return out
-
-
-def measure_grips(fr, isls, side):
-    """Hood grip: top of the hood 30 mm behind its tip (the game's own hood_front rule). Drop grip:
-    centerline of the lower tape 5 mm behind the front of the bend. Fit coordinates (f, u, s)."""
-    hood = [p for i in of_side(isls, side, "Plastic_Black", 0.15) for p in fit_verts(fr, i)]
-    tip = max(p.x for p in hood)
-    gf = tip - 0.03
-    hood_grip = Vector((gf, max(p.y for p in hood if abs(p.x - gf) < 0.008), side * abs(sum(p.z for p in hood) / len(hood))))
-    tape = [p for i in of_side(isls, side, "Tape", 0.08) for p in fit_verts(fr, i)]
-    low = [p for p in tape if p.y < 0.56]
-    drop_grip = Vector((max(p.x for p in low) - 0.016 - 0.005, min(p.y for p in low) + 0.016,
-                        sum(p.z for p in low) / len(low)))
-    return hood_grip, drop_grip
-
-
-def measure_cockpit(fr, isls):
-    bars = [i for i in isls if i["mats"] == {"Alu_Black"} and 0.62 < fr.to_fit(i["lo"]).y and fr.to_fit(i["hi"]).y < 0.665
-            and i["hi"].x - i["lo"].x > 0.08 and max(abs(i["lo"].x), abs(i["hi"].x)) < 0.1]
-    pts = [p for i in bars for p in fit_verts(fr, i)]
-    bar_c = Vector((sum(p.x for p in pts) / len(pts), (min(p.y for p in pts) + max(p.y for p in pts)) * 0.5, 0.0))
-    stem = [i for i in isls if i["mats"] == {"Alu_Black"} and fr.to_fit(i["lo"]).y > 0.55
-            and fr.to_fit(i["hi"]).y < 0.665 and max(abs(i["lo"].x), abs(i["hi"].x)) < 0.03
-            and fr.to_fit(i["lo"]).x < 0.5]
-    stem_bottom = min(fr.to_fit(i["lo"]).y for i in stem)
-    clamp_top = max(fr.to_fit(i["hi"]).y for i in stem if fr.to_fit(i["hi"]).x < 0.40)
-    return bar_c, stem_bottom, clamp_top
-
-
 # --- the build -----------------------------------------------------------------------------------
 
 def build(meshes, origins, fit, lod=False):
     bb = origins["Crank"]
     fr = Frame(bb)
-    fit_joint = fit["joints_xy"]
-    cockpit = fit["cockpit"]
     log = {}
 
     # ---- frame ------------------------------------------------------------------------------
     road = meshes["Road_Bike"]
     bm = to_bmesh(road)
     isls = islands(bm, road)
+    def within(i, f0, f1, u0, u1, s0, s1):
+        lo, hi = fr.to_fit(i["lo"]), fr.to_fit(i["hi"])
+        return f0 < lo.x and hi.x < f1 and u0 < lo.y and hi.y < u1 and s0 < lo.z and hi.z < s1
+
     gone = [i for i in isls if i["mats"] & {"Bottle", "Decals", "Chain", "Chain_Dark"}
-            or (i["mats"] == {"Alu_Black"} and 0.06 < fr.to_fit(i["lo"]).x and fr.to_fit(i["hi"]).x < 0.30
-                and 0.15 < fr.to_fit(i["lo"]).y and fr.to_fit(i["hi"]).y < 0.40 and max(abs(i["lo"].x), abs(i["hi"].x)) < 0.045)]  # bottle cage
+            or (i["mats"] <= {"Plastic_Black", "Alu_Black"} and within(i, 0.06, 0.26, 0.15, 0.37, -0.045, 0.045))  # bottle cap, cage
+            or (i["mats"] == {"Alu_Black"} and within(i, -0.040, -0.019, 0.105, 0.137, 0.010, 0.054))]  # boxy FD cage
     delete_islands(bm, gone)
     bm.verts.ensure_lookup_table()
     isls = islands(bm, road)
@@ -444,93 +401,50 @@ def build(meshes, origins, fit, lod=False):
         t = (u + bb.z - head_c.z) / head_d.z
         return Vector((0, head_c.y + head_d.y * t, u + bb.z))
 
-    # ---- steer: fork + cockpit --------------------------------------------------------------
+    # ---- steer: the fork and calipers stay; the source cockpit is replaced ----------------------
+    # Everything above the headset (stem, bar, tape, hoods, levers, housings) is deleted here and rebuilt
+    # as clean parts after decimation (bike_parts.py). Kept: where the front housing meets the caliper.
     fork = meshes["Fork"]
     fbm = to_bmesh(fork)
     fisl = islands(fbm, fork)
-    bar_c, stem_bottom, clamp_top = measure_cockpit(fr, fisl)
-    src_grips = {s: measure_grips(fr, fisl, s) for s in (1, -1)}
-    hood_u_src = src_grips[1][0].y
-    drop_u_src = src_grips[1][1].y
-    od = bar_c.y - drop_u_src
-    oh = HOOD_PIVOT + (hood_u_src - HOOD_PIVOT) * HOOD_SQUASH - bar_c.y
-    bar_t = Vector(fit_joint["bar_center"])
-    hood_t = Vector(cockpit["hood_grip_xy"])
-    drop_t = Vector(cockpit["drop_grip_xy"])
-    # How far the bars sit below the fit's bar center: split the hood and drop errors evenly.
-    bar_u_final = (hood_t.y + drop_t.y - oh + BAR_SQUASH * od) * 0.5
-    stem_gap = head_hi_u - 0.003 - HEAD_SHORTEN_MAX - stem_bottom  # lowest the stem may go
-    bar_u_final = max(bar_u_final, bar_c.y + stem_gap)
-    lower = bar_t.y - bar_u_final
-    log.update(bar_lowered_m=lower, src_bar_center=tuple(bar_c), src_hood_u=hood_u_src, src_drop_u=drop_u_src)
-
-    # displacement of the whole cockpit down the steering axis, then the stem stretch to reach f
-    a = (bar_c.y - bar_u_final) / head_d.z
-    shift_axis = -head_d * a  # world-space move down the steering axis
-    f_after_axis = bar_c.x + shift_axis.y
-    stretch = bar_t.x - f_after_axis
-    f0, f1 = 0.395, 0.443
-    k2 = (BAR_SQUASH * od - 0.016) / (od - 0.016)
-
-    def cockpit_move(p, squash, hood=False):
-        f, u, s = p.x, p.y, p.z
-        if hood and u > HOOD_PIVOT:
-            u = HOOD_PIVOT + (u - HOOD_PIVOT) * HOOD_SQUASH
-        if squash:
-            d = bar_c.y - u
-            if d > 0.016:
-                u = bar_c.y - (0.016 + (d - 0.016) * k2)
-        f += stretch * clamp01((f - f0) / (f1 - f0))
-        return Vector((f + shift_axis.y, u + shift_axis.z, s * BAR_NARROW))
-
-    stem_bottom_final = stem_bottom + shift_axis.z
-    # head tube loses the extra stack so the stem sits on it
-    dh = head_hi_u - (stem_bottom_final - 0.003)
-    log["head_tube_shortened_m"] = dh
-
-    for i in fisl:
-        fi_hi = fr.to_fit(i["hi"]).y
-        if i["mats"] == {"Steel"} and fi_hi > 0.45 and max(abs(i["lo"].x), abs(i["hi"].x)) < 0.03:
-            i["drop"] = True
-    drop = [i for i in fisl if i.get("drop")]
-    delete_islands(fbm, drop)
+    front_cable = [i for i in fisl if "Cable" in i["mats"] and len(i["faces"]) > 20]
+    caliper_stop = min((fr.to_fit(v.co) for i in front_cable for v in i["verts"]), key=lambda p: p.y)
+    delete_islands(fbm, [i for i in fisl if "Cable" in i["mats"] or fr.to_fit(i["lo"]).y > 0.47])
     fbm.verts.ensure_lookup_table()
-    fisl = islands(fbm, fork)
-    for i in fisl:
-        lo_u, hi_u = fr.to_fit(i["lo"]).y, fr.to_fit(i["hi"]).y
-        if hi_u < 0.455:
-            continue  # fork blades, crown, dropouts, calipers stay put
-        for v in i["verts"]:
-            p = fr.to_fit(v.co)
-            if "Cable" in i["mats"]:
-                w = clamp01((p.y - 0.45) / 0.13)
-                moved = cockpit_move(p, False)
-                p = p + (moved - p) * w
-            else:
-                p = cockpit_move(p, max(abs(i["lo"].x), abs(i["hi"].x)) > 0.09, i["mats"] == {"Plastic_Black"})
-            v.co = fr.from_fit(p.x, p.y, p.z)
-    clamp_top_final = clamp_top + shift_axis.z
-    # steerer: from just above the crown up to the clamp top, along the head tube axis
-    crown_u = 0.43
-    p0 = axis_at_u(crown_u)
-    p1 = axis_at_u(clamp_top_final)
-    add_cylinder(fbm, fork, "metal", (p0 + p1) * 0.5, p1 - p0, fit["tubes"]["steerer"] * 0.5, (p1 - p0).length, 20)
 
-    # ---- frame: head tube warp and cables ---------------------------------------------------
+    # the headset's top cover (frame) is where the spacer sits
+    cover = [i for i in isls if i["mats"] == {"Alu_Black"} and fr.to_fit(i["lo"]).y > 0.55
+             and max(abs(i["lo"].x), abs(i["hi"].x)) < 0.03 and 0.34 < fr.to_fit(i["lo"]).x < 0.42]
+    cover_top = fr.to_fit(axis_at_u(max(fr.to_fit(i["hi"]).y for i in cover)))
+    stem = bike_parts.stem_geometry(cover_top, Vector((head_d.y, head_d.z, 0.0)))
+
+    # ---- the rear brake cable: keep its run along the top tube, end it at the top tube's front stop ----
+    stop_f = 0.345
     for i in isls:
-        cable_front = "Cable" in i["mats"]
-        for v in i["verts"]:
-            p = fr.to_fit(v.co)
-            if cable_front and p.x > 0.38 and p.y > 0.45:
-                w = clamp01((p.y - 0.45) / 0.13)
-                moved = cockpit_move(p, False)
-                v.co = fr.from_fit(*(p + (moved - p) * w))
-                continue
-            g = clamp01((p.y - head_lo_u - 0.016) / (head_hi_u - head_lo_u - 0.016))
-            lf = clamp01(p.x / 0.33)
-            v.co.z -= dh * g * lf
+        if "Cable" in i["mats"] and fr.to_fit(i["hi"]).x > 0.4:
+            cut = [f for f in i["faces"] if any(fr.to_fit(v.co).x > stop_f for v in f.verts)]
+            bmesh.ops.delete(bm, geom=cut, context="FACES")
+    bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context="VERTS")
+    bm.verts.ensure_lookup_table()
+    isls = islands(bm, road)
+    top_run = [fr.to_fit(v.co) for i in isls if "Cable" in i["mats"] and fr.to_fit(i["hi"]).x > 0.3 for v in i["verts"]]
+    end = [p for p in top_run if p.x > stop_f - 0.006]
+    behind = max(p.x for p in top_run if p.x < stop_f - 0.03)   # the next ring of the straight run
+    back = [p for p in top_run if behind - 0.004 < p.x <= behind]
+    cable_stop = sum(end, Vector()) / len(end)
+    cable_dir = (sum(back, Vector()) / len(back) - cable_stop).normalized()
 
-    saddle_pts = [fr.to_fit(v.co) for i in saddle_isl if "Saddle" in i["mats"] for v in i["verts"]]
+    # ---- the down tube, where the shift housings enter it ----------------------------------------
+    down = [i for i in isls if i["mats"] == {"Paint_Red"} and fr.to_fit(i["lo"]).x < 0.0 and fr.to_fit(i["hi"]).x > 0.4
+            and fr.to_fit(i["hi"]).y > 0.45 and max(abs(i["lo"].x), abs(i["hi"].x)) < 0.03]
+    assert len(down) == 1, "down tube island not found"
+    # a port on each side of the down tube 6 cm below its top end (the ring where it meets the head tube)
+    _, dt_d = fit_line([v.co.copy() for v in down[0]["verts"]])
+    dt_d = Vector((dt_d.y, dt_d.z, 0.0)).normalized()
+    top_ring = [fr.to_fit(v.co) for v in down[0]["verts"] if fr.to_fit(v.co).y > 0.42]
+    dt_top = sum(top_ring, Vector()) / len(top_ring)
+    half = max(abs(p.z) for p in top_ring)
+    ports = {sd: dt_top - dt_d * 0.06 + Vector((0.0, 0.0, sd * (half - 0.002))) for sd in (1, -1)}
 
     # ---- tires ------------------------------------------------------------------------------
     front = meshes["Front_Wheel"]
@@ -571,21 +485,21 @@ def build(meshes, origins, fit, lod=False):
     chain_x = (cog_lo + cog_hi) * 0.5
     ring_c = Vector((0, bb.y, bb.z))
     if not lod:
-        add_chain(bm, road, ring_c, dr["chainring_pitch_radius"] + 0.002, axle_r, 0.036, chain_x)
+        add_chain(bm, road, ring_c, bike_parts.pitch_radius(bike_parts.RINGS[0][0]) + 0.002, axle_r, 0.036, chain_x)
     log["cog_x"] = (cog_lo, cog_hi)
 
     return dict(fr=fr, bb=bb, road=(road, bm, isls), fork=(fork, fbm), rear=(rear, rbm), front=(front, fwbm),
-                head_d=head_d, axis_at_u=axis_at_u, head_hi_u=head_hi_u - dh, head_lo_u=head_lo_u,
-                saddle_pts=saddle_pts, log=log,
-                clamp_top=clamp_top_final, dh=dh)
+                head_d=head_d, axis_at_u=axis_at_u, head_hi_u=head_hi_u, head_lo_u=head_lo_u,
+                saddle_pts=saddle_pts, log=log, stem=stem,
+                anchors=dict(caliper_stop=caliper_stop, cable_stop=cable_stop, cable_dir=cable_dir, ports=ports))
 
 
 
 
 # --- assembling the nodes ------------------------------------------------------------------------
 
-TRIS = {  # per-node triangle targets: (full model, low LOD)
-    "frame": (5800, 380), "steer": (7500, 330), "wheel_front": (2600, 260), "wheel_rear": (3200, 260),
+TRIS = {  # per-node triangle targets for the source parts: (full model, low LOD); generated parts come on top
+    "frame": (5800, 380), "steer": (2800, 330), "wheel_front": (2600, 260), "wheel_rear": (3200, 260),
     "crank": (2200, 120), "pedal_l": (300, 14), "pedal_r": (300, 14),
 }
 
@@ -631,10 +545,7 @@ def run(source, fit_all, lod):
         spindle[name] = Vector(((min(xs) + max(xs)) * 0.5, c.y, c.z))
 
     # measurements, in the final world, before anything is simplified
-    steer_bm = to_bmesh(objs["steer"])
-    fisl = islands(steer_bm, objs["steer"])
-    grips = {s: measure_grips(fr, fisl, s) for s in (1, -1)}
-    steer_bm.free()
+    grips = bike_parts.grip_points(st["stem"]["bar_c"])
     saddle = st["saddle_pts"]
     saddle_f = (min(p.x for p in saddle) + max(p.x for p in saddle)) * 0.5
     saddle_top = Vector((saddle_f, max(p.y for p in saddle if abs(p.x - saddle_f) < 0.012 and abs(p.z) < 0.03), 0.0))
@@ -648,15 +559,31 @@ def run(source, fit_all, lod):
             res = bmesh.ops.create_cube(crank_bm, size=1.0, matrix=m)
             for f in {f for v in res["verts"] for f in v.link_faces}:
                 f.material_index = slot(objs["crank"], "black_alloy")
-        for radius in (0.109, 0.075):
+        for radius in (bike_parts.pitch_radius(t) + 0.0030 for t, _, _ in bike_parts.RINGS):
             add_cylinder(crank_bm, objs["crank"], "black_alloy", Vector((0.039, bb.y, bb.z)), Vector((1, 0, 0)), radius, 0.004, 24)
         from_bmesh(crank_bm, objs["crank"])
 
+    else:  # the source triple's rings go; clean 53/39 rings are added after decimation
+        crank_bm = to_bmesh(objs["crank"])
+        delete_islands(crank_bm, [i for i in islands(crank_bm, objs["crank"]) if "Steel_Dark" in i["mats"]])
+        from_bmesh(crank_bm, objs["crank"])
+
+    def put(p):
+        return fr.from_fit(p.x, p.y, p.z)
+
+    res = 0.0 if lod else 1.0
+    parts = {
+        "steer": lambda b: bike_parts.build_cockpit(b, st["stem"], st["anchors"], res),
+        "crank": None if lod else lambda b: bike_parts.build_chainrings(b, Vector()),
+        "frame": None if lod else lambda b: bike_parts.build_front_derailleur(b, Vector()),
+    }
     for name, obj in objs.items():
         decimate(obj, TRIS[name][1 if lod else 0], () if lod else NODE_PROTECTED.get(name, PROTECTED),
-                 LEVER_ISLAND if name == "steer" else None, LOD_SMALL[name] if lod and name in LOD_SMALL else (0.0 if lod else SMALL_LIMIT.get(name, SMALL_ISLAND)),
+                 LOD_SMALL[name] if lod and name in LOD_SMALL else (0.0 if lod else SMALL_LIMIT.get(name, SMALL_ISLAND)),
                  0.22 if lod and name in LOD_SMALL else (0.01 if lod else 0.15), lod and name in LOD_SMALL)
         bm = to_bmesh(obj)
+        if parts.get(name):
+            parts[name](bike_parts.Builder(bm, obj, put, slot))
         apply_game_materials(bm, obj)
         mark_sharp(bm, 50.0)
         from_bmesh(bm, obj)
@@ -712,8 +639,7 @@ def run(source, fit_all, lod):
         "crank_length": round(abs(spindle["pedal_r"].z - bb.z), 4),
         "pedal_spindle_crank_angle_0": {"right": to_godot(spindle["pedal_r"]), "left": to_godot(spindle["pedal_l"])},
         "saddle_top_center": to_godot(fr.from_fit(*saddle_top)),
-        "hood_grip": {"right": to_godot(fr.from_fit(*grips[1][0])), "left": to_godot(fr.from_fit(*grips[-1][0]))},
-        "drop_grip": {"right": to_godot(fr.from_fit(*grips[1][1])), "left": to_godot(fr.from_fit(*grips[-1][1]))},
+        **{f"{k}_grip": {side: to_godot(put(grips[side][k])) for side in ("right", "left")} for k in ("hood", "drop", "tops")},
         "wheel_outer_radius": round(origins["Rear_Wheel"].z, 4),
         "bb_height": round(bb.z, 4),
         "wheelbase": round(origins["Front_Wheel"].y - origins["Rear_Wheel"].y, 4),
@@ -721,10 +647,12 @@ def run(source, fit_all, lod):
         "fit_frame_bb_relative": {
             "note": "same points in data/rider/fit.json axes: [forward, up, right], origin at the bottom bracket",
             "saddle_top_center": rel(fr.from_fit(*saddle_top)),
-            "hood_grip_right": [round(x, 4) for x in grips[1][0]],
-            "drop_grip_right": [round(x, 4) for x in grips[1][1]],
+            **{f"{k}_grip_right": [round(x, 4) for x in grips["right"][k]] for k in ("hood", "drop", "tops")},
             "rear_axle": rel(origins["Rear_Wheel"]), "front_axle": rel(origins["Front_Wheel"]),
         },
+        "cockpit": {**bike_parts.bar_numbers(), "stem_length": bike_parts.STEM_LENGTH,
+                    "stem_angle_deg": bike_parts.STEM_ANGLE_DEG, "spacer": bike_parts.SPACER,
+                    "bar_center": rel(put(st["stem"]["bar_c"])), "chainrings": [t for t, _, _ in bike_parts.RINGS]},
         "adjustments": st["log"],
     }
     with open(f"{OUT_DIR}/road_bike.json", "w") as fh:
