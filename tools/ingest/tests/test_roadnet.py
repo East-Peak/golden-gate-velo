@@ -119,5 +119,13 @@ def test_ground_anchors_win_over_the_lidar_where_a_node_is_both():
     g, h = flat_grid()
     ground = [way(1, [1, 2], [(-90, 0), (-60, 0)])]
     bridge = way(3, [2, 3], [(-60, 0), (-20, 0)], level="bridge")
-    out = roadnet.solve_structures(g, h, ground, [bridge], deck={2: 99.0, 3: -1.0})
-    assert out.y["3"][0] == pytest.approx(-6.0, abs=0.2) and out.y["3"][1] == pytest.approx(-1.0)
+    out = roadnet.solve_structures(g, h, ground, [bridge], deck={2: 99.0, 3: -3.0})
+    assert out.y["3"][0] == pytest.approx(-6.0, abs=0.2) and out.y["3"][1] == pytest.approx(-3.0)
+
+
+def test_a_lidar_deck_height_that_makes_a_cliff_is_dropped():
+    g, h = flat_grid()
+    ground = [way(1, [1, 2], [(-90, 0), (-60, 0)]), way(2, [5, 6], [(60, 0), (90, 0)])]
+    bridge = way(3, [2, 3, 4, 5], [(-60, 0), (-20, 0), (20, 0), (60, 0)], level="bridge")
+    out = roadnet.solve_structures(g, h, ground, [bridge], deck={3: 40.0})      # the real deck is near -2
+    assert out.y["3"][1] == pytest.approx(-2.0, abs=0.3) and out.unresolved == []

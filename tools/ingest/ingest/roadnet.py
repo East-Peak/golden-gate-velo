@@ -100,6 +100,20 @@ def _components(structures):
     return list(groups.values())
 
 
+MAX_DECK_ROUNDS = 12
+
+
+def _steep_nodes(comp, y) -> set:
+    """Nodes at either end of a segment longer than 5 m that climbs more than MAX_GRADE."""
+    bad = set()
+    for s in comp:
+        for (n1, p1), (n2, p2) in zip(zip(s["node_ids"], s["xz"]), zip(s["node_ids"][1:], s["xz"][1:])):
+            d = np.hypot(p1[0] - p2[0], p1[1] - p2[1])
+            if d > 5.0 and abs(y[n1] - y[n2]) / d > MAX_GRADE:
+                bad |= {n1, n2}
+    return bad
+
+
 def _solve_component(grid, flat, comp, anchors):
     """y per OSM node of one structure: Dirichlet at anchors, weights 1/length along each way."""
     nodes, xz_of = {}, {}
@@ -139,11 +153,17 @@ def solve_structures(grid, flat, ground: list, structures: list, deck: dict | No
     for g in ground:
         for n, p in zip(g["node_ids"], g["xz"]):
             anchors[n] = float(grid.sample(flat, p[0], p[1]))
-    for n, y in (deck or {}).items():
-        anchors.setdefault(n, y)
     out = Solved()
+    ground_nodes = set(anchors)
     for comp in _components(structures):
-        y, problem = _solve_component(grid, flat, comp, anchors)
+        used = {n: y for n, y in (deck or {}).items() if n not in ground_nodes}
+        for _ in range(MAX_DECK_ROUNDS):
+            known = {**{n: y for n, y in anchors.items() if n in ground_nodes}, **used}
+            y, problem = _solve_component(grid, flat, comp, known)
+            bad = _steep_nodes(comp, y) & set(used)
+            if not bad:
+                break
+            used = {n: v for n, v in used.items() if n not in bad}       # a lidar deck that makes a cliff is wrong
         ids = [s["id"] for s in comp]
         if problem:
             out.unresolved.append({"road_ids": ids, "reason": problem})
