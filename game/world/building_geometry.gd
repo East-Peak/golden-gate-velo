@@ -1,8 +1,12 @@
 class_name BuildingGeometry
 extends RefCounted
-## One building as raw triangle arrays, in world x/z with y local to the base (the shader lifts
-## the base with the exaggeration). Two surfaces: walls (window grid UVs) and roofs. Walls run a
-## few meters below the base so a sloping site never shows a gap. Closed meshes get radial
+## One building as raw triangle arrays in world space. Two surfaces: walls (window grid UVs) and roofs.
+## Walls run a few meters below the base so a sloping site never shows a gap.
+## The height rule, for every drawn building (this batch, the tile streamer's, FacadeGeometry's): drawn
+## vertices sit at their true height (base_y + height above the base), UV2.x carries base_y, and the
+## shaders (building, toon, outline hull, facade) add (look_exag - 1) * base_y, so the box stands on the
+## exaggerated ground unstretched. Collider faces (`wall_faces`) are relative to the base: their body is
+## placed at base_y * exaggeration, which puts them where the walls are drawn. Closed meshes get radial
 ## smooth normals in CUSTOM0 for the outline hull.
 ##   wall UV  = (bays along the wall, floors above the base course); UV2 = (base_y, top in floors)
 ##   roof UV2 = (base_y, 0)
@@ -32,6 +36,8 @@ func add(footprint: Array, height_m: float, base_y: float, skirt_m: float, wall_
 		return
 	if _signed_area(pts) < 0.0:
 		pts.reverse()
+	var w0 := walls.verts.size()
+	var r0 := roofs.verts.size()
 	var plan := RoofShape.plan(pts)
 	var kind: String = plan.kind if roof_kind == "auto" else roof_kind
 	var wall_h := height_m
@@ -87,6 +93,8 @@ func add(footprint: Array, height_m: float, base_y: float, skirt_m: float, wall_
 			for k in range(0, ends.size(), 3):
 				walls.tri(ends[k], ends[k + 1], ends[k + 2], wall_color, uv2, mid, true, no2)
 		top_m = wall_h + RoofShape.rise(plan.box.half.y)
+	walls.raise(w0, base_y)
+	roofs.raise(r0, base_y)
 
 
 static func _v(p: Vector2, y: float) -> Vector3:
@@ -143,6 +151,11 @@ class _Surface:
 			uv2s.append(uv2)
 			var r := (v - hull_center).normalized()
 			smooth.append_array([r.x, r.y, r.z, 0.0])
+
+	## Lifts the vertices from index `from` on by `dy` (a building's base, once its shape is built).
+	func raise(from: int, dy: float) -> void:
+		for i in range(from, verts.size()):
+			verts[i].y += dy
 
 	func is_empty() -> bool:
 		return verts.is_empty()

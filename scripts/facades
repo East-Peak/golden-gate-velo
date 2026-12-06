@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# Facade test review (windowed; headless has no renderer): for each block in data/facades/, the game's
+# shots from each reference photo's spot, both curbs and an oblique view, plain boxes and dressed; then the
+# photo-beside-game and before/after sheets and numbers.md. Photos come from Wikimedia Commons and stay out
+# of git.   Usage: scripts/facades [out_dir] [block ...]   (default screenshots/0b/facades, every block)
+cd "$(dirname "$0")/.." || exit 1
+out="screenshots/0b/facades"
+[ -n "$1" ] && [ "${1#*/}" != "$1" ] && { out="$1"; shift; }
+mkdir -p "$out"
+out="$(cd "$out" && pwd)"
+touch "$(cd "$out/../.." && pwd)/.gdignore" 2>/dev/null   # keep Godot from importing the pictures
+blocks=("$@"); [ ${#blocks[@]} -eq 0 ] && blocks=(marina richmond downtown)
+godot --headless --path . --import >/dev/null 2>&1
+for b in "${blocks[@]}"; do
+  godot --path . --resolution 1440x1080 --fixed-fps 60 --disable-vsync --always-on-top -- --place="facades/$b" --facades="$out" >"$out/$b.log" 2>&1
+  grep -E "FACADES|SCRIPT ERROR|SHADER ERROR" "$out/$b.log"
+done
+(cd tools/ingest && uv run python facade_sheets.py "$out" "${blocks[@]}")

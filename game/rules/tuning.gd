@@ -168,6 +168,9 @@ const MIN_BLEND_GAP_MS := 0.5  # the low-speed steering blend always spans at le
 @export_range(3.0, 30.0, 0.5) var corner_pose_lean_deg: float = 8.0
 @export_range(0.02, 0.12, 0.005) var climb_pose_grade: float = 0.05
 @export_range(0.02, 0.5, 0.01) var pose_blend_s: float = 0.25
+## Rule-dressed facades keep their relief (bays, cornices, recessed doors) out to this distance;
+## past it the boxes keep only their painted windows.
+@export_range(100.0, 600.0, 10.0) var facade_detail_m: float = 260.0
 
 @export_group("Rider body")
 ## Settle times of the springs every body motion eases through (about 95 percent there).

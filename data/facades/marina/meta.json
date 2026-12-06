@@ -1,0 +1,77 @@
+{
+ "origin_lat": 37.803172,
+ "origin_lon": -122.443518,
+ "grid": {
+  "cols": 141,
+  "rows": 141,
+  "spacing_m": 3.0,
+  "x0": -210.0,
+  "z0": -210.0
+ },
+ "height_min": 3.31,
+ "height_max": 5.71,
+ "facades": {
+  "key": "marina",
+  "name": "Divisadero Street, Beach to North Point (Marina)",
+  "street": "Divisadero Street",
+  "segment": [
+   [
+    -9.08,
+    -59.83
+   ],
+   [
+    7.61,
+    43.82
+   ]
+  ],
+  "views": [
+   {
+    "name": "beach_south",
+    "photo": "File:Divisadero Street from Beach Street, July 2019.JPG",
+    "x": -11.51,
+    "z": -65.52,
+    "heading_deg": 170.8,
+    "hfov": 63.0
+   }
+  ]
+ },
+ "sources": [
+  {
+   "name": "DataSF Building Footprints (ynuv-fyni)",
+   "license": "PDDL 1.0",
+   "credit": "City and County of San Francisco",
+   "fetched": "2026-12-06"
+  },
+  {
+   "name": "DataSF Assessor Historical Secured Property Tax Rolls (wv5m-vpq2), roll 2025",
+   "license": "PDDL 1.0",
+   "credit": "San Francisco Office of the Assessor-Recorder",
+   "fetched": "2026-12-06"
+  },
+  {
+   "name": "OpenStreetMap via Overpass",
+   "license": "ODbL 1.0",
+   "credit": "(c) OpenStreetMap contributors",
+   "fetched": "2026-12-06"
+  },
+  {
+   "name": "DataSF Street Tree List (tkzw-k3nq)",
+   "license": "PDDL 1.0",
+   "credit": "San Francisco Public Works",
+   "fetched": "2026-12-06"
+  },
+  {
+   "name": "USGS 3DEP elevation (ImageServer)",
+   "license": "public domain",
+   "credit": "U.S. Geological Survey",
+   "fetched": "2026-12-06"
+  }
+ ],
+ "cover": {
+  "cols": 281,
+  "rows": 281,
+  "spacing_m": 1.5,
+  "x0": -210.0,
+  "z0": -210.0
+ }
+}
