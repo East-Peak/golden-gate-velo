@@ -219,13 +219,15 @@ def _fit_tunnel_road(grid, flat, s, ys, out, pinned):
     return [float(v) for v in np.interp(at, t, f)]
 
 
-def solve_structures(grid, flat, ground: list, structures: list, deck: dict | None = None) -> Solved:
+def solve_structures(grid, flat, ground: list, structures: list, deck: dict | None = None,
+                     portal_y: dict | None = None) -> Solved:
     """`deck` is the lidar's deck height at some bridge nodes ({node id: y}); it anchors a structure beside the
     ground roads (which win where a node is both), wherever the lidar saw a clean deck."""
     anchors = {}
     for g in ground:
         for n, p in zip(g["node_ids"], g["xz"]):
             anchors[n] = float(grid.sample(flat, p[0], p[1]))
+    anchors.update(portal_y or {})
     out = Solved()
     ground_nodes = set(anchors)
     for comp in _components(structures):
@@ -297,14 +299,41 @@ def settle_buildings_over_tunnels(grid, raw, roads: list, buildings: list):
 
 
 PORTAL_EASE_M = 20.0
+PORTAL_NEAR_M, PORTAL_FAR_M = 6.0, 14.0
 
 
-def ease_into_portal(xz: np.ndarray, y: np.ndarray, at_end: bool) -> np.ndarray:
+def portal_heights(grid, flat, ground: list, nodes: set) -> dict:
+    """Height of each tunnel portal node on its ground road: the road's own trend (grade capped at MAX_GRADE) carried
+    to the node from 6 and 14 m back. The terrain at the node itself is the hillside cut face, higher than the road."""
+    out = {}
+    for g in ground:
+        xz = np.array(g["xz"], float)
+        for at_end in (False, True):
+            node = g["node_ids"][-1 if at_end else 0]
+            if node not in nodes or node in out:
+                continue
+            pts = xz if at_end else xz[::-1]
+            d = np.concatenate([[0.0], np.cumsum(np.hypot(*np.diff(pts[::-1], axis=0).T))])      # from the node backward
+            back = pts[::-1]
+            if d[-1] < PORTAL_NEAR_M + 1.0:
+                continue
+            far = min(PORTAL_FAR_M, d[-1])
+            at = lambda t: (np.interp(t, d, back[:, 0]), np.interp(t, d, back[:, 1]))
+            y1 = float(grid.sample(flat, *at(PORTAL_NEAR_M)))
+            y2 = float(grid.sample(flat, *at(far)))
+            slope = float(np.clip((y1 - y2) / max(far - PORTAL_NEAR_M, 1.0), -MAX_GRADE, MAX_GRADE))
+            out[node] = y1 + slope * PORTAL_NEAR_M
+    return out
+
+
+def ease_into_portal(xz: np.ndarray, y: np.ndarray, at_end: bool, y_end: float | None = None) -> np.ndarray:
     """Heights of a ground road whose `at_end` (else first) vertex is a tunnel portal: the portal height is kept and
     the road reaches it by a straight ramp over PORTAL_EASE_M, so the cut face does not show as a hop."""
     xz, y = np.asarray(xz, float), np.asarray(y, float).copy()
+    if at_end and y_end is not None:
+        y[-1] = y_end
     if not at_end:
-        return ease_into_portal(xz[::-1], y[::-1], True)[::-1]
+        return ease_into_portal(xz[::-1], y[::-1], True, y_end)[::-1]
     d = np.concatenate([[0.0], np.cumsum(np.hypot(*np.diff(xz, axis=0).T))])
     back = d[-1] - d                                        # distance to the portal
     inside = back < PORTAL_EASE_M
@@ -373,7 +402,9 @@ def build(grid, raw: np.ndarray, ways: list, clip_poly, deck_fn=None):
     structures = [r for r in runs if r["level"] != "ground"]
     flat, _ = flatten.flatten(grid, raw, ground)
     deck = deck_fn([r for r in structures if r["level"] == "bridge"], flat) if deck_fn else None
-    solved = solve_structures(grid, flat, ground, structures, deck)
+    tunnel_nodes = {n for r in structures if r["level"] == "tunnel" for n in r["node_ids"]}
+    portal_y = portal_heights(grid, flat, ground, tunnel_nodes)
+    solved = solve_structures(grid, flat, ground, structures, deck, portal_y)
     ground_nodes = {n for g in ground for n in g["node_ids"]}
     portals = {n for r in structures if r["level"] == "tunnel" for n in r["node_ids"]} & ground_nodes
     roads, vertex_index, ys = [], {}, {}
@@ -385,7 +416,7 @@ def build(grid, raw: np.ndarray, ways: list, clip_poly, deck_fn=None):
                 pts[:, 1] = grid.sample(flat, pts[:, 0], pts[:, 2])
                 for at_end, node in ((False, r["node_ids"][0]), (True, r["node_ids"][-1])):
                     if node in portals:
-                        pts[:, 1] = ease_into_portal(pts[:, [0, 2]], pts[:, 1], at_end)
+                        pts[:, 1] = ease_into_portal(pts[:, [0, 2]], pts[:, 1], at_end, portal_y.get(node))
             else:
                 pts, idx = resample(xz, solved.y[r["id"]], step)
             if np.linalg.norm(np.diff(pts, axis=0), axis=1).max() <= MAX_3D_STEP_M:

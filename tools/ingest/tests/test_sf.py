@@ -32,7 +32,7 @@ def test_format_edges_and_far(place):
 
 def test_roads_joins_and_ground(place):
     seen, levels = check_roads_are_whole_and_complete(place)
-    check_joins(seen)
+    check_joins(seen, cut=place.root.name == "sfcases")
     check_steps_and_ground(seen, place)
     assert levels["ground"] > 50
 
@@ -70,3 +70,22 @@ def test_hard_cases_are_laid_out_and_their_roads_exist():
     for c in cases["cases"]:
         assert all(i in seen for i in c["road_ids"]), c["name"]
         assert len(c["checkpoints"]) >= 3 and c["length_m"] > 100
+
+
+def test_every_checkpoint_agrees_with_the_riding_surface_of_its_road():
+    root = DATA / "sfcases"
+    if not (root / "cases.json").exists():
+        pytest.skip("data/sfcases/cases.json is absent")
+    p = Place(root)
+    seen, _ = check_roads_are_whole_and_complete(p)
+    for c in json.loads((root / "cases.json").read_text())["cases"]:
+        for cp in c["checkpoints"]:
+            pts = np.array([q for rid in c["road_ids"] for q in seen[rid]["points"]])
+            d = np.hypot(pts[:, 0] - cp["x"], pts[:, 2] - cp["z"])
+            i = int(np.argmin(d))
+            assert d[i] < 6.0, (c["name"], cp)
+            y = pts[i, 1] + (0.0 if d[i] < 1e-6 else 0.0)
+            if "y_max" in cp:
+                assert y <= cp["y_max"], (c["name"], cp, y)
+            else:
+                assert abs(y - cp["y"]) <= cp["tol_m"] + 0.04 * d[i], (c["name"], cp, y)

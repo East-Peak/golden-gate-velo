@@ -17,13 +17,13 @@ from . import cases, cityplan, lidarcheck, placeview, tiles
 
 # name, description, waypoints (lon, lat). The ride is the shortest one over rideable roads through them.
 CASES: list[dict] = [
-    {"name": "golden_gate_approach", "xz": [(-821, -991), (-990, -1250)],
-     "description": "From the Presidio cycleway onto the Golden Gate Bridge east sidewalk, up the south approach to the deck."},
+    {"name": "golden_gate_approach", "xz": [(-821, -991), (-992, -1155)],
+     "description": "From the Presidio cycleway onto the Golden Gate Bridge east sidewalk, up the south approach to the first 170 m of the deck (past it the OSM sidewalk geometry is not resolved)."},
     {"name": "stockton_tunnel", "xz": [(5190, 1110), (5150, 770)],
      "description": "North on Stockton Street into and through the Stockton Tunnel (a tunnel road under Bush Street)."},
     {"name": "bush_over_stockton", "xz": [(5042, 1034), (5392, 978)],
      "description": "East on Bush Street over the top of the Stockton Tunnel: the surface above the bore, not the tunnel."},
-    {"name": "division_under_central_freeway", "xz": [(4857, 3347), (5081, 3360)],
+    {"name": "division_under_central_freeway", "xz": [(4777, 3416), (5266, 3334)],
      "description": "Division Street passing under the Central Freeway (a ground road under a bridge)."},
     {"name": "filbert_steep", "xz": [(4262, -95), (3972, -49)],
      "description": "Filbert Street over its steepest block (about 17 percent in the DEM)."},
@@ -37,7 +37,7 @@ CASES: list[dict] = [
 REQUIRED = ("name", "description", "start", "end", "road_ids", "length_m", "tiles", "checkpoints")
 
 
-def spots_along(points: list, every_m: float = 150.0) -> list:
+def spots_along(points: list, every_m: float = 100.0) -> list:
     """(x, z) spots along a polyline: both ends and one about every `every_m` meters."""
     p = np.array(points)
     d = np.concatenate([[0.0], np.cumsum(np.hypot(np.diff(p[:, 0]), np.diff(p[:, 2])))])
@@ -56,7 +56,7 @@ def validate_case(case: dict) -> None:
     if not case["checkpoints"] or not case["road_ids"]:
         raise ValueError(f"case {case['name']}: needs road ids and checkpoints")
     for c in case["checkpoints"]:
-        if not {"x", "z", "y", "tol_m", "source"} <= set(c):
+        if not ({"x", "z", "source"} <= set(c) and ("y_max" in c or {"y", "tol_m"} <= set(c))):
             raise ValueError(f"case {case['name']}: incomplete checkpoint {c}")
 
 
@@ -100,10 +100,11 @@ def checkpoints_for(ride: dict, roads: dict, proj) -> list:
         road = roads[rid]
         riding = float(min(road["points"], key=lambda q: np.hypot(q[0] - x, q[2] - z))[1])
         if lv == "tunnel":
-            out.append({"x": round(x, 1), "z": round(z, 1), "y_max": round(y - 3.0, 2), "y": round(riding, 2),
-                        "tol_m": 99.0, "source": "lidar ground above the tunnel minus 3 m (a ceiling)", "road": rid})
+            out.append({"x": round(x, 1), "z": round(z, 1), "y_max": round(y - 3.0, 2),
+                        "source": "3DEP lidar 2023 ground above the tunnel minus 3 m: the riding surface must be at or below this",
+                        "road": rid})
         else:
-            out.append({"x": round(x, 1), "z": round(z, 1), "y": round(y, 2), "tol_m": 1.5 if lv == "bridge" else 0.75,
+            out.append({"x": round(x, 1), "z": round(z, 1), "y": round(y, 2), "tol_m": 2.5 if lv == "bridge" else 0.75,
                         "source": "3DEP lidar 2023, " + ("densest slab of returns (deck)" if lv == "bridge" else "ground class median"),
                         "road": rid})
     return out

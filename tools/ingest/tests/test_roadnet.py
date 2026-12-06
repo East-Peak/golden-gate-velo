@@ -220,3 +220,21 @@ def test_a_bridge_and_a_tunnel_that_meet_share_the_height_at_the_meeting_node():
     tunnel = way(4, [4, 5, 6, 8], [(20, 0), (60, 0), (90, 0), (120, 0)], level="tunnel")
     out = roadnet.solve_structures(g, h, ground, [bridge, tunnel])
     assert out.y["3"][-1] == pytest.approx(out.y["4"][0])
+
+
+def test_a_portal_takes_the_height_the_road_was_climbing_toward_not_the_cut_face():
+    g, h = flat_grid()                                         # a 10 percent slope toward the east; flat = h
+    ground = [way(1, [1, 2], [(0, 0), (40, 0)])]               # y = 0.1 x: 0 to 4 at the node
+    h2 = h.copy()
+    X, Z = g.cell_xz()
+    h2[X > 38] += 3.0                                          # the hillside rises at the mouth
+    py = roadnet.portal_heights(g, h2, ground, {2})
+    assert py[2] == pytest.approx(4.0, abs=0.35)               # the trend of the road, not +3 m of cut face
+
+
+def test_ease_into_portal_can_end_at_a_given_height():
+    xz = np.array([[x, 0.0] for x in range(0, 41, 4)], float)
+    y = np.linspace(0.0, 4.0, len(xz))
+    y[-1] = 7.0
+    out = roadnet.ease_into_portal(xz, y, at_end=True, y_end=4.0)
+    assert out[-1] == 4.0 and np.max(np.abs(np.diff(out)) / 4.0) <= 0.2
