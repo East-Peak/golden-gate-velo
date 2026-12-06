@@ -10,3 +10,4 @@ var z: float
 var dist: float
 var heading: float
 var half_width: float
+var level: String = "ground"  # ground, bridge or tunnel

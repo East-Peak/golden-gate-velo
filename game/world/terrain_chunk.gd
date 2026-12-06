@@ -15,6 +15,19 @@ static var _index_cache := {}
 
 
 static func build_mesh(hf: HeightField, col0: int, row0: int, cells_x: int, cells_z: int, step: int = 1) -> ArrayMesh:
+	return to_mesh(build_arrays(hf, col0, row0, cells_x, cells_z, step))
+
+
+static func to_mesh(arrays: Array) -> ArrayMesh:
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return mesh
+
+
+## The chunk's surface arrays (no resource made, so a worker thread may build them). `hide`, if
+## given, is called (x, z, y) per vertex; a triangle touching a hidden vertex is left out (the
+## ground at a tunnel mouth).
+static func build_arrays(hf: HeightField, col0: int, row0: int, cells_x: int, cells_z: int, step: int = 1, hide: Callable = Callable()) -> Array:
 	var nx := cells_x / step + 1
 	var nz := cells_z / step + 1
 	var skirt_n := 2 * (nx + nz)
@@ -55,14 +68,32 @@ static func build_mesh(hf: HeightField, col0: int, row0: int, cells_x: int, cell
 		verts[s + e] = Vector3(v.x, v.y - SKIRT_M, v.z)
 		normals[s + e] = normals[edge[e]]
 	var indices := _indices(nx, nz, edge.size())
+	if hide.is_valid():
+		indices = _without_hidden(indices, verts, hide)
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = verts
 	arrays[Mesh.ARRAY_NORMAL] = normals
 	arrays[Mesh.ARRAY_INDEX] = indices
-	var mesh := ArrayMesh.new()
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	return mesh
+	return arrays
+
+
+static func _without_hidden(indices: PackedInt32Array, verts: PackedVector3Array, hide: Callable) -> PackedInt32Array:
+	var hidden := PackedByteArray()
+	hidden.resize(verts.size())
+	var any := false
+	for k in verts.size():
+		var v := verts[k]
+		if hide.call(v.x, v.z, v.y):
+			hidden[k] = 1
+			any = true
+	if not any:
+		return indices
+	var out := PackedInt32Array()
+	for k in range(0, indices.size(), 3):
+		if hidden[indices[k]] == 0 and hidden[indices[k + 1]] == 0 and hidden[indices[k + 2]] == 0:
+			out.append_array([indices[k], indices[k + 1], indices[k + 2]])
+	return out
 
 
 ## One mesh from several chunk meshes (vertices, normals, triangles), so a block of chunks is one draw.
