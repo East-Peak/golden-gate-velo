@@ -14,6 +14,8 @@ const FOLIAGE_TRANSLUCENCY := 0.45
 const TREE_SHADE_FILL := 2.2
 ## Tree outlines vanish this close to the camera (a chase camera can sit inside a canopy).
 const TREE_HULL_NEAR_CUT_M := 12.0
+## Trunk outlines are this share of the world's line width.
+const TREE_HULL_WIDTH := 0.6
 
 static var _cache := {}
 
@@ -65,7 +67,8 @@ static func vertex_color_material(exag_mode: int = EXAG_NONE, outlined: bool = f
 
 
 ## Instanced trees: color from the mesh UVs tinted per instance, lifted with the exaggeration,
-## sun glowing through the shaded side. `outlined` adds the hull (near models only).
+## sun glowing through the shaded side. `outlined` adds the hull (near models only) around the
+## trunks and limbs; foliage is left to the post pass's edges.
 static func tree_material(outlined: bool) -> Material:
 	var key := "tree%s" % outlined
 	if not _cache.has(key):
@@ -78,6 +81,8 @@ static func tree_material(outlined: bool) -> Material:
 		if outlined:
 			m.next_pass = hull(true, EXAG_INSTANCE).duplicate()
 			m.next_pass.set_shader_parameter("near_cut_m", TREE_HULL_NEAR_CUT_M)
+			m.next_pass.set_shader_parameter("skip_foliage", true)
+			m.next_pass.set_shader_parameter("width_scale", TREE_HULL_WIDTH)
 		_cache[key] = m
 	return _cache[key]
 

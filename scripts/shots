@@ -2,6 +2,7 @@
 # Windowed (not --headless: headless has no renderer) scripted run that saves review screenshots.
 # Usage: scripts/shots [out_dir] [--place=name]        scripted ride shots (default out_dir: screenshots/)
 #        scripts/shots --tour [out_dir] [--only=a,b]   fixed cameras at real viewpoints + contact sheet
+#        scripts/shots --trees [out_dir]               every tree model at each level of detail + contact sheet
 # The window stays on top: macOS stops drawing a covered window and the run would stall. Godot's
 # output goes to <out_dir>/run.log (piping it into a filter can hang the run); STATS lines are
 # echoed when it ends.
@@ -15,6 +16,16 @@ if [ "$1" = "--tour" ]; then
   rm -f "$out"/[0-9][0-9]_*.png
   godot --path . --resolution 1440x900 --fixed-fps 60 --disable-vsync --always-on-top -- --tour="$out" "$@" >"$out/run.log" 2>&1
   grep -E "STATS|TOUR saved|SCRIPT ERROR" "$out/run.log"
+  python3 scripts/contact_sheet.py "$out"
+  exit 0
+fi
+if [ "$1" = "--trees" ]; then
+  shift
+  out="${1:-screenshots/trees}"
+  mkdir -p "$out"
+  rm -f "$out"/[0-9][0-9]_*.png
+  godot --path . --resolution 1440x900 --always-on-top -- --trees="$out" >"$out/run.log" 2>&1
+  grep -E "TREES saved|SCRIPT ERROR" "$out/run.log"
   python3 scripts/contact_sheet.py "$out"
   exit 0
 fi
