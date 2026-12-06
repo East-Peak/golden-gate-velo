@@ -63,7 +63,7 @@ func _switch(route: Route, hf: HeightField, p: Vector2, fwd: Vector2) -> Variant
 		for node: int in nodes:
 			var end := _end_at(r, node)
 			if end >= 0:
-				ends[node] = _past_end(r, end, p)
+				ends[node] = past_end(r, end, p)
 	else:
 		for hit in route.structures_within(p.x, p.y, JOIN_RADIUS_M + 30.0):
 			_near_joins(route.road(hit.road_id), p, nodes)
@@ -83,7 +83,7 @@ func _switch(route: Route, hf: HeightField, p: Vector2, fwd: Vector2) -> Variant
 					continue
 			elif not _passed_into(c, node, p, fwd):
 				continue
-			if not ground and (_past_end(c, 0, p) or _past_end(c, c.points.size() - 1, p)):
+			if not ground and (past_end(c, 0, p) or past_end(c, c.points.size() - 1, p)):
 				continue  # beyond the structure's own ends: it is not under or over the bike there
 			var proj := project(c, p)
 			if (proj.dist > cur_dist and not ends.has(node)) or (not ground and proj.dist > float(c.width_m) * 0.5):
@@ -104,7 +104,7 @@ static func _end_at(road: Dictionary, node: int) -> int:
 
 
 ## Whether p lies past the road's end at point index `end`, along the road's own line there.
-static func _past_end(road: Dictionary, end: int, p: Vector2) -> bool:
+static func past_end(road: Dictionary, end: int, p: Vector2) -> bool:
 	var pts: Array = road.points
 	var inner := 1 if end == 0 else end - 1
 	var at := Vector2(pts[end][0], pts[end][2])

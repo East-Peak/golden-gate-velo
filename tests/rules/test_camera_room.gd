@@ -55,3 +55,16 @@ func test_on_a_bridge_the_camera_stays_above_the_deck() -> void:
 	r.add_road({"id": "b", "kind": "secondary", "width_m": 8.0, "points": [[0, 40, 300], [100, 40, 300]], "level": "bridge", "layer": 1, "rideable": true, "joins": []})
 	var room := CameraRoom.bounds(r, _hill(), Vector2(50.0, 300.0), 40.0, CLEAR, MIN, GAP, 40.0)
 	assert_almost_eq(room.x, 40.5, 0.0001)
+
+
+func test_a_camera_swung_out_through_a_bore_wall_is_brought_back_inside_it() -> void:
+	var inside := 4.0 - TunnelCut.WALL_M - GAP
+	var p := CameraRoom.within_bore(_route(), "t", Vector2(40.0, 6.0), GAP)
+	assert_almost_eq(p.x, 40.0, 0.0001)
+	assert_almost_eq(p.y, inside, 0.0001, "inside the wall by the clearance")
+	assert_eq(CameraRoom.within_bore(_route(), "t", Vector2(40.0, -1.0), GAP), Vector2(40.0, -1.0), "already inside")
+
+
+func test_behind_a_mouth_or_with_the_rider_not_in_a_tunnel_the_camera_goes_where_it_likes() -> void:
+	assert_eq(CameraRoom.within_bore(_route(), "t", Vector2(-4.0, 6.0), GAP), Vector2(-4.0, 6.0), "out in the open behind the mouth")
+	assert_eq(CameraRoom.within_bore(_route(), "", Vector2(40.0, 6.0), GAP), Vector2(40.0, 6.0), "the rider is on the ground")

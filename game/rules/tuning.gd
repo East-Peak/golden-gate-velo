@@ -95,6 +95,47 @@ const MIN_BLEND_GAP_MS := 0.5  # the low-speed steering blend always spans at le
 @export_range(0.0, 1.0, 0.01) var cam_lateral_shift_m: float = 0.3
 @export_range(0.1, 2.0, 0.05) var cam_clearance_m: float = 0.6
 
+@export_group("Look around")
+## Mouse and right stick swing the view around the rider; it holds a moment after the last input,
+## then eases back behind the bike. Yaw goes fully around; pitch has these limits.
+@export_range(0.02, 0.5, 0.01) var look_mouse_deg_per_px: float = 0.12
+@export_range(30.0, 400.0, 5.0) var look_stick_dps: float = 150.0
+@export_range(0.0, 80.0, 1.0) var look_pitch_up_deg: float = 35.0
+@export_range(0.0, 80.0, 1.0) var look_pitch_down_deg: float = 40.0
+@export_range(0.0, 5.0, 0.05) var look_hold_s: float = 1.0
+@export_range(0.02, 0.5, 0.01) var look_follow_settle_s: float = 0.10
+@export_range(0.2, 3.0, 0.05) var look_return_settle_s: float = 0.9
+## Q and E glance over a shoulder while held; B looks behind. A glance is brief, so it settles quicker.
+@export_range(60.0, 180.0, 1.0) var look_glance_deg: float = 110.0
+@export_range(0.1, 1.5, 0.05) var look_glance_settle_s: float = 0.4
+@export_range(0.1, 2.0, 0.05) var look_behind_settle_s: float = 0.65
+## The view orbits the base of the rider's head, wherever the pose and the lean put it.
+## The rider's eyes, ahead of and above that point (in the bike's frame). A view fixed to the bike (the bars) moves its eye
+## there over look_collapse_deg of turn.
+@export_range(0.0, 0.3, 0.01) var look_eye_forward_m: float = 0.16
+@export_range(0.0, 0.3, 0.01) var look_eye_up_m: float = 0.16
+@export_range(0.02, 0.25, 0.01) var look_eye_near_m: float = 0.15
+@export_range(5.0, 120.0, 1.0) var look_collapse_deg: float = 40.0
+
+@export_group("Views")
+## V steps chase, close, bars. The chase view is the Camera numbers above; each other view's own
+## numbers are here, and a change between views eases over view_settle_s.
+@export_range(0.1, 2.0, 0.05) var view_settle_s: float = 0.7
+@export_range(1.0, 8.0, 0.1) var view_close_distance_m: float = 1.5
+@export_range(0.3, 3.0, 0.05) var view_close_height_m: float = 0.8
+@export_range(0.2, 2.0, 0.05) var view_close_look_height_m: float = 0.85
+@export_range(0.0, 20.0, 0.5) var view_close_fov_add_deg: float = 6.0
+## How far ahead of the bike's middle the bars camera sits, how high, and how far it looks down.
+@export_range(0.0, 1.0, 0.01) var view_bars_ahead_m: float = 0.3
+@export_range(0.8, 2.0, 0.01) var view_bars_height_m: float = 1.08
+@export_range(0.0, 45.0, 0.5) var view_bars_pitch_down_deg: float = 27.0
+@export_range(0.0, 30.0, 0.5) var view_bars_fov_add_deg: float = 14.0
+## The bars camera is fixed to the bike: it rolls with this share of the lean (up to the cap) and sits
+## over the leaned stem. Its near plane is close, so the bar tops and stem just below it are not cut.
+@export_range(0.0, 1.0, 0.01) var view_bars_roll_fraction: float = 0.5
+@export_range(0.0, 40.0, 0.5) var view_bars_roll_max_deg: float = 18.0
+@export_range(0.02, 0.25, 0.01) var view_bars_near_m: float = 0.06
+
 @export_group("Look")
 ## Picture only: scales displayed heights of terrain, roads, bases and the bike. Effort keeps the true grade.
 @export_range(1.0, 1.5, 0.01) var terrain_exaggeration: float = 1.2
@@ -146,6 +187,15 @@ const MIN_BLEND_GAP_MS := 0.5  # the low-speed steering blend always spans at le
 ## The head looks this many seconds of turn rate into a corner, up to the max.
 @export_range(0.0, 1.5, 0.01) var head_turn_s: float = 0.5
 @export_range(0.0, 45.0, 0.5) var head_turn_max_deg: float = 25.0
+## Looking around turns the rider's head (and a little neck and upper back) with the view, up to
+## these limits; hands and feet stay where they are.
+@export_range(30.0, 130.0, 1.0) var head_look_yaw_max_deg: float = 100.0
+@export_range(0.0, 0.6, 0.01) var head_look_neck_share: float = 0.25
+@export_range(0.0, 0.4, 0.01) var head_look_spine_share: float = 0.12
+@export_range(0.0, 60.0, 1.0) var head_look_pitch_up_deg: float = 30.0
+@export_range(0.0, 60.0, 1.0) var head_look_pitch_down_deg: float = 25.0
+@export_range(0.0, 1.0, 0.01) var head_look_pitch_neck_share: float = 0.35
+@export_range(0.05, 1.0, 0.01) var head_look_settle_s: float = 0.25
 ## Stand on climbs steeper than this grade.
 @export_range(0.04, 0.2, 0.005) var stand_grade: float = 0.08
 ## Bike roll each way under a standing rider, in time with the stroke.

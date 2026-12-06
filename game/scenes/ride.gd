@@ -5,6 +5,8 @@ extends Node3D
 ##   --seam=<dir>     ride a tiled place across tile seams at speed, write the evidence there, quit
 ##   --shots=<dir>    drive the bike with scripted input and save screenshots there, then quit
 ##   --rider=<variant>  body variant from the fit file (default road_racer)
+##   --camtrace=<file>  with --autopilot: write the camera's transform each frame (regression evidence), quit
+##   --camreview=<dir>  windowed: look-around camera review pictures and measurements, quit
 ##   --autopilot      ride one lap headless-friendly through the real input actions, report, quit
 ##   --bench          windowed: hold each drop point and a high view with vsync off, print fps, quit
 ##   --sliders=<dir>  windowed: move every Look slider at runtime, report which change the picture, check the sun disc
@@ -28,7 +30,7 @@ var args := {}
 
 func _ready() -> void:
 	args = _parse_args()
-	var scripted := args.has("shots") or args.has("autopilot") or args.has("tour") or args.has("bench") or args.has("sliders") or args.has("trees") or args.has("accuracy") or args.has("seam")
+	var scripted := args.has("shots") or args.has("autopilot") or args.has("tour") or args.has("bench") or args.has("sliders") or args.has("trees") or args.has("accuracy") or args.has("seam") or args.has("camreview")
 	if not scripted:
 		tuning.load_json(USER_TUNING)
 	for key in args:  # --t_<tuning name>=<value> overrides one tuning number (look experiments)
@@ -64,6 +66,7 @@ func _ready() -> void:
 	camera = ChaseCamera.new()
 	add_child(camera)
 	camera.setup(tuning, world, bike)
+	camera.accept_mouse = not scripted
 	world.look_rig.attach_post(camera)
 	bike.set_physics_process(false)  # the ride starts when the card goes, not while it is up
 	for i in PREWARM_FRAMES:  # draw the opening view under the card: its shaders and uploads are paid here
@@ -85,6 +88,7 @@ func _ready() -> void:
 	var credits := CreditsPanel.new()
 	add_child(credits)
 	credits.toggled.connect(_on_credits_toggled)
+	camera.look_blocked = func() -> bool: return panel.visible or credits.visible
 	if args.has("shots"):
 		add_child(ShotsDriver.new().configured(self, args.shots))
 	elif args.has("tour"):
@@ -95,12 +99,16 @@ func _ready() -> void:
 		add_child(TreeSheetDriver.new().configured(self, str(args.trees)))
 	elif args.has("sliders"):
 		add_child(SliderDriver.new().configured(self, str(args.sliders)))
+	elif args.has("camreview"):
+		add_child(CameraReviewDriver.new().configured(self, str(args.camreview)))
 	elif args.has("accuracy"):
 		add_child(AccuracyDriver.new().configured(self, str(args.accuracy)))
 	elif args.has("seam"):
 		add_child(SeamDriver.new().configured(self, str(args.seam)))
 	elif args.has("autopilot"):
 		add_child(AutopilotDriver.new().configured(self))
+	if args.has("camtrace"):
+		add_child(CameraTraceDriver.new().configured(self, str(args.camtrace)))
 
 
 func _physics_process(dt: float) -> void:
@@ -126,6 +134,8 @@ func _on_credits_toggled(open: bool) -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:
 		TuningPanel.release_riding_inputs()
+		if camera != null:
+			camera.free_mouse()
 
 
 func _start_on_route(length: float) -> void:

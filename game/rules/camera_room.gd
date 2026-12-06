@@ -22,3 +22,21 @@ static func bounds(route: Route, hf: HeightField, p: Vector2, rider_y: float, cl
 			var ceiling := lerpf(ceilings[at.segment], ceilings[at.segment + 1], at.t)
 			return Vector2(floor_y + clearance, ceiling - clearance)
 	return Vector2(maxf(hf.height_at(p.x, p.y), deck_y) + clearance, INF)
+
+
+## The camera's ground position kept inside the bore of the tunnel the rider is in (tunnel_id, ""
+## for none): between the mouths it may not swing out through a wall (the look-around turns it
+## about the rider's head), so it is brought back inside the walls by the clearance. Behind or past
+## a mouth it is out in the open and stays where it is.
+static func within_bore(route: Route, tunnel_id: String, p: Vector2, clearance: float) -> Vector2:
+	if tunnel_id == "" or not route.has_road(tunnel_id):
+		return p
+	var road := route.road(tunnel_id)
+	if Route.level_of(road) != "tunnel" or RoadSurface.past_end(road, 0, p) or RoadSurface.past_end(road, road.points.size() - 1, p):
+		return p
+	var at := RoadSurface.project(road, p)
+	var limit := float(road.width_m) * 0.5 - TunnelCut.WALL_M - clearance
+	if at.dist <= limit:
+		return p
+	var q: Vector2 = at.point
+	return q + (p - q).normalized() * limit
