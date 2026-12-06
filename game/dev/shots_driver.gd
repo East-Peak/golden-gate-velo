@@ -20,16 +20,16 @@ const SCENES := [
 const RIDER_SCENES := [
 	{"name": "hoods_crank000", "speed": 9.0, "crank": 0.0, "pedal": true, "views": ["side"]},
 	{"name": "hoods_crank090", "speed": 9.0, "crank": 0.5 * PI, "pedal": true, "views": ["side"]},
-	{"name": "hoods_crank180", "speed": 9.0, "crank": PI, "pedal": true, "views": ["side", "rear34", "hands", "feet"]},
-	{"name": "hoods_crank270", "speed": 9.0, "crank": 1.5 * PI, "pedal": true, "views": ["side", "front34"]},
-	{"name": "climb_tops", "speed": 5.0, "crank": 0.3, "pedal": true, "grade": 0.06, "views": ["side"]},
+	{"name": "hoods_crank180", "speed": 9.0, "crank": PI, "pedal": true, "views": ["side", "rear34", "hands", "hands_side", "feet"]},
+	{"name": "hoods_crank270", "speed": 9.0, "crank": 1.5 * PI, "pedal": true, "views": ["side", "front34", "feet"]},
+	{"name": "climb_tops", "speed": 5.0, "crank": 0.3, "pedal": true, "grade": 0.06, "views": ["side", "hands", "hands_side"]},
 	{"name": "tuck_descend", "speed": 16.0, "crank": 0.0, "grade": -0.06, "views": ["side", "front34", "hands"]},
-	{"name": "drops_corner_exit", "speed": 9.0, "lean": 0.2, "yaw": 0.3, "crank": PI, "views": ["side", "hands"]},
+	{"name": "drops_corner_exit", "speed": 9.0, "lean": 0.2, "yaw": 0.3, "crank": PI, "views": ["side", "hands", "hands_side"]},
 	{"name": "corner_left", "speed": 10.0, "lean": -0.6, "yaw": -0.9, "crank": 0.0, "views": ["rear", "front"]},
 	{"name": "corner_right", "speed": 10.0, "lean": 0.6, "yaw": 0.9, "crank": 0.0, "views": ["rear", "front", "side"]},
 	{"name": "sprint_rock", "speed": 12.0, "crank": 1.5 * PI, "pedal": true, "sprint": true, "views": ["front", "rear34", "side"]},
 	{"name": "stand_climb", "speed": 4.0, "crank": 0.5 * PI, "pedal": true, "grade": 0.1, "views": ["side", "rear"]},
-	{"name": "stopped", "speed": 0.0, "crank": 0.0, "views": ["rear34", "side", "front"]},
+	{"name": "stopped", "speed": 0.0, "crank": 0.0, "views": ["rear34", "side", "front", "feet"]},
 	{"name": "walk_back", "speed": -0.8, "crank": 0.0, "views": ["rear34", "side"]},
 ]
 const SETTLE_FRAMES := 180
@@ -169,11 +169,14 @@ func _view(bike: BikeController, view: String) -> Transform3D:
 		"front34":
 			eye = origin + forward * 2.2 + right * 1.5 + Vector3(0, 0.3, 0)
 		"hands":  # close on the cockpit from in front and to the right
-			origin = bike.global_position + forward * 0.5 + Vector3(0, 0.95, 0)
-			eye = origin + forward * 0.5 + right * 0.6 + Vector3(0, 0.25, 0)
+			origin = bike.global_position + forward * 0.45 + right * 0.15 + Vector3(0, 0.88, 0)
+			eye = origin + forward * 0.35 + right * 0.45 + Vector3(0, 0.15, 0)
+		"hands_side":  # the right hand from outside, level with the bar
+			origin = bike.global_position + forward * 0.45 + right * 0.2 + Vector3(0, 0.85, 0)
+			eye = origin + right * 0.6 + Vector3(0, 0.05, 0)
 		"feet":  # close on the drivetrain side
-			origin = bike.global_position + Vector3(0, 0.35, 0)
-			eye = origin + right * 1.1 + forward * 0.2 + Vector3(0, 0.15, 0)
+			origin = bike.global_position + Vector3(0, 0.3, 0.09)
+			eye = origin + right * 0.75 + forward * 0.15 + Vector3(0, 0.1, 0)
 		_:
 			eye = origin - forward * 2.2 + right * 1.5 + Vector3(0, 0.45, 0)
 	return Transform3D(Basis.looking_at(origin - eye, Vector3.UP), eye)

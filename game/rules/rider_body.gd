@@ -15,17 +15,21 @@ const STANDING_POSES := ["out_of_saddle_climb", "sprint_standing"]
 const GRIP_KINDS := ["hood", "drop", "tops", "tuck"]
 const SIDES := {"l": -1.0, "r": 1.0}
 const SPINE := ["pelvis", "spine_01", "spine_02", "spine_03"]
-## Share of the trunk's forward pitch each spine bone takes, pelvis first: most of it rolls the
-## pelvis forward (a flat lower back), the rest rounds the upper back a little.
-const SPINE_SHARE := [0.55, 0.12, 0.13, 0.2]
+## Share of the trunk's forward pitch each spine bone adds, pelvis first: most of it rolls the
+## pelvis forward (a flat lower back), the rest rounds the upper back; the shares add to more than
+## one so the chest curls on past the hip-to-shoulder line, a racer's gently rounded back.
+const SPINE_SHARE := [0.6, 0.15, 0.2, 0.2]
 const PITCH_RANGE := Vector2(0.15, 1.45)  # radians forward of upright the trunk may take
 const PITCH_STEPS := 14  # 1.3 rad / 2^14: well under a tenth of a degree
 ## The rest skeleton's arms are shorter for its trunk than the fit's body; the forearm and hand
 ## bones are moved out this much so the fit's riding positions close with bent elbows.
 const ARM_LENGTH_SCALE := 1.1
-const READY_CRANK := 1.25 * PI  # stopped: right pedal forward and up, ready to push off
+const READY_CRANK := PI * 4.0 / 3.0  # stopped: right pedal up at about 2 o'clock, ready to push off
 const WALK_SPEED_MS := -0.05  # slower than this (backward) is walking the bike
 const POLE_DIST := 0.5
+const NECK_SHARE := 0.3  # the neck follows the back; the head does most of the looking up
+const TUCK_ELBOW_IN := 0.8  # share of the elbows' outward bend taken away in a tuck
+const TUCK_KNEE_IN := 0.12  # radians: knees in against the top tube in a tuck
 const BAR_IN_PALM := 0.02  # the bar's center sits this far on the palm side of the knuckles
 const STOP_FOOT_AHEAD_M := 0.05
 const STOP_HIP_AHEAD_M := 0.03
@@ -42,7 +46,7 @@ const CLIMB_EFFORT_PER_GRADE := 6.0
 ## Hand directions (wrist to knuckles) and palm normals for the right hand on each grip, fit axes.
 const HAND_FRAME := {
 	"hood": [Vector3(1.0, -0.35, -0.15), Vector3(0.0, -0.35, -1.0)],
-	"drop": [Vector3(0.75, -0.65, -0.05), Vector3(0.1, 0.0, -1.0)],
+	"drop": [Vector3(0.95, -0.3, -0.05), Vector3(0.1, 0.15, -1.0)],
 	"tops": [Vector3(0.85, -0.2, -0.45), Vector3(0.0, -1.0, 0.0)],
 	"tuck": [Vector3(0.9, 0.0, -0.4), Vector3(0.0, -1.0, 0.0)],
 }
@@ -55,6 +59,7 @@ var forearm: float
 var ankle_height: float
 var pose_name := "hoods_cruise"
 var feet_down := false
+var _tuck := 0.0  # weight of the tuck in the current solve
 var walking := false
 
 var _fit: RiderFit
@@ -148,6 +153,7 @@ func advance(state: BikeState, pedaling: bool, sprinting: bool, grade: float, cr
 ## knee_pole_l/r, elbow_pole_l/r), rotations (foot_l/r, hand_l/r) and bones {name: rotation}.
 func solve(contacts: Dictionary) -> Dictionary:
 	var w := _normalized_weights()
+	_tuck = w.aero_tuck
 	var out := {}
 	var grips := {}
 	var hand_dirs := {}
@@ -164,10 +170,10 @@ func solve(contacts: Dictionary) -> Dictionary:
 		var p: Dictionary = _poses[name]
 		var k: float = w[name]
 		if name in STANDING_POSES:
-			hip += k * (upright * _fp2(p.hip))
+			hip += k * _standing_hip(upright)
 		else:
 			hip += k * (saddle * _fp2(p.hip - sit))
-		flex += k * deg_to_rad(p.elbow_flexion_deg)
+		flex += k * deg_to_rad(p.elbow_flexion_deg + _t.elbow_relax_deg)
 		gaze += k * deg_to_rad(90.0 - p.torso_deg - p.neck_ext_deg)
 		var kind := _fit.grip_kind(name)
 		for side in SIDES:
@@ -237,7 +243,7 @@ func _solve_torso(out: Dictionary, hip: Vector3, wrists: Dictionary, flex: float
 	for i in PITCH_STEPS:  # bisection: bending forward brings the shoulders toward the hands
 		var mid := (lo + hi) * 0.5
 		var chain := _chain(hip, mid, 0.0, 0.0)
-		var d: float = (chain.shoulder_l.distance_to(wrists.l) + chain.shoulder_r.distance_to(wrists.r)) * 0.5
+		var d: float = maxf(chain.shoulder_l.distance_to(wrists.l), chain.shoulder_r.distance_to(wrists.r))  # both hands reach
 		if d > reach:
 			lo = mid
 		else:
@@ -246,7 +252,7 @@ func _solve_torso(out: Dictionary, hip: Vector3, wrists: Dictionary, flex: float
 	var breath := deg_to_rad(lerpf(_t.breath_easy_deg, _t.breath_hard_deg, _effort.value)) * sin(_breath_phase)
 	var chain := _chain(hip, pitch, _shift.value, breath)
 	var bones: Dictionary = chain.bones
-	bones.neck_01 = _roll(_shift.value) * _pitch((pitch + head_pitch) * 0.5)
+	bones.neck_01 = _roll(_shift.value) * _pitch(lerpf(pitch, head_pitch, NECK_SHARE))
 	bones.Head = _yaw(_head_yaw.value) * _roll(_head_roll.value) * _pitch(head_pitch)
 	out.bones = bones
 	for key in ["pelvis", "hip_l", "hip_r", "shoulder_l", "shoulder_r"]:
@@ -274,7 +280,7 @@ func _chain(hip: Vector3, pitch: float, shift: float, breath: float) -> Dictiona
 		out.bones[SPINE[i]] = deltas[i]
 	for side in SIDES:
 		out["hip_" + side] = pelvis + deltas[0] * (r["thigh_" + side] - r.pelvis)
-		var clav: Basis = deltas[3] * _yaw(-SIDES[side] * deg_to_rad(_t.shoulder_protract_deg))
+		var clav: Basis = deltas[3] * _yaw(-SIDES[side] * deg_to_rad(_t.shoulder_protract_deg)) * _roll(SIDES[side] * deg_to_rad(_t.shoulder_drop_deg))
 		var clav_pos: Vector3 = chest + deltas[3] * (r["clavicle_" + side] - r.spine_03)
 		out.bones["clavicle_" + side] = clav
 		out["shoulder_" + side] = clav_pos + clav * (r["upperarm_" + side] - r["clavicle_" + side])
@@ -297,7 +303,7 @@ func _solve_leg(out: Dictionary, side: String, pedal: Transform3D, ground: Vecto
 	var foot := Basis(Quaternion(foot_on_pedal).slerp(Quaternion(foot_on_ground), clampf(wd, 0.0, 1.0)))
 	var hip: Vector3 = out["hip_" + side]
 	var forward := pedal.basis * Vector3.FORWARD
-	var open: float = _knee_out[side].value + STRADDLE_KNEE_OUT * wd
+	var open: float = _knee_out[side].value + STRADDLE_KNEE_OUT * wd - TUCK_KNEE_IN * _tuck
 	out["ankle_" + side] = ankle
 	out["foot_" + side] = foot
 	out["knee_pole_" + side] = (hip + ankle) * 0.5 + (forward * cos(open) + Vector3(s, 0.0, 0.0) * sin(open)) * POLE_DIST
@@ -328,7 +334,8 @@ func _solve_arm(out: Dictionary, side: String, wrist: Vector3) -> void:
 	var s: float = SIDES[side]
 	var shoulder: Vector3 = out["shoulder_" + side]
 	out["wrist_" + side] = wrist
-	var bend := Vector3(s * _t.elbow_out, -(1.0 - _t.elbow_out), 0.3).normalized()
+	var out_share: float = _t.elbow_out * (1.0 - TUCK_ELBOW_IN * _tuck)
+	var bend := Vector3(s * out_share, -(1.0 - out_share), 0.3).normalized()
 	out["elbow_pole_" + side] = (shoulder + wrist) * 0.5 + bend * POLE_DIST
 
 
@@ -340,6 +347,15 @@ func _ground_ankle(upright: Transform3D, side: String) -> Vector3:
 	p.z += walk * _t.walk_stride_m * 0.5 * sin(phase)
 	p.y += walk * _t.walk_step_height_m * maxf(0.0, cos(phase))
 	return p
+
+
+## Out of the saddle: over the bottom bracket (a little ahead), as high as the leg reaching the
+## pedal at the bottom of the stroke with the knee at stand_knee_bdc_deg allows.
+func _standing_hip(upright: Transform3D) -> Vector3:
+	var ankle_y: float = upright.origin.y - _fit.crank_length + RiderFit.SOLE_ABOVE_SPINDLE_M + ankle_height
+	var knee := deg_to_rad(_t.stand_knee_bdc_deg)
+	var reach := sqrt(thigh * thigh + shank * shank - 2.0 * thigh * shank * cos(knee))
+	return Vector3(0.0, ankle_y + reach, upright.origin.z - _t.stand_hip_ahead_m)
 
 
 ## Astride the top tube in front of the saddle, the standing leg nearly straight.

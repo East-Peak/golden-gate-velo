@@ -10,12 +10,15 @@ extends Node3D
 
 const MODEL := preload("res://game/bike/assets/road_bike.glb")
 const CONTACTS_PATH := "res://game/bike/assets/road_bike.json"
-## The glb's material slots, recolored into the game's toon look.
+## The glb's material slots, recolored into the game's toon look (which lifts darks a long way, so
+## these are darker than they read): a dark frame with the fork and stem in the accent color, black
+## tires, tape and saddle, silver metal, dark rims.
 const COLORS := {
-	"frame_paint": Color(0.17, 0.19, 0.23), "black_alloy": Color(0.08, 0.08, 0.09), "grip": Color(0.06, 0.06, 0.07),
-	"saddle": Color(0.07, 0.07, 0.08), "metal": Color(0.66, 0.68, 0.70), "chain": Color(0.35, 0.35, 0.37),
-	"rim": Color(0.15, 0.15, 0.17), "rubber": Color(0.05, 0.05, 0.06),
+	"frame_paint": Color(0.035, 0.045, 0.07), "black_alloy": Color(0.03, 0.03, 0.035), "grip": Color(0.012, 0.012, 0.014),
+	"saddle": Color(0.015, 0.015, 0.018), "metal": Color(0.62, 0.64, 0.67), "chain": Color(0.30, 0.30, 0.32),
+	"rim": Color(0.06, 0.06, 0.07), "rubber": Color(0.012, 0.012, 0.014),
 }
+const ACCENT := {"steer": {"frame_paint": Color(0.55, 0.03, 0.04)}}  # part -> slot -> color
 const CONTACT_SHADOW_W := 0.75
 const CONTACT_SHADOW_PAD := 0.9  # beyond the axles, so the ellipse covers the tire patches
 const CONTACT_SHADOW_LIFT := 0.03
@@ -30,6 +33,7 @@ var _points: Dictionary  # road_bike.json
 var _rock: Node3D  # pivot on the ground line: the bike rolls here under the rider
 var _parts := {}  # glb node name -> Node3D
 var _rest := {}  # glb node name -> its rest transform
+var _pedal_lay := {}  # side -> the rotation that lays its body flat
 var _visual_crank: float = 0.0
 var _markers := {}  # contact name -> Node3D on the bike part it belongs to
 var debug := {}  # review override of what the rider does: {speed, crank, lean}; empty in play
@@ -46,8 +50,14 @@ func _init(fit_: RiderFit, tuning: Tuning) -> void:
 	for mi: MeshInstance3D in model.find_children("*", "MeshInstance3D"):
 		_parts[String(mi.name)] = mi
 		_rest[String(mi.name)] = mi.transform
+		var accent: Dictionary = ACCENT.get(String(mi.name), {})
 		for s in mi.mesh.get_surface_count():
-			mi.set_surface_override_material(s, Look.material(COLORS[mi.mesh.surface_get_name(s)]))
+			var slot: String = mi.mesh.surface_get_name(s)
+			mi.set_surface_override_material(s, Look.material(accent.get(slot, COLORS[slot])))
+	for side in ["l", "r"]:  # the glb models its pedals standing on end: lay them flat on the spindle
+		var pedal: MeshInstance3D = _parts["pedal_" + side]
+		var size := pedal.get_aabb().size
+		_pedal_lay[side] = Basis(Vector3.RIGHT, PI * 0.5) if size.y > size.z else Basis()
 	_add_markers()
 	rider = RiderRig.new(fit, tuning)
 	add_child(rider)
@@ -75,9 +85,10 @@ func pose(state: BikeState, pedaling: bool, sprinting: bool, grade: float, dt: f
 	var rate := PEDAL_CRANK_RATE if pedaling else COAST_CRANK_RATE
 	_visual_crank = target if dt == 0.0 else lerp_angle(_visual_crank, target, clampf(dt * rate, 0.0, 1.0))
 	_spin("crank", Basis(Vector3.RIGHT, -_visual_crank))
-	for pedal in ["pedal_l", "pedal_r"]:  # level in the frame whatever the crank does
-		_spin(pedal, Basis(Vector3.RIGHT, _visual_crank))
 	_rock.rotation.z = -rider.advance(state, pedaling, sprinting, grade, _visual_crank, dt)
+	for side in ["l", "r"]:  # level in the frame, then tilted with the clipped-in foot's ankling
+		var toe := deg_to_rad(rider.body.toe_down_deg(side))
+		_spin("pedal_" + side, Basis(Vector3.RIGHT, _visual_crank) * Basis(Vector3.RIGHT, -toe) * _pedal_lay[side])
 	rider.pose(contacts())
 
 
@@ -109,19 +120,17 @@ func _in_visual(node: Node3D) -> Transform3D:
 	return m
 
 
-## Contact points from road_bike.json. The json gives the hoods, drops and saddle top; the tops (and
-## the tuck's hands by the stem) and the sit point keep the fit's offsets from the hoods and saddle top.
+## Contact points from road_bike.json: hoods, drops, tops and saddle top. The tuck holds the tops
+## closer in by the stem; the sit point keeps the fit's offset behind the saddle top.
 func _add_markers() -> void:
 	for side in ["l", "r"]:
 		var pedal: Node3D = _parts["pedal_" + side]
 		_add_marker(pedal, "pedal_" + side, _in_visual(pedal).origin)
 		var json_side := "right" if side == "r" else "left"
 		var x := 1.0 if side == "r" else -1.0
-		var hood := _vec(_points.hood_grip[json_side])
-		var tops := hood + _fit_offset(fit.contact("tops_grip") - fit.contact("hood_grip"))
+		var tops := _vec(_points.tops_grip[json_side])
 		var grips := {
-			"hood": hood, "drop": _vec(_points.drop_grip[json_side]),
-			"tops": Vector3(x * RiderFit.HAND_HALF_WIDTH.tops, tops.y, tops.z),
+			"hood": _vec(_points.hood_grip[json_side]), "drop": _vec(_points.drop_grip[json_side]), "tops": tops,
 			"tuck": Vector3(x * RiderFit.HAND_HALF_WIDTH.tuck, tops.y, tops.z),
 		}
 		for kind in RiderBody.GRIP_KINDS:

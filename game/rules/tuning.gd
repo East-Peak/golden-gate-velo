@@ -148,8 +148,8 @@ const MIN_BLEND_GAP_MS := 0.5  # the low-speed steering blend always spans at le
 ## Stand on climbs steeper than this grade.
 @export_range(0.04, 0.2, 0.005) var stand_grade: float = 0.08
 ## Bike roll each way under a standing rider, in time with the stroke.
-@export_range(0.0, 25.0, 0.5) var sprint_rock_deg: float = 14.0
-@export_range(0.0, 15.0, 0.5) var climb_rock_deg: float = 6.0
+@export_range(0.0, 25.0, 0.5) var sprint_rock_deg: float = 7.0
+@export_range(0.0, 15.0, 0.5) var climb_rock_deg: float = 5.0
 ## How far the standing rider's hips sway toward the driving foot.
 @export_range(0.0, 0.08, 0.005) var stand_sway_m: float = 0.02
 ## Deceleration that braces the arms and puts the weight fully back.
@@ -167,8 +167,16 @@ const MIN_BLEND_GAP_MS := 0.5  # the low-speed steering blend always spans at le
 @export_range(0.0, 0.15, 0.005) var walk_step_height_m: float = 0.06
 ## Shoulders rolled forward on the bars (the scapulae protract when reaching).
 @export_range(0.0, 25.0, 0.5) var shoulder_protract_deg: float = 12.0
+## Shoulders dropped away from the ears.
+@export_range(0.0, 25.0, 0.5) var shoulder_drop_deg: float = 10.0
 ## Ankling leads the stroke: toe down most just past the bottom, heel a little down at 3 o'clock.
 @export_range(0.0, 15.0, 0.5) var ankle_skew_deg: float = 9.0
+## Added to the fit's elbow bend in every position: relaxed arms rather than propped ones.
+@export_range(0.0, 20.0, 0.5) var elbow_relax_deg: float = 5.0
+## Standing: knee angle at the bottom of the stroke (sets how high the hips ride) and how far
+## ahead of the bottom bracket the hips go.
+@export_range(140.0, 175.0, 0.5) var stand_knee_bdc_deg: float = 166.0
+@export_range(-0.05, 0.1, 0.005) var stand_hip_ahead_m: float = 0.03
 ## How far out the elbows point (0 straight down, 1 straight out).
 @export_range(0.0, 1.0, 0.01) var elbow_out: float = 0.45
 

@@ -190,6 +190,41 @@ func test_hands_close_around_the_bar_from_its_outside() -> void:
 		assert_lt(grip.distance_to(knuckles), 0.05, "%s: the bar is in the hand" % body.pose_name)
 
 
+func elbow_flex_deg(out: Dictionary, side: String) -> float:
+	var d: float = (out["shoulder_" + side] as Vector3).distance_to(out["wrist_" + side])
+	var a := body.upper_arm
+	var b := body.forearm
+	return 180.0 - rad_to_deg(acos(clampf((a * a + b * b - d * d) / (2.0 * a * b), -1.0, 1.0)))
+
+
+func test_relaxed_elbows_on_the_hoods() -> void:
+	var out := ride(2.0, state(9.0))
+	for side in ["l", "r"]:
+		assert_between(elbow_flex_deg(out, side), 20.0, 25.0, side)
+
+
+func test_standing_hips_up_and_forward_over_the_bottom_bracket() -> void:
+	var seated := ride(2.0, state(9.0))
+	var seated_hip: Vector3 = (seated.hip_l + seated.hip_r) * 0.5
+	var c := contacts(0.0)
+	for input in [[12.0, true, true, 0.0], [4.0, true, false, 0.1]]:
+		var out := ride(3.0, state(input[0]), input[1], input[2], input[3])
+		var hip: Vector3 = (out.hip_l + out.hip_r) * 0.5
+		assert_lt(absf(hip.z - (c.upright as Transform3D).origin.z), 0.05, "%s: over the bottom bracket" % body.pose_name)
+		# the leg sets the height: from behind the bottom bracket to over it the hip can only rise as
+		# far as the bottom-of-stroke knee opens, a centimeter or two
+		assert_gt(hip.y - seated_hip.y, 0.008, "%s: hips up" % body.pose_name)
+		assert_gt((c.saddle as Transform3D).origin.z - hip.z, 0.18, "%s: well forward of the saddle" % body.pose_name)
+
+
+func test_stopped_hands_still_reach_the_hoods() -> void:
+	ride(1.0, state(5.0))
+	var out := ride(3.0, state(0.0), false, false, 0.0, RiderBody.READY_CRANK)
+	for side in ["l", "r"]:
+		assert_lt(elbow_flex_deg(out, side), 60.0, side + " not crumpled")
+		assert_gt(elbow_flex_deg(out, side), 8.0, side + " arms not locked")
+
+
 func test_a_racer_back_flatter_in_the_drops_and_flattest_in_a_tuck() -> void:
 	var hoods := torso_deg(ride(3.0, state(9.0)))
 	var tops := torso_deg(ride(3.0, state(6.0), true, false, 0.07))
@@ -225,6 +260,7 @@ func test_bike_rocks_under_a_standing_rider_in_time_with_the_stroke() -> void:
 	ride(3.0, state(12.0), true, true)
 	var roll := body.advance(state(12.0), true, true, 0.0, 1.5 * PI, DT)
 	assert_almost_eq(roll, -deg_to_rad(t.sprint_rock_deg), 0.01)
+	assert_between(rad_to_deg(absf(roll)), 5.0, 8.0, "a visible rock, not a wild one")
 	ride(3.0, state(9.0))
 	assert_almost_eq(body.advance(state(9.0), true, false, 0.0, 1.5 * PI, DT), 0.0, 0.002, "seated: no rock")
 
