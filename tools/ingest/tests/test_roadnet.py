@@ -211,3 +211,12 @@ def test_an_isolated_lidar_deck_reading_is_not_trusted():
     deck = {3: 10.0, 4: 10.4, 5: 10.9, 7: 99.0}           # nodes 3-5 agree with each other; node 7 stands alone
     out = roadnet.solve_structures(g, h, ground, [bridge], deck=deck)
     assert out.y["3"][-1] < 20.0                          # node 7 did not drag the end up to 99
+
+
+def test_a_bridge_and_a_tunnel_that_meet_share_the_height_at_the_meeting_node():
+    g, h = flat_grid()
+    ground = [way(1, [1, 2], [(-90, 0), (-60, 0)]), way(2, [8, 9], [(120, 0), (150, 0)])]
+    bridge = way(3, [2, 3, 4], [(-60, 0), (-20, 0), (20, 0)], level="bridge")
+    tunnel = way(4, [4, 5, 6, 8], [(20, 0), (60, 0), (90, 0), (120, 0)], level="tunnel")
+    out = roadnet.solve_structures(g, h, ground, [bridge, tunnel])
+    assert out.y["3"][-1] == pytest.approx(out.y["4"][0])

@@ -44,7 +44,13 @@ def test_no_zero_heights_or_buildings_in_the_bay(place):
         b = place.load(tx, tz, "buildings.json")
         for row in b["buildings"]:
             assert row[4] > 0, (tx, tz, row[0])                 # height_m
-            assert row[3] > -1.0, (tx, tz, row[0], row[3])       # base_y not at the bay floor
+            assert row[3] >= -1.2, (tx, tz, row[0], row[3])      # the bay surface is -1.07: only pier sheds stand there
+
+
+def test_only_pier_sheds_stand_on_the_bay():
+    p = _place("sf")
+    on_water = sum(1 for t in p.present for row in p.load(*t, "buildings.json")["buildings"] if row[3] < 0.0)
+    assert on_water < 300
 
 
 def test_the_city_is_big():

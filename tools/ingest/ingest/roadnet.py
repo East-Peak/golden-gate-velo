@@ -103,7 +103,7 @@ def _components(structures):
             parent[find(n)] = find(s["node_ids"][0])
     groups: dict = {}
     for s in structures:
-        groups.setdefault((s["level"], find(s["node_ids"][0])), []).append(s)
+        groups.setdefault(find(s["node_ids"][0]), []).append(s)
     return list(groups.values())
 
 
