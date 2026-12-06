@@ -7,6 +7,7 @@ extends Node
 ##   lineup: every variant's near model in a row at riding distance
 ##   grove_*: a mixed stand near, then the same stand at the near/mid hand-over drawn at each level,
 ##   then against the sun
+##   street_row: a boulevard of street trees of mixed sizes and shapes, from the saddle
 ## Run with scripts/shots --trees; the wrapper builds the contact sheet.
 
 const SPOT := Vector2(150.0, -560.0)  # open ground near Crissy Field
@@ -52,6 +53,7 @@ func run() -> void:
 	await _grove(n + 4, 380.0, [TreeLodPlan.Lod.FAR], "grove_380_far", false)
 	await _grove(n + 5, 30.0, [TreeLodPlan.Lod.NEAR], "grove_backlit", true)
 	await _stretch(n + 6)
+	await _street_row(n + 7)
 	print("TREES saved to ", _dir)
 	get_tree().quit()
 
@@ -96,6 +98,24 @@ func _stretch(n: int) -> void:
 	await _shoot(SPOT - _flat(_view_dir) * 80.0, 12.0, "%02d_stretch" % n)
 
 
+## Street trees down both sides of a road at measured-like sizes, each its own shape, as Forest
+## places them; seen from the saddle.
+func _street_row(n: int) -> void:
+	_clear()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 9
+	var K := TreeModels.Kind
+	for i in 12:
+		for side: float in [-1.0, 1.0]:
+			var p := SPOT + _flat(_view_dir) * (i * 8.0 + rng.randf_range(-1, 1)) + _flat(_side) * side * 7.0
+			var h := rng.randf_range(4.5, 12.0)
+			var c := h * rng.randf_range(0.5, 0.8)
+			var v := TreeModels.variant_for(K.STREET, h, c)
+			var size := TreeModels.nominal_size(K.STREET, v)
+			_plant(K.STREET, v, TreeLodPlan.Lod.NEAR, p, rng.randf() * TAU, 1.0, Vector2(c / size.x, h / size.y), TreeModels.shape_for(K.STREET, p))
+	await _shoot(SPOT - _flat(_view_dir) * 6.0, 2.0, "%02d_street_row" % n)
+
+
 ## A mixed stand like the Presidio's planted forest: tall cypress, gums in a patch, a few pines,
 ## young trees at the edge.
 func _grove(n: int, dist: float, lods: Array, name: String, backlit: bool) -> void:
@@ -124,14 +144,14 @@ func _grove(n: int, dist: float, lods: Array, name: String, backlit: bool) -> vo
 	await _shoot(SPOT + _flat(dir) * 15.0 - _flat(dir) * dist, 9.0 if dist < 100.0 else 8.0, "%02d_%s" % [n, name], EYE_M if dist < 300.0 else 40.0)
 
 
-func _plant(kind: int, v: int, lod: int, p: Vector2, yaw: float, s := 1.0, stretch := Vector2.ONE) -> void:
+func _plant(kind: int, v: int, lod: int, p: Vector2, yaw: float, s := 1.0, stretch := Vector2.ONE, shape := 0) -> void:
 	var size := TreeModels.nominal_size(kind, v) * s * stretch
 	var y: float = _ride.world.height_field.height_at(p.x, p.y) - 0.25
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_colors = true
 	var far := lod == TreeLodPlan.Lod.FAR
-	mm.mesh = TreeModels.far_mesh_for(kind, v) if far else TreeModels.variant_mesh(kind, v, lod)
+	mm.mesh = TreeModels.far_mesh_for(kind, v) if far else TreeModels.variant_mesh(kind, v, lod, shape)
 	mm.instance_count = 1
 	var scale := TreeModels.instance_scale(kind, v, size.y, size.x)
 	if far:
@@ -147,7 +167,7 @@ func _plant(kind: int, v: int, lod: int, p: Vector2, yaw: float, s := 1.0, stret
 	if lod == TreeLodPlan.Lod.NEAR:
 		var proxy := MultiMeshInstance3D.new()
 		proxy.multimesh = mm.duplicate()
-		proxy.multimesh.mesh = TreeModels.variant_mesh(kind, v, TreeLodPlan.Lod.MID)
+		proxy.multimesh.mesh = TreeModels.variant_mesh(kind, v, TreeLodPlan.Lod.MID, shape)
 		proxy.material_override = Look.tree_material(false)
 		proxy.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 		_root.add_child(proxy)

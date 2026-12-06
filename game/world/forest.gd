@@ -5,9 +5,11 @@ extends Node3D
 ## moved or thinned. Each tree gets the size variant of its kind that needs the least stretch
 ## (TreeModels.variant_for) and is scaled to its measured size (TreeModels.instance_scale: across by
 ## crown / model crown, up by height / model height). Drawn with MultiMesh at three levels of detail
-## (TreeLodPlan): per 125 m tile and (kind, variant) a full outlined model near and a cheap one in
-## the middle distance, and per 250 m tile and (kind, variant) a far crown. Lifted with the
-## exaggeration in the shader, never stretched.
+## (TreeLodPlan): per 125 m tile a full outlined model near for each (kind, variant, shape) and a
+## cheap one in the middle distance for each (kind, variant), and per 250 m tile and (kind,
+## variant) a far crown. The near shape comes from the tree's position (TreeModels.shape_for), so a
+## row of street trees is not one tree repeated. Lifted with the exaggeration in the shader, never
+## stretched.
 
 ## Tiles this close to the start are meshed before the ride begins; the others after, within a frame budget.
 const FIRST_RADIUS_M := 700.0
@@ -21,7 +23,7 @@ var _trees: TreeList
 var _queue: Array[Dictionary] = []  # tile layers not yet meshed, nearest the start first
 
 
-## The game model for a data kind name; a kind the models do not have (oak) falls back to the street tree.
+## The game model for a data kind name; a kind the models do not have falls back to the street tree.
 static func model_kind(name: String) -> int:
 	return TreeModels.Kind.get(name.to_upper(), TreeModels.Kind.STREET)
 
@@ -31,24 +33,23 @@ func build(hf: HeightField, trees: TreeList, start: Vector2) -> void:
 	_hf = hf
 	_trees = trees
 	count = trees.size()
-	var near_tiles := {}
-	var far_tiles := {}
+	var tiles := {}  # per level of detail: [tile, kind, variant, shape] -> tree indices
+	for lod in TreeLodPlan.Lod.values():
+		tiles[lod] = {}
 	for i in trees.size():
 		var p := trees.position(i)
 		var kind := model_kind(trees.kind_name(i))
 		var variant := TreeModels.variant_for(kind, trees.height_m[i], trees.crown_m[i])
 		var near_key := TreeLodPlan.tile_key(p, TreeLodPlan.NEAR_TILE_M)
-		var far_key := TreeLodPlan.tile_key(p, TreeLodPlan.FAR_TILE_M)
-		_bucket(near_tiles, Vector4i(near_key.x, near_key.y, kind, variant), i)
-		_bucket(far_tiles, Vector4i(far_key.x, far_key.y, kind, variant), i)
+		_bucket(tiles[TreeLodPlan.Lod.NEAR], [near_key, kind, variant, TreeModels.shape_for(kind, p)], i)
+		# from the middle distance on the shapes are not told apart: one layer, fewer draw calls
+		_bucket(tiles[TreeLodPlan.Lod.MID], [near_key, kind, variant, 0], i)
+		_bucket(tiles[TreeLodPlan.Lod.FAR], [TreeLodPlan.tile_key(p, TreeLodPlan.FAR_TILE_M), kind, variant, 0], i)
 	var jobs: Array[Dictionary] = []
-	for k: Vector4i in near_tiles:
-		var center := TreeLodPlan.tile_center(Vector2i(k.x, k.y), TreeLodPlan.NEAR_TILE_M)
-		for lod in [TreeLodPlan.Lod.NEAR, TreeLodPlan.Lod.MID]:
-			jobs.append({"k": k, "lod": lod, "trees": near_tiles[k], "d": center.distance_to(start)})
-	for k: Vector4i in far_tiles:
-		var center := TreeLodPlan.tile_center(Vector2i(k.x, k.y), TreeLodPlan.FAR_TILE_M)
-		jobs.append({"k": k, "lod": TreeLodPlan.Lod.FAR, "trees": far_tiles[k], "d": center.distance_to(start)})
+	for lod: int in tiles:
+		for k: Array in tiles[lod]:
+			var center := TreeLodPlan.tile_center(k[0], TreeLodPlan.tile_m(lod))
+			jobs.append({"k": k, "lod": lod, "trees": tiles[lod][k], "d": center.distance_to(start)})
 	jobs.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.d < b.d)
 	_queue = jobs
 	while not _queue.is_empty() and _queue[0].d <= FIRST_RADIUS_M:
@@ -65,8 +66,8 @@ func finish() -> void:
 
 
 func _run(job: Dictionary) -> void:
-	var k: Vector4i = job.k
-	_add_layer(Vector2i(k.x, k.y), job.lod, job.trees, k.z, k.w)
+	var k: Array = job.k  # [tile, kind, variant, shape]
+	_add_layer(k[0], job.lod, job.trees, k[1], k[2], k[3])
 
 
 static func _bucket(into: Dictionary, key: Variant, item: Variant) -> void:
@@ -75,13 +76,13 @@ static func _bucket(into: Dictionary, key: Variant, item: Variant) -> void:
 	into[key].append(item)
 
 
-## One MultiMesh: the tree indices of one kind and size variant at one level of detail.
-func _add_layer(key: Vector2i, lod: int, idx: Array, kind: int, variant: int) -> void:
+## One MultiMesh: the tree indices of one kind, size variant and shape at one level of detail.
+func _add_layer(key: Vector2i, lod: int, idx: Array, kind: int, variant: int, shape: int) -> void:
 	var far := lod == TreeLodPlan.Lod.FAR
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_colors = true
-	mm.mesh = TreeModels.far_mesh_for(kind, variant) if far else TreeModels.variant_mesh(kind, variant, lod)
+	mm.mesh = TreeModels.far_mesh_for(kind, variant) if far else TreeModels.variant_mesh(kind, variant, lod, shape)
 	mm.instance_count = idx.size()
 	var buf := PackedFloat32Array()
 	buf.resize(idx.size() * 16)
@@ -109,26 +110,23 @@ func _add_layer(key: Vector2i, lod: int, idx: Array, kind: int, variant: int) ->
 	mm.buffer = buf
 	var mi := MultiMeshInstance3D.new()
 	mi.multimesh = mm
-	mi.name = "Trees_%d_%d_%s_k%d_v%d" % [key.x, key.y, TreeLodPlan.Lod.keys()[lod], kind, variant]
+	mi.name = "Trees_%d_%d_%s_k%d_v%d_s%d" % [key.x, key.y, TreeLodPlan.Lod.keys()[lod], kind, variant, shape]
 	mi.material_override = Look.tree_material(lod == TreeLodPlan.Lod.NEAR)
 	var size := TreeLodPlan.tile_m(lod)
 	var pad := reach + 1.0  # crowns reach past their tile
 	var lift := maxf(y_hi, 0.0) * (MAX_EXAGGERATION - 1.0)
 	var box := AABB(Vector3(key.x * size - pad, y_lo - 5.0, key.y * size - pad), Vector3(size + 2.0 * pad, y_hi - y_lo + 5.0 + tallest + lift, size + 2.0 * pad))
 	_place(mi, lod, box)
-	match lod:
-		TreeLodPlan.Lod.NEAR:
-			# near trees cast their shadow from the cheap model: the toon bands hide the difference
-			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			var proxy := MultiMeshInstance3D.new()
-			proxy.multimesh = mm.duplicate()
-			proxy.multimesh.mesh = TreeModels.variant_mesh(kind, variant, TreeLodPlan.Lod.MID)
-			proxy.name = mi.name + "_shadow"
-			proxy.material_override = Look.tree_material(false)
-			proxy.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
-			_place(proxy, lod, box)
-		_:
-			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	if lod == TreeLodPlan.Lod.MID:
+		# near trees cast their shadow from the cheap model (the toon bands hide the difference):
+		# the mid layer again, shadow only, over the near range; one for all of a tile's shapes
+		var proxy := MultiMeshInstance3D.new()
+		proxy.multimesh = mm
+		proxy.name = mi.name + "_shadow"
+		proxy.material_override = Look.tree_material(false)
+		proxy.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+		_place(proxy, TreeLodPlan.Lod.NEAR, box)
 
 
 func _place(mi: MultiMeshInstance3D, lod: int, box: AABB) -> void:

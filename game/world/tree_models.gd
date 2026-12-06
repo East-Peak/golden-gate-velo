@@ -2,7 +2,8 @@ class_name TreeModels
 extends RefCounted
 ## The tree models, built in code: a branch skeleton with foliage masses of small pieces (TreeSpecies says
 ## how each species grows; TreeMeshBuilder makes the geometry). Kinds: Monterey cypress, Monterey
-## pine, blue-gum eucalyptus, a generic street tree and a shrub.
+## pine, blue-gum eucalyptus, a small broadleaf street tree, a shrub and coast live oak. Kinds are
+## only ever appended: Forest maps the data's kind names to these numbers.
 ##
 ## Sizes and variants (the contract with Forest): each kind comes in one to three size variants,
 ## smallest first, because a young tree is a different shape from a mature one, not a small copy.
@@ -11,11 +12,14 @@ extends RefCounted
 ## height, crown) (the variant needing the least stretch), drawing variant_mesh(kind, v, lod) and
 ## scaling it by instance_scale(kind, v, height, crown) (x/z, y). The models still look right
 ## stretched 0.6x to 1.5x. mesh(kind, lod) is the default variant, about the size the old scatter
-## expects.
+## expects. Some kinds also come in several shapes per size (shapes(kind), SHAPES_PER_VARIANT), so a
+## row of street trees is not one tree repeated: Forest draws variant_mesh(kind, v, lod,
+## shape_for(kind, position)).
 ##
 ## Three levels of detail (TreeLodPlan says where each is drawn):
-##   NEAR  the full model (trunks outlined), for the first ~150 m: 280 to 1400 triangles
-##   MID   the stems and the foliage merged into a few lumps, at most MID_MAX_TRIS triangles
+##   NEAR  the full model (trunks outlined), for the first ~150 m: 600 to 1500 triangles (shrub 240)
+##   MID   the stems, crown skins redrawn coarse and other foliage merged into a few lumps, at
+##         most MID_MAX_TRIS triangles; one shape per size variant
 ##   FAR   one crown mesh per kind and variant (far_mesh_for; far_mesh() is a generic one),
 ##         shaped and colored per instance (far_scale_for, far_color)
 ## Instanced meshes carry their color in UV (r, g) and UV2.x (b) and no vertex COLOR: the engine
@@ -23,27 +27,31 @@ extends RefCounted
 ## The instance color is a tint. UV2.y is 1 on foliage, 0 on bark.
 ## All meshes carry smooth normals in CUSTOM0 for the outline hull.
 
-enum Kind { CYPRESS, PINE, EUCALYPTUS, STREET, SHRUB }
+enum Kind { CYPRESS, PINE, EUCALYPTUS, STREET, SHRUB, OAK }
 
 const VARIANTS := {
-	Kind.CYPRESS: [[9.0, 5.5, 0.08], [15.0, 15.0, 0.33], [24.0, 13.0, 0.55]],
+	Kind.CYPRESS: [[9.0, 5.5, 0.03], [15.0, 15.0, 0.33], [24.0, 13.0, 0.55]],
 	Kind.PINE: [[9.0, 5.5, 0.18], [24.0, 12.0, 0.42]],
-	Kind.EUCALYPTUS: [[14.0, 5.0, 0.3], [34.0, 11.0, 0.45]],
-	Kind.STREET: [[10.0, 8.0, 0.37]],
+	Kind.EUCALYPTUS: [[14.0, 5.0, 0.2], [34.0, 11.0, 0.43]],
+	Kind.STREET: [[5.0, 4.2, 0.33], [8.0, 5.5, 0.33], [12.0, 6.5, 0.33]],
 	Kind.SHRUB: [[2.0, 2.6, 0.05]],
+	Kind.OAK: [[8.0, 11.0, 0.25], [12.0, 16.0, 0.25]],
 }
-const DEFAULT_VARIANT := {Kind.CYPRESS: 2, Kind.PINE: 1, Kind.EUCALYPTUS: 1, Kind.STREET: 0, Kind.SHRUB: 0}
+const DEFAULT_VARIANT := {Kind.CYPRESS: 2, Kind.PINE: 1, Kind.EUCALYPTUS: 1, Kind.STREET: 1, Kind.SHRUB: 0, Kind.OAK: 0}
+## Shapes per size variant; a kind not listed has one.
+const SHAPES_PER_VARIANT := {Kind.STREET: 3}
 ## [shadow side, sunlit top] foliage per kind, sRGB.
 const CANOPY := {
 	Kind.CYPRESS: [Color(0.12, 0.21, 0.13), Color(0.23, 0.33, 0.18)],
 	Kind.PINE: [Color(0.23, 0.31, 0.14), Color(0.48, 0.53, 0.23)],
-	Kind.EUCALYPTUS: [Color(0.32, 0.38, 0.34), Color(0.56, 0.62, 0.52)],
+	Kind.EUCALYPTUS: [Color(0.28, 0.34, 0.30), Color(0.50, 0.57, 0.47)],
 	Kind.STREET: [Color(0.19, 0.30, 0.15), Color(0.38, 0.48, 0.25)],
 	Kind.SHRUB: [Color(0.24, 0.31, 0.17), Color(0.44, 0.50, 0.27)],
+	Kind.OAK: [Color(0.12, 0.19, 0.10), Color(0.29, 0.37, 0.17)],
 }
 const NEAR_MAX_TRIS := 1500
 const MID_MAX_TRIS := 120
-const MID_LUMPS := {Kind.CYPRESS: 5, Kind.PINE: 5, Kind.EUCALYPTUS: 5, Kind.STREET: 3, Kind.SHRUB: 1}  # foliage lumps in a mid model
+const MID_LUMPS := {Kind.CYPRESS: 5, Kind.PINE: 5, Kind.EUCALYPTUS: 5, Kind.SHRUB: 1}  # foliage lumps in a mid model; skin crowns have none
 const FAR_SHADE_LOW := 0.7  # the far mesh's gray at its foot (1 at its top)
 const FAR_TONE := 0.42  # where between shadow and sunlit canopy the far crown sits
 const FAR_CROWN_BASE := 0.3  # the generic far mesh's crown spans this share of the height to the top
@@ -60,11 +68,21 @@ static func mesh_for(kind: int, lod: int, height_m: float, crown_m := -1.0) -> A
 	return variant_mesh(kind, variant_for(kind, height_m, crown_m), lod)
 
 
-static func variant_mesh(kind: int, variant: int, lod: int) -> ArrayMesh:
-	var key := "%d_%d_%d" % [kind, variant, lod]
+static func variant_mesh(kind: int, variant: int, lod: int, shape := 0) -> ArrayMesh:
+	var key := "%d_%d_%d_%d" % [kind, variant, shape, lod]
 	if not _cache.has(key):
-		_build(kind, variant)
+		_build(kind, variant, shape)
 	return _cache[key]
+
+
+## How many shapes each size variant of `kind` comes in.
+static func shapes(kind: int) -> int:
+	return SHAPES_PER_VARIANT.get(kind, 1)
+
+
+## The shape for a tree at ground position `p` (x, z): stable for that tree, mixed along a row.
+static func shape_for(kind: int, p: Vector2) -> int:
+	return floori(fposmod(p.x * 0.7548777 + p.y * 0.5698403, 1.0) * shapes(kind))
 
 
 ## The size variant whose nominal size needs the least stretch (in log terms) to reach this one.
@@ -145,11 +163,11 @@ static func far_color(kind: int) -> Color:
 	return (cols[0] as Color).lerp(cols[1], FAR_TONE) * TreeMeshBuilder.MID_SHADE
 
 
-static func _build(kind: int, variant: int) -> void:
+static func _build(kind: int, variant: int, shape: int) -> void:
 	var row: Array = VARIANTS[kind][variant]
-	var near := TreeSpecies.build(kind, variant, Vector3(row[0], row[1], row[2]), CANOPY[kind])
-	var mid := near.merged(MID_LUMPS[kind], 3, 5, 2)
+	var near := TreeSpecies.build(kind, variant, shape, Vector3(row[0], row[1], row[2]), CANOPY[kind])
+	var mid := near.merged(MID_LUMPS.get(kind, 0), 3, 5, 2)
 	for b: TreeMeshBuilder in [near, mid]:
 		b.fit(row[0], row[1])
-	_cache["%d_%d_%d" % [kind, variant, TreeLodPlan.Lod.NEAR]] = near.to_mesh()
-	_cache["%d_%d_%d" % [kind, variant, TreeLodPlan.Lod.MID]] = mid.to_mesh()
+	_cache["%d_%d_%d_%d" % [kind, variant, shape, TreeLodPlan.Lod.NEAR]] = near.to_mesh()
+	_cache["%d_%d_%d_%d" % [kind, variant, shape, TreeLodPlan.Lod.MID]] = mid.to_mesh()
