@@ -34,35 +34,37 @@ ROLL_YEAR = "2025"
 HALF_M = 210.0          # each place is a square this far either side of the block's middle
 FOCUS_REACH_M = 34.0    # buildings this close to the block's street segment are the block
 ROUND = 2
+SIMPLIFY_M = 1.0        # footprints traced around their bays are straightened to this tolerance
+VIEW_AHEAD_M = 30.0     # a view looks along the street as it runs this far ahead
 PLACEHOLDER_YEAR = 1900  # the roll writes 1900 where the year is not known
 OVERPASS = fetch.OVERPASS + ["https://maps.mail.ru/osm/tools/overpass/api/interpreter"]
 
-# a, b: the block's street segment ends (lon, lat), at the two cross streets. Views: where the reference
-# photos were taken (lon, lat) and the point they look toward, eye height 1.5 m, horizontal field of view.
+# The block is its street between two cross streets (found where they meet in OSM); `center` (lon, lat) is the
+# place's middle. Views: where each reference photo was taken, measured from one end of the block ("a" is the
+# first cross street) along the street, offset to the right of the way it looks (it looks toward the other
+# end), eye 1.5 m, horizontal field of view in degrees.
 BLOCKS = {
     "marina": {
         "name": "Divisadero Street, Beach to North Point (Marina)", "street": "Divisadero Street",
-        "a": (-122.443612, 37.803640), "b": (-122.443424, 37.802705),
+        "cross": ("Beach Street", "North Point Street"), "center": (-122.443518, 37.803172),
         "views": [{"name": "beach_south", "photo": "File:Divisadero Street from Beach Street, July 2019.JPG",
-                   "at": (-122.443560, 37.803640), "toward": (-122.443110, 37.801100), "hfov": 63.0}],
+                   "from": "a", "at_m": -6.0, "offset_m": 1.5, "hfov": 63.0}],
     },
     "richmond": {
         "name": "34th Avenue, Geary to Clement (Outer Richmond)", "street": "34th Avenue",
-        "a": (-122.494300, 37.780620), "b": (-122.494410, 37.782470),
+        "cross": ("Geary Boulevard", "Clement Street"), "center": (-122.494464, 37.780653),
         "views": [
             {"name": "geary_north", "photo": "File:34th Avenue, between Clement Street and Geary Boulevard, "
-             "San Francisco 2015-01-03 01.jpg", "at": (-122.494330, 37.780760), "toward": (-122.494450, 37.783000),
-             "hfov": 63.0},
+             "San Francisco 2015-01-03 01.jpg", "from": "a", "at_m": 12.0, "offset_m": 1.0, "hfov": 63.0},
             {"name": "mid_north", "photo": "File:34th Avenue, between Clement Street and Geary Boulevard, "
-             "San Francisco 2015-01-03.jpg", "at": (-122.494350, 37.781150), "toward": (-122.494460, 37.783000),
-             "hfov": 63.0},
+             "San Francisco 2015-01-03.jpg", "from": "a", "at_m": 45.0, "offset_m": 1.0, "hfov": 63.0},
         ],
     },
     "downtown": {
         "name": "New Montgomery Street, Market to Mission (downtown)", "street": "New Montgomery Street",
-        "a": (-122.402040, 37.788800), "b": (-122.400290, 37.787420),
+        "cross": ("Market Street", "Mission Street"), "center": (-122.401165, 37.788110),
         "views": [{"name": "market_south", "photo": "File:New Montgomery street from Market street terminus.jpg",
-                   "at": (-122.401990, 37.788740), "toward": (-122.399700, 37.786950), "hfov": 60.0}],
+                   "from": "a", "at_m": 24.0, "offset_m": -1.0, "hfov": 60.0}],
     },
 }
 
@@ -112,6 +114,14 @@ def rows_by_footprint(footprints: list, rows: list[dict], point_of, mblrs: list[
     return out
 
 
+def simplify_ring(ring, tolerance: float = SIMPLIFY_M) -> list:
+    """The footprint with the lidar's traced bays and jogs straightened (the facade rules put bays
+    back), as an open ring in the original winding."""
+    poly = Polygon(ring).simplify(tolerance, preserve_topology=True)
+    out = osm.open_ring([(float(x), float(z)) for x, z in poly.exterior.coords])
+    return out if osm.is_ccw_from_above(out) == osm.is_ccw_from_above(ring) else out[::-1]
+
+
 def is_focus(footprint, line, reach: float) -> bool:
     """A building of the block: its middle is within `reach` of the street segment, alongside it."""
     seg = LineString(line)
@@ -149,6 +159,34 @@ def street_route(roads: list[dict], street: str, name: str) -> dict:
     cum = np.concatenate([[0.0], np.cumsum(np.linalg.norm(np.diff(pts, axis=0), axis=1))])
     return {"name": name, "length_m": round(float(cum[-1]), 1), "climb_m": 0.0,
             "points": np.round(pts, ROUND).tolist(), "cum_dist": np.round(cum, ROUND).tolist(), "drops": []}
+
+
+def crossing(roads: list[dict], street: str, cross: str) -> tuple[float, float]:
+    """Where two named streets meet (x, z)."""
+    def lines(name):
+        return shapely.unary_union([LineString([(p[0], p[2]) for p in r["points"]]) for r in roads if r["name"] == name])
+    hit = lines(street).intersection(lines(cross))
+    if hit.is_empty:
+        raise LookupError(f"{street} does not meet {cross}")
+    c = hit.centroid
+    return float(c.x), float(c.y)
+
+
+def place_view(street, segment, v: dict) -> dict:
+    """A photo's spot on the block (see BLOCKS): measured along the street's own line (street: [(x, z)])
+    from one end of the block, looking along the street toward the other end as it runs there."""
+    line = LineString(street)
+    ends = [line.project(Point(segment[0])), line.project(Point(segment[1]))]
+    s0, s1 = ends if v["from"] == "a" else ends[::-1]
+    sign = 1.0 if s1 > s0 else -1.0
+    s = s0 + sign * v["at_m"]
+    here = np.array(line.interpolate(s).coords[0])
+    ahead = np.array(line.interpolate(s + sign * VIEW_AHEAD_M).coords[0])
+    d = (ahead - here) / np.linalg.norm(ahead - here)
+    p = here + np.array([-d[1], d[0]]) * v["offset_m"]
+    heading = math.degrees(math.atan2(d[0], -d[1])) % 360
+    return {"name": v["name"], "photo": v["photo"], "x": round(float(p[0]), 2), "z": round(float(p[1]), 2),
+            "heading_deg": round(heading, 1), "hfov": v["hfov"]}
 
 
 def _close(p, q) -> bool:
@@ -233,12 +271,12 @@ def _ring(proj, shape) -> list | None:
     ring = coords[0][0] if shape["type"] == "MultiPolygon" else coords[0]
     x, z = proj.to_local([p[0] for p in ring], [p[1] for p in ring])
     pts = osm.open_ring(list(zip(map(float, x), map(float, z))))
-    return osm.ensure_ccw(pts) if len(pts) >= 3 else None
+    return osm.ensure_ccw(simplify_ring(pts)) if len(pts) >= 3 else None
 
 
 def build_block(key: str, out_root: Path = OUT) -> dict:
     spec = BLOCKS[key]
-    mid = ((spec["a"][0] + spec["b"][0]) / 2, (spec["a"][1] + spec["b"][1]) / 2)
+    mid = spec["center"]
     proj = geo.LocalProjection(mid[1], mid[0])
     n = int(round(2 * HALF_M / geo.SPACING_M)) + 1
     grid = geo.Grid(cols=n, rows=n, spacing_m=geo.SPACING_M, x0=-HALF_M, z0=-HALF_M)
@@ -249,8 +287,7 @@ def build_block(key: str, out_root: Path = OUT) -> dict:
     for r in roads:
         r.pop("node_ids", None)
         r.pop("xz", None)
-    ax, az = proj.to_local([spec["a"][0], spec["b"][0]], [spec["a"][1], spec["b"][1]])
-    line = [(float(ax[0]), float(az[0])), (float(ax[1]), float(az[1]))]
+    line = [crossing(roads, spec["street"], c) for c in spec["cross"]]
 
     feats = [f for f in fetch_footprints(key, proj) if f.get("shape")]
     rings = [_ring(proj, f["shape"]) for f in feats]
@@ -277,13 +314,9 @@ def build_block(key: str, out_root: Path = OUT) -> dict:
                           "footprint": [[round(x, ROUND), round(z, ROUND)] for x, z in ring],
                           **facts, "focus": is_focus(ring, line, FOCUS_REACH_M)})
 
-    views = []
-    for v in spec["views"]:
-        x, z = proj.to_local([v["at"][0], v["toward"][0]], [v["at"][1], v["toward"][1]])
-        views.append({"name": v["name"], "photo": v["photo"], "x": round(float(x[0]), 2), "z": round(float(z[0]), 2),
-                      "heading_deg": round(math.degrees(math.atan2(float(x[1] - x[0]), -float(z[1] - z[0]))) % 360, 1),
-                      "hfov": v["hfov"]})
     route = street_route(roads, spec["street"], spec["name"])
+    street_xz = [(p[0], p[2]) for p in route["points"]]
+    views = [place_view(street_xz, line, v) for v in spec["views"]]
     today = dt.date.today().isoformat()
     meta = {"origin_lat": mid[1], "origin_lon": mid[0],
             "grid": {"cols": n, "rows": n, "spacing_m": geo.SPACING_M, "x0": -HALF_M, "z0": -HALF_M},

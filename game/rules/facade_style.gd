@@ -27,6 +27,9 @@ const MODERN_FROM := 1976
 const DEFAULT_YEAR := {"marina": 1927, "richmond": 1925, "downtown": 1910, "city": 1910}
 const DOWNTOWN_TALL_M := 60.0  # a downtown building this tall with no year is taken as modern
 const DOWNTOWN_TALL_YEAR := 1980
+## Downtown masonry by era, [brick, stone] shares (the rest terracotta): the 1906-15 rebuild was mostly brick
+## (its hotels all brick), the 1920s mostly cream terracotta.
+const DOWNTOWN_MATERIAL_ODDS := {"victorian": [0.6, 0.3], "edwardian": [0.6, 0.25], "interwar": [0.15, 0.3]}
 
 ## Floor heights by kind and era: [ground, upper].
 const RESIDENTIAL_FLOORS := {"victorian": [3.2, 3.6], "edwardian": [3.0, 3.3], "interwar": [2.8, 3.0],
@@ -150,8 +153,13 @@ static func describe(b: Dictionary, frontage_m: float) -> Dictionary:
 	_ground(d, b, frontage_m, height)
 	_windows(d, year, height)
 	_bay(d, rng, frontage_m)
-	_palette(d, rng)
+	_palette(d, rng, use.contains("Hotel"))
 	return d
+
+
+## A curtain-wall tower is glazed on every side; masonry blocks and houses keep blank lot-line walls.
+static func all_sides(d: Dictionary) -> bool:
+	return d.windows == "curtain"
 
 
 static func _cornice(d: Dictionary, rng: RandomNumberGenerator, year: int, height: float) -> void:
@@ -181,10 +189,14 @@ static func _floors(d: Dictionary, b: Dictionary, height: float) -> void:
 	var floors := estimate
 	d.stories_from_data = false
 	var stories := int(b.stories) if b.get("stories") != null else 0
-	if stories >= 1 and absi(stories - estimate) <= STORIES_SLACK:
-		var fh := rest / maxf(stories - 1, 1)
-		if stories == 1 or (fh >= MIN_FLOOR_M and fh <= MAX_FLOOR_M):
-			floors = stories
+	# A residential roll often counts the living floors over the garage, not the garage itself.
+	var readings := [stories, stories + 1] if d.kind == "residential" else [stories]
+	for n: int in readings:
+		if d.stories_from_data or stories < 1 or absi(n - estimate) > STORIES_SLACK:
+			continue
+		var fh := rest / maxf(n - 1, 1)
+		if n == 1 or (fh >= MIN_FLOOR_M and fh <= MAX_FLOOR_M):
+			floors = n
 			d.stories_from_data = true
 	if floors <= 1 or rest <= 0.0:
 		floors = 1
@@ -259,14 +271,17 @@ static func _bay(d: Dictionary, rng: RandomNumberGenerator, frontage_m: float) -
 	d.bay_depth = BAYS[bay][1] if bay != "none" else 0.0
 
 
-static func _palette(d: Dictionary, rng: RandomNumberGenerator) -> void:
+static func _palette(d: Dictionary, rng: RandomNumberGenerator, hotel: bool) -> void:
 	var key := "city"
 	if d.windows == "curtain":
 		key = "downtown_modern"
 		d.material = "glass"
 	elif d.kind == "commercial" and d.family == "downtown":
 		var r := rng.randf()
-		key = "downtown_brick" if r < 0.4 else ("downtown_stone" if r < 0.75 else "downtown_terracotta")
+		var odds: Array = DOWNTOWN_MATERIAL_ODDS.get(d.era, DOWNTOWN_MATERIAL_ODDS.edwardian)
+		key = "downtown_brick" if r < odds[0] else ("downtown_stone" if r < odds[0] + odds[1] else "downtown_terracotta")
+		if d.era in ["victorian", "edwardian"] and hotel:
+			key = "downtown_brick"
 		d.material = key.trim_prefix("downtown_")
 	elif d.era in ["victorian", "edwardian"] and d.kind == "residential":
 		key = "edwardian_wood"

@@ -103,3 +103,36 @@ func test_neighbors_differ_in_color() -> void:
 func test_a_wide_apartment_house_gets_a_lobby_entry_and_several_garages() -> void:
 	var d := FacadeStyle.describe(_b({"units": 15, "height_m": 11.0, "stories": 3}), 22.0)
 	assert_eq(d.ground, "garages")
+
+
+func test_the_roll_counts_living_floors_over_the_garage() -> void:
+	var d := FacadeStyle.describe(_b({"hood": "Outer Richmond", "year_built": 1948, "height_m": 9.1, "stories": 2, "units": 2}), 7.6)
+	assert_eq(d.floors, 3)
+	assert_true(d.stories_from_data)
+
+
+func test_a_rebuild_era_downtown_hotel_is_brick() -> void:
+	for i in 12:
+		var d := FacadeStyle.describe(_b({"id": "201006.%04d" % (i * 53), "hood": "Financial District South",
+			"year_built": 1909, "height_m": 37.0, "stories": 9, "units": 0, "use": "Commercial Hotel"}), 60.0)
+		assert_eq(d.material, "brick")
+
+
+func test_rebuild_era_downtown_is_mostly_brick_and_the_twenties_mostly_terracotta() -> void:
+	var counts := {1910: {}, 1926: {}}
+	for year: int in counts:
+		for i in 200:
+			var d := FacadeStyle.describe(_b({"id": "201006.%04d" % i, "hood": "Financial District South",
+				"year_built": year, "height_m": 30.0, "stories": 8, "units": 0, "use": "Commercial Office"}), 30.0)
+			counts[year][d.material] = counts[year].get(d.material, 0) + 1
+	assert_gt(counts[1910].get("brick", 0), 90)
+	assert_gt(counts[1926].get("terracotta", 0), 80)
+
+
+func test_a_glass_tower_is_dressed_on_every_side_and_a_masonry_block_only_on_its_streets() -> void:
+	var tower := FacadeStyle.describe(_b({"hood": "Financial District South", "year_built": 1985, "height_m": 120.0, "stories": 30, "units": 0, "use": "Commercial Office"}), 45.0)
+	var block := FacadeStyle.describe(_b({"hood": "Financial District South", "year_built": 1909, "height_m": 34.0, "stories": 9, "units": 0, "use": "Commercial Office"}), 40.0)
+	var flat := FacadeStyle.describe(_b({}), 8.0)
+	assert_true(FacadeStyle.all_sides(tower))
+	assert_false(FacadeStyle.all_sides(block))
+	assert_false(FacadeStyle.all_sides(flat))

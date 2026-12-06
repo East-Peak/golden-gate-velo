@@ -1,6 +1,6 @@
 {
  "origin_lat": 37.78811,
- "origin_lon": -122.40116499999999,
+ "origin_lon": -122.401165,
  "grid": {
   "cols": 141,
   "rows": 141,
@@ -16,21 +16,21 @@
   "street": "New Montgomery Street",
   "segment": [
    [
-    -77.07,
-    -76.59
+    -72.5,
+    -78.56
    ],
    [
-    77.07,
-    76.58
+    57.79,
+    72.67
    ]
   ],
   "views": [
    {
     "name": "market_south",
     "photo": "File:New Montgomery street from Market street terminus.jpg",
-    "x": -72.67,
-    "z": -69.93,
-    "heading_deg": 134.6,
+    "x": -67.01,
+    "z": -56.77,
+    "heading_deg": 135.9,
     "hfov": 60.0
    }
   ]

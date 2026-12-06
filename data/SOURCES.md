@@ -22,6 +22,31 @@ local origin and the grid's north-west corner are those of the first box, so not
 User-Agent (`map-ingest-script/0.1`) and the raw responses (lidar nodes, NAIP tiles, inventories) are cached (gitignored) in
 `tools/ingest/cache/`.
 
+## data/facades/ (the facade test: marina, richmond, downtown)
+
+Three small places, each a 420 m square around one street segment, made by `tools/ingest/ingest/facades.py`.
+
+| Layer | Source | URL | License | Credit | Fetched | Derived |
+|---|---|---|---|---|---|---|
+| `buildings.json` footprints, `height_m` | DataSF Building Footprints (`ynuv-fyni`) | https://data.sf.gov/resource/ynuv-fyni.json | ODC Public Domain Dedication and License (PDDL 1.0), per the dataset page | City and County of San Francisco | 2026-12-06 | Footprints whose middle is in the square, projected to local meters; height is the footprint's lidar median height above ground (`hgt_median_m`, 2010 Pictometry lidar); footprints under 2 m dropped |
+| `buildings.json` `year_built`, `stories`, `units`, `use`, `hood` | DataSF Assessor Historical Secured Property Tax Rolls (`wv5m-vpq2`), closed roll 2025 | https://data.sf.gov/resource/wv5m-vpq2.json | PDDL 1.0, per the dataset page | San Francisco Office of the Assessor-Recorder | 2026-12-06 | Only year built, number of stories, number of units, use definition and assessor neighborhood are kept (no values, owners or exemptions). A parcel row joins the footprint its parcel point lies in, else the footprint's own parcel (its `mblr`); a condo building's rows are summed (units), maxed (stories) or voted (year, use, neighborhood); year 1900 (the roll's placeholder) and zeros are unknown |
+| `height.bin`, `base_y`, road and route heights | USGS 3DEP ImageServer, 1 m | as `data/presidio/` | Public domain | U.S. Geological Survey | 2026-12-06 | Resampled to the 3 m grid, flattened under roads as for the Presidio |
+| `roads.json`, `route.json` (the block's street) | OpenStreetMap via Overpass (`way["highway"]` in the square) | as `data/presidio/` | ODbL 1.0 | (c) OpenStreetMap contributors | 2026-12-06 | As for the Presidio; the route is the block's street joined end to end |
+| `cover.bin` | none | | | | | All paved: city ground at street level |
+
+The facade rule table (`game/rules/facade_style.gd`) is our own; its palettes are picked by eye from what these streets look
+like (no photo is sampled or shipped).
+
+Reference photos for the side-by-side sheets (`scripts/facades`, `tools/ingest/facade_sheets.py`). Fetched from
+Wikimedia Commons to `screenshots/0b/facades/photos/` for review only: never committed, never shipped, never sampled.
+
+| Photo | Author | License | URL |
+|---|---|---|---|
+| Divisadero Street from Beach Street, July 2019.JPG | Pi.1415926535 | CC BY-SA 3.0 | https://commons.wikimedia.org/wiki/File:Divisadero_Street_from_Beach_Street,_July_2019.JPG |
+| 34th Avenue, between Clement Street and Geary Boulevard, San Francisco 2015-01-03 01.jpg | FASTILY | CC BY-SA 4.0 | https://commons.wikimedia.org/wiki/File:34th_Avenue,_between_Clement_Street_and_Geary_Boulevard,_San_Francisco_2015-01-03_01.jpg |
+| 34th Avenue, between Clement Street and Geary Boulevard, San Francisco 2015-01-03.jpg | FASTILY | CC BY-SA 4.0 | https://commons.wikimedia.org/wiki/File:34th_Avenue,_between_Clement_Street_and_Geary_Boulevard,_San_Francisco_2015-01-03.jpg |
+| New Montgomery street from Market street terminus.jpg | Jaredzimmerman (WMF) | CC BY-SA 3.0 | https://commons.wikimedia.org/wiki/File:New_Montgomery_street_from_Market_street_terminus.jpg |
+
 ## Permitted use
 
 - USGS 3DEP (elevation and lidar) and USDA NAIP: any use, including commercial and redistribution; credit as above is requested.

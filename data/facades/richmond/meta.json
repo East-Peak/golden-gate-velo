@@ -1,6 +1,6 @@
 {
- "origin_lat": 37.781545,
- "origin_lon": -122.494355,
+ "origin_lat": 37.780653,
+ "origin_lon": -122.494464,
  "grid": {
   "cols": 141,
   "rows": 141,
@@ -8,37 +8,37 @@
   "x0": -210.0,
   "z0": -210.0
  },
- "height_min": 57.78,
- "height_max": 96.94,
+ "height_min": 57.83,
+ "height_max": 97.32,
  "facades": {
   "key": "richmond",
   "name": "34th Avenue, Geary to Clement (Outer Richmond)",
   "street": "34th Avenue",
   "segment": [
    [
-    4.85,
-    102.67
+    6.28,
+    110.16
    ],
    [
-    -4.85,
-    -102.67
+    -5.94,
+    -103.28
    ]
   ],
   "views": [
    {
     "name": "geary_north",
     "photo": "File:34th Avenue, between Clement Street and Geary Boulevard, San Francisco 2015-01-03 01.jpg",
-    "x": 2.2,
-    "z": 87.13,
-    "heading_deg": 357.6,
+    "x": 6.59,
+    "z": 98.12,
+    "heading_deg": 356.7,
     "hfov": 63.0
    },
    {
     "name": "mid_north",
     "photo": "File:34th Avenue, between Clement Street and Geary Boulevard, San Francisco 2015-01-03.jpg",
-    "x": 0.44,
-    "z": 43.84,
-    "heading_deg": 357.3,
+    "x": 4.71,
+    "z": 65.18,
+    "heading_deg": 356.7,
     "hfov": 63.0
    }
   ]

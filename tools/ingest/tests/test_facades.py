@@ -81,3 +81,36 @@ def test_street_route_joins_the_named_ways_into_one_line_and_measures_it():
 
 def test_the_rolls_placeholder_year_1900_is_unknown():
     assert facades.summarize_rows([_row("1", year="1900")])["year_built"] is None
+
+
+def test_a_front_traced_around_its_bays_simplifies_to_one_straight_wall():
+    zig = [(0, 0), (2, 0), (2.5, -0.8), (4.5, -0.8), (5, 0), (8, 0), (8, 20), (0, 20)]
+    ring = facades.simplify_ring(zig)
+    fronts = [(p, q) for p, q in zip(ring, ring[1:] + ring[:1]) if abs(p[1]) < 1.0 and abs(q[1]) < 1.0]
+    assert len(fronts) == 1
+    assert len(ring) == 4
+
+
+def test_a_crossing_is_where_the_two_streets_meet():
+    roads = [{"name": "Main", "points": [[0, 0, 0], [100, 0, 0]]},
+             {"name": "First", "points": [[30, 0, -50], [30, 0, 50]]}]
+    x, z = facades.crossing(roads, "Main", "First")
+    assert abs(x - 30) < 1e-6 and abs(z) < 1e-6
+
+
+def test_a_view_stands_along_the_block_and_looks_toward_its_far_end():
+    seg = [(0.0, 0.0), (0.0, -100.0)]            # the street runs north from a to b
+    street = [(0.0, 20.0), (0.0, -120.0)]
+    v = facades.place_view(street, seg, {"name": "n", "photo": "p", "from": "a", "at_m": 10.0, "offset_m": 3.0, "hfov": 60.0})
+    assert (v["x"], v["z"]) == (3.0, -10.0)       # 3 m to the right (east) when facing north
+    assert v["heading_deg"] == 0.0
+    w = facades.place_view(street, seg, {"name": "s", "photo": "p", "from": "b", "at_m": 0.0, "offset_m": 0.0, "hfov": 60.0})
+    assert (w["x"], w["z"], w["heading_deg"]) == (0.0, -100.0, 180.0)
+
+
+def test_a_view_follows_the_street_where_it_bends():
+    street = [(0.0, 0.0), (0.0, 20.0), (100.0, 120.0)]   # south, then bending south-east
+    seg = [(0.0, 0.0), (100.0, 120.0)]
+    v = facades.place_view(street, seg, {"name": "n", "photo": "p", "from": "a", "at_m": 5.0, "offset_m": 0.0, "hfov": 60.0})
+    assert (v["x"], v["z"]) == (0.0, 5.0)
+    assert 150.0 < v["heading_deg"] < 180.0

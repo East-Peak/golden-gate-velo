@@ -1,5 +1,5 @@
 {
- "origin_lat": 37.8031725,
+ "origin_lat": 37.803172,
  "origin_lon": -122.443518,
  "grid": {
   "cols": 141,
@@ -9,28 +9,28 @@
   "z0": -210.0
  },
  "height_min": 3.31,
- "height_max": 5.7,
+ "height_max": 5.71,
  "facades": {
   "key": "marina",
   "name": "Divisadero Street, Beach to North Point (Marina)",
   "street": "Divisadero Street",
   "segment": [
    [
-    -8.28,
-    -51.89
+    -9.08,
+    -59.83
    ],
    [
-    8.28,
-    51.89
+    7.61,
+    43.82
    ]
   ],
   "views": [
    {
     "name": "beach_south",
     "photo": "File:Divisadero Street from Beach Street, July 2019.JPG",
-    "x": -3.7,
-    "z": -51.89,
-    "heading_deg": 172.0,
+    "x": -11.51,
+    "z": -65.52,
+    "heading_deg": 170.8,
     "hfov": 63.0
    }
   ]
