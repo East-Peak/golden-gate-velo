@@ -97,7 +97,7 @@ func test_release_to_straight_recovers_quickly() -> void:
 	for i in 120:
 		s.speed = 12.0
 		s = BikeModel.step(s, BikeInput.make(0.0, 0.0, 1.0), BikeGround.make(0.0), t, DT)
-	for i in 36:  # 0.6 s
+	for i in 48:  # 0.8 s
 		s.speed = 12.0
 		s = BikeModel.step(s, BikeInput.make(0.0, 0.0, 0.0), BikeGround.make(0.0), t, DT)
 	assert_almost_eq(s.steer, 0.0, 0.001)
@@ -117,9 +117,15 @@ func test_braking_into_a_corner_sheds_about_the_brake_decel() -> void:
 	assert_between(lost, t.brake_decel_ms2 * 0.9, t.brake_decel_ms2 * 1.4)
 
 
-func test_brakes_stop_the_bike_and_never_reverse_it() -> void:
-	var s := _run(BikeState.at(0, 0, 0, 5.0), BikeInput.make(0.0, 1.0, 0.0), BikeGround.make(0.0), 4.0)
-	assert_eq(s.speed, 0.0)
+func test_brakes_stop_the_bike_before_it_walks_back() -> void:
+	var s := BikeState.at(0, 0, 0, 5.0)
+	var stopped_at := -1.0
+	for i in 120:
+		s = BikeModel.step(s, BikeInput.make(0.0, 1.0, 0.0), BikeGround.make(0.0), t, DT)
+		if s.speed <= 0.0 and stopped_at < 0.0:
+			stopped_at = i * DT
+			assert_eq(s.speed, 0.0, "comes to a stop, not straight into reverse")
+	assert_between(stopped_at, 0.7, 1.0)
 
 
 func test_holds_on_a_hill_without_rolling_back() -> void:

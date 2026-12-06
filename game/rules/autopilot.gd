@@ -2,7 +2,8 @@ class_name Autopilot
 extends RefCounted
 ## Decides what a rider would press to follow the route: pure pursuit for steering (with the
 ## feed-forward lean the model needs), and braking so the speed fits the tightest bend ahead.
-## It only returns the same asks a player makes; the caller feeds them through the input actions.
+## It only returns the same asks a player makes (steer in model units: the caller presses the stick
+## position BikeInput.stick_for gives, through the real input actions).
 
 const GRAVITY := 9.81
 const LOOK_BASE_M := 5.0
@@ -16,6 +17,7 @@ const MIN_CORNER_SPEED_MS := 2.0  # even a hairpin is taken at a walking-plus pa
 const TURN_IN_M := 12.0  # the rider starts turning this far before a corner, so be slow by then
 const MAX_PROGRESS_JUMP_M := 8.0
 const PROPORTIONAL_GAIN := 0.6
+const MIN_FULL_LEAN := 0.01  # rad: keeps the lean feed-forward finite at a standstill
 
 
 ## {pedal, sprint, brake, steer, progress}. Pass the previous call's progress and the tick length so
@@ -41,7 +43,8 @@ static func _steer(s: BikeState, route: Route, t: Tuning, progress: float) -> fl
 	var to := Vector2(target.x - s.x, target.z - s.z)
 	var err := wrapf(atan2(to.x, -to.y) - s.heading, -PI, PI)
 	var curvature := 2.0 * sin(err) / maxf(to.length(), 1.0)
-	var lean_steer := atan(s.speed * s.speed * curvature / GRAVITY) / (BikeModel.authority(s.speed, t) * deg_to_rad(t.max_lean_deg))
+	var full_lean := maxf(BikeModel.lean_target(1.0, s.speed, t), MIN_FULL_LEAN)
+	var lean_steer := atan(s.speed * s.speed * curvature / GRAVITY) / full_lean
 	var bar_steer := atan(t.wheelbase_m * curvature) / deg_to_rad(t.max_steer_angle_deg)
 	var blend := smoothstep(t.low_speed_blend_start_ms, t.low_speed_blend_end_ms, s.speed)
 	return clampf(lerpf(bar_steer, lean_steer, blend) + PROPORTIONAL_GAIN * err, -1.0, 1.0)

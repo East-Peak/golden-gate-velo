@@ -1,6 +1,7 @@
 class_name BikeController
 extends CharacterBody3D
-## Owns movement. Each physics tick: read the input actions, get watts from RiderPower, ask
+## Owns movement. Each physics tick: read the input actions (steering reads the raw stick or keys and
+## shapes it through the stick curve), get watts from RiderPower, ask
 ## BikeModel for the next state, move the body against buildings, put it on the ground, and feed
 ## the resolved position and speed back into the model state (a wall kills speed; nothing tunnels).
 ## Effort always uses the TRUE grade from the unscaled HeightField; only the displayed height of
@@ -51,7 +52,8 @@ func _physics_process(dt: float) -> void:
 	if not enabled:
 		return
 	_handle_teleport_actions()
-	var steer := Input.get_axis("steer_left", "steer_right")
+	var stick := Input.get_action_raw_strength("steer_right") - Input.get_action_raw_strength("steer_left")
+	var steer := BikeInput.shape_stick(stick, _tuning)
 	sprinting = Input.is_action_pressed("sprint") and rider.sprint_available()
 	power_w = rider.step(Input.get_action_strength("pedal"), Input.is_action_pressed("sprint"), dt)
 	grade = _hf.grade_along(state.x, state.z, state.heading)
@@ -118,9 +120,9 @@ func _move_and_resolve(next: BikeState, dt: float) -> void:
 	var moved := Vector2(global_position.x, global_position.z) - before
 	next.x = global_position.x
 	next.z = global_position.z
-	if hit:
+	if hit:  # keep only the motion the wall allowed, forward or (walking back) backward
 		var along := moved.dot(next.forward()) / dt
-		next.speed = clampf(along, 0.0, next.speed)
+		next.speed = clampf(along, minf(next.speed, 0.0), maxf(next.speed, 0.0))
 
 
 func _place_on_ground(dt: float) -> void:
