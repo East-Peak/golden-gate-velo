@@ -46,7 +46,10 @@ def roof_heights(g1, top: np.ndarray, ground: np.ndarray, buildings: list) -> No
     for b in buildings:
         if b.get("source") != "osm" or b.get("height_known", True):
             continue
-        mask = trees_mod.rasterize_polygons(g1, [Polygon(b["footprint"]).buffer(-0.5)])
+        core = Polygon(b["footprint"]).buffer(-0.5)
+        if core.is_empty:
+            continue
+        mask = trees_mod.rasterize_polygons(g1, [core])
         vals = surface[mask & np.isfinite(surface)]
         if len(vals) >= 4 and np.median(vals) >= 2.5:
             b["height_m"] = round(float(np.median(vals)), 1)

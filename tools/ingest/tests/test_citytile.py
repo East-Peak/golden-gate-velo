@@ -49,6 +49,16 @@ def test_roof_height_keeps_the_tag_default_where_the_lidar_has_nothing():
     assert b["height_m"] == 8.0
 
 
+def test_a_sliver_footprint_too_thin_to_shrink_keeps_its_default_height():
+    g = geo.Grid(cols=21, rows=21, spacing_m=1.0, x0=0.0, z0=0.0)
+    top = np.full((21, 21), 20.0, np.float32)
+    ground = np.full((21, 21), 10.0, np.float32)
+    b = {"id": "o", "source": "osm", "height_known": False, "height_m": 8.0,
+         "footprint": [(5.0, 5.0), (15.0, 5.0), (15.0, 5.6), (5.0, 5.6)]}      # 0.6 m wide: empty once shrunk by 0.5
+    citytile.roof_heights(g, top, ground, [b])
+    assert b["height_m"] == 8.0
+
+
 def test_the_tile_work_list_is_land_or_road_tiles_in_row_order():
     s = tiles.TileScheme(0.0, 0.0, 2, 2)
     h = np.full((2 * 256 + 1, 2 * 256 + 1), -5.0, np.float32)
