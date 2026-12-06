@@ -197,6 +197,18 @@ const MIN_BLEND_GAP_MS := 0.5  # the low-speed steering blend always spans at le
 ## the bend shows side-on as in the reference photos.
 @export_range(0.0, 1.0, 0.01) var elbow_out: float = 0.3
 
+@export_group("World")
+## Tiled places: tiles load within this distance of the rider (or of where the rider will be
+## tile_lookahead_s ahead) and drop only past it plus the margin. Near terrain replaces the far
+## layer, so the swap happens this far out.
+@export_range(150.0, 3000.0, 10.0) var tile_load_m: float = 1100.0
+@export_range(0.0, 20.0, 0.5) var tile_lookahead_s: float = 8.0
+@export_range(50.0, 1500.0, 10.0) var tile_unload_margin_m: float = 400.0
+## Main-thread time a frame may spend making a tile's nodes and colliders (each piece is bounded).
+@export_range(0.5, 12.0, 0.25) var tile_build_budget_ms: float = 3.0
+## A tunnel's clear height over its floor: its tube, and where the ground over its mouth is opened.
+@export_range(3.0, 8.0, 0.1) var tunnel_clear_height_m: float = 5.0
+
 var _specs: Array[Dictionary] = []
 
 

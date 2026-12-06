@@ -21,7 +21,7 @@ class Hit:
 	var z: float
 	var y: float
 	var grade: float
-	var paved: bool
+	var kind: Surface.Kind = Surface.Kind.PAVED
 	var held: bool = false
 
 
@@ -117,7 +117,7 @@ func _ground(route: Route, hf: HeightField, x: float, z: float, heading: float) 
 	h.z = z
 	h.y = hf.height_at(x, z)
 	h.grade = hf.grade_along(x, z, heading)
-	h.paved = Surface.is_paved(route.surface_at(x, z))
+	h.kind = route.surface_at(x, z)
 	return h
 
 
@@ -126,7 +126,6 @@ func _on_road(road: Dictionary, p: Vector2, heading: float) -> Hit:
 	var h := Hit.new()
 	h.road_id = road_id
 	h.level = Route.level_of(road)
-	h.paved = true
 	h.y = proj.y
 	var along: Vector2 = proj.dir
 	h.grade = proj.slope * along.dot(Vector2(sin(heading), -cos(heading)))

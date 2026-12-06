@@ -68,8 +68,13 @@ func _desired_position(anchor: Vector3) -> Vector3:
 
 ## Lifts the camera above the displayed terrain and pulls it in front of any wall in the way.
 func _keep_clear(anchor: Vector3, pos: Vector3) -> Vector3:
-	var ground := _world.visual_y(_world.height_field.height_at(pos.x, pos.z)) + _tuning.cam_clearance_m
-	pos.y = maxf(pos.y, ground)
+	var on := target.surface_hit
+	if on != null and on.road_id != "":  # on a bridge or in a tunnel: clear of its surface, under a tunnel's roof
+		pos.y = maxf(pos.y, _world.visual_y(on.y) + _tuning.cam_clearance_m)
+		if on.level == "tunnel":
+			pos.y = minf(pos.y, _world.visual_y(on.y + _tuning.tunnel_clear_height_m) - _tuning.cam_clearance_m)
+	else:
+		pos.y = maxf(pos.y, _world.visual_y(_world.height_field.height_at(pos.x, pos.z)) + _tuning.cam_clearance_m)
 	var from := anchor + Vector3(0.0, LEVEL_CHECK_UP, 0.0)
 	var query := PhysicsRayQueryParameters3D.create(from, pos)
 	var hit := get_world_3d().direct_space_state.intersect_ray(query)

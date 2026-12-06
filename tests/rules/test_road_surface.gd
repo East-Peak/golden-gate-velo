@@ -68,7 +68,7 @@ func test_on_the_deck_the_height_is_the_decks_and_the_grade_is_its_slope() -> vo
 	assert_eq(hit.road_id, "deck")
 	assert_almost_eq(hit.y, 10.0, 0.001)
 	assert_almost_eq(hit.grade, 0.2, 0.001)
-	assert_true(hit.paved)
+	assert_eq(hit.kind, Surface.Kind.PAVED)
 	var back := surf.update(_route(), _flat(), 50.0, 1.0, -PI / 2.0)
 	assert_almost_eq(back.grade, -0.2, 0.001, "riding the other way it is a descent")
 
@@ -156,3 +156,8 @@ func test_a_deck_that_has_gone_from_the_route_drops_the_rider_to_the_ground() ->
 	_ride(r, _flat(), surf, Vector2(-30, 1), Vector2(150, 1))
 	r.remove_road("deck")
 	assert_eq(surf.update(r, _flat(), 150.0, 1.0, PI / 2.0).road_id, "")
+
+
+func test_on_the_ground_the_surface_kind_is_what_covers_it() -> void:
+	var r := Route.from_data([], {}, [{"kind": "sand", "polygon": [[-600, 200], [-400, 200], [-400, 400], [-600, 400]]}], Rect2(-1000, -1000, 2000, 2000))
+	assert_eq(RoadSurface.new().update(r, _flat(), -500.0, 300.0, 0.0).kind, Surface.Kind.SAND)
