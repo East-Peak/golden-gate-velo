@@ -18,6 +18,8 @@ const TURN_IN_M := 12.0  # the rider starts turning this far before a corner, so
 const MAX_PROGRESS_JUMP_M := 8.0
 const PROPORTIONAL_GAIN := 0.6
 const MIN_FULL_LEAN := 0.01  # rad: keeps the lean feed-forward finite at a standstill
+const KEY_PRESS_STEER := 0.2  # on keys: press when the ask is at least this much
+const KEY_RELEASE_STEER := 0.05  # and let go once it falls below this
 
 
 ## {pedal, sprint, brake, steer, progress}. Pass the previous call's progress and the tick length so
@@ -67,3 +69,13 @@ static func _curvature(route: Route, dist: float) -> float:
 	var h0 := route.heading_at(dist - CURVATURE_SPAN_M)
 	var h1 := route.heading_at(dist + CURVATURE_SPAN_M)
 	return absf(wrapf(h1 - h0, -PI, PI)) / (2.0 * CURVATURE_SPAN_M)
+
+
+## The steer as a keyboard player would press it: full left, full right or nothing. A press starts
+## only for a firm ask and is held until the ask fades (hysteresis), never on the wrong side.
+static func as_keys(steer: float, held: float) -> float:
+	if absf(steer) >= KEY_PRESS_STEER:
+		return signf(steer)
+	if held != 0.0 and signf(held) == signf(steer) and absf(steer) >= KEY_RELEASE_STEER:
+		return held
+	return 0.0

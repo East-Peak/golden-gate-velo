@@ -22,6 +22,8 @@ var surface: Surface.Kind = Surface.Kind.PAVED
 var sprinting: bool = false
 var visual: BikeVisual
 var enabled: bool = true
+## Which device steers, from the last steering event (the autopilot sets it for the device it stands in for).
+var steer_device := BikeInput.Device.KEYS
 
 var _tuning: Tuning
 var _hf: HeightField
@@ -59,13 +61,22 @@ func _physics_process(dt: float) -> void:
 	grade = _hf.grade_along(state.x, state.z, state.heading)
 	surface = _route.surface_at(state.x, state.z)
 	var next := BikeModel.step(
-		state, BikeInput.make(power_w, Input.get_action_strength("brake"), steer), BikeGround.make(grade, surface), _tuning, dt
+		state, BikeInput.make(power_w, Input.get_action_strength("brake"), steer, steer_device), BikeGround.make(grade, surface), _tuning, dt
 	)
 	_move_and_resolve(next, dt)
 	state = next
 	_place_on_ground(dt)
 	if _fell_in_water_or_off_map():
 		respawn()
+
+
+func _input(event: InputEvent) -> void:
+	if not (event.is_action("steer_left") or event.is_action("steer_right")):
+		return
+	if event is InputEventKey:
+		steer_device = BikeInput.Device.KEYS
+	elif event is InputEventJoypadMotion and absf(event.axis_value) > _tuning.stick_deadzone:
+		steer_device = BikeInput.Device.STICK
 
 
 ## Back to the nearest road point, facing along it in the direction closest to the current heading.

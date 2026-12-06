@@ -38,15 +38,13 @@ static func step(s: BikeState, inp: BikeInput, g: BikeGround, t: Tuning, dt: flo
 	return n
 
 
-## Keys are all-or-nothing, so they pass through two first-order stages (the bars start moving
-## gently and arrive gently). A stick in between passes straight through: the hand is the filter.
+## The bars follow the ask through two first-order stages, so they start moving gently and arrive
+## gently. Keys are all-or-nothing and get the longer time constant; a stick is analog and gets a
+## lighter one, the same at every deflection, so a slammed stick still cannot step anything.
 static func _smooth_steer(n: BikeState, inp: BikeInput, t: Tuning, dt: float) -> void:
 	var target := clampf(inp.steer, -1.0, 1.0)
-	if target != 0.0 and absf(target) != 1.0:
-		n.steer_in = target
-		n.steer = target
-		return
-	var a := 1.0 - exp(-dt / t.steer_key_smooth_s)
+	var tau := t.steer_key_smooth_s if inp.device == BikeInput.Device.KEYS else t.steer_stick_smooth_s
+	var a := 1.0 - exp(-dt / tau)
 	n.steer_in += (target - n.steer_in) * a
 	n.steer += (n.steer_in - n.steer) * a
 

@@ -155,6 +155,44 @@ func test_speed_sweeping_through_the_low_speed_blend_never_steps_the_turn() -> v
 
 
 func test_an_analog_stick_steers_in_proportion() -> void:
-	var half := _trace(12.0, func(_i: int) -> float: return 0.5, 3.0)
+	var half := _trace(12.0, func(_i: int) -> float: return 0.5, 3.0)  # keys never give 0.5: a stick
 	var full := _trace(12.0, _step_right, 3.0)
 	assert_almost_eq(half.lean[-1], full.lean[-1] * 0.5, deg_to_rad(0.5))
+
+
+func _first_ticks(steer: float, device: BikeInput.Device, v: float, ticks: int) -> BikeState:
+	var s := BikeState.at(0, 0, 0, v)
+	for i in ticks:
+		s.speed = v
+		s = BikeModel.step(s, BikeInput.make(0.0, 0.0, steer, device), BikeGround.make(0.0), t, DT)
+	return s
+
+
+func test_nearly_the_same_stick_reading_gives_nearly_the_same_response() -> void:
+	for v in [0.0, 10.0]:
+		for ticks in [1, 5, 30]:
+			var a := _first_ticks(0.999, BikeInput.Device.STICK, v, ticks)
+			var b := _first_ticks(1.0, BikeInput.Device.STICK, v, ticks)
+			assert_almost_eq(a.steer, b.steer * 0.999, 0.0005, "steer after %d ticks at %.0f m/s" % [ticks, v])
+			assert_almost_eq(a.yaw_rate, b.yaw_rate, absf(b.yaw_rate) * 0.003 + 0.0001, "yaw after %d ticks at %.0f m/s" % [ticks, v])
+
+
+func test_a_slammed_stick_cannot_step_the_pivot_or_the_lean_target() -> void:
+	for v in [0.0, 3.0, 10.0]:
+		var s := BikeState.at(0, 0, 0, v)
+		var worst_yaw := 0.0
+		var worst_steer := 0.0
+		for i in 60:
+			s.speed = v
+			var before := s
+			s = BikeModel.step(s, BikeInput.make(0.0, 0.0, 1.0, BikeInput.Device.STICK), BikeGround.make(0.0), t, DT)
+			worst_yaw = maxf(worst_yaw, absf(s.yaw_rate - before.yaw_rate))
+			worst_steer = maxf(worst_steer, absf(s.steer - before.steer))
+		assert_lt(worst_yaw, MAX_YAW_STEP, "yaw at %.0f m/s" % v)
+		assert_lt(worst_steer, 0.25, "the smoothed bars never jump a quarter of the way in a tick (%.0f m/s)" % v)
+
+
+func test_the_stick_filter_is_lighter_than_the_keys() -> void:
+	var stick := _first_ticks(1.0, BikeInput.Device.STICK, 10.0, 10)
+	var keys := _first_ticks(1.0, BikeInput.Device.KEYS, 10.0, 10)
+	assert_gt(stick.steer, keys.steer)
