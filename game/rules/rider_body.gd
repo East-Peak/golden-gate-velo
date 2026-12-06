@@ -220,7 +220,7 @@ func solve(contacts: Dictionary) -> Dictionary:
 		ground[side] = _ground_ankle(upright, side)
 	var down: float = maxf(_down.l.value, _down.r.value)
 	hip = hip.lerp(_stop_hip(upright, ground), down)
-	flex *= 1.0 - BRAKE_ARM_BRACE * _brake.value
+	flex *= (1.0 - BRAKE_ARM_BRACE * _brake.value) * (1.0 - _t.stop_arm_ease * down)
 	gaze -= deg_to_rad(BRAKE_HEAD_UP_DEG) * _brake.value + deg_to_rad(_t.head_lift_deg)
 	_solve_torso(out, hip, wrists, flex, gaze)
 	for side in SIDES:

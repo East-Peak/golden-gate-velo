@@ -158,6 +158,8 @@ const MIN_BLEND_GAP_MS := 0.5  # the low-speed steering blend always spans at le
 ## Deceleration that braces the arms and puts the weight fully back.
 @export_range(1.0, 10.0, 0.1) var brake_full_decel_ms2: float = 4.5
 @export_range(0.0, 0.1, 0.005) var brake_hip_back_m: float = 0.04
+## Share of the race-effort elbow bend let out once stopped with a foot down.
+@export_range(0.0, 1.0, 0.05) var stop_arm_ease: float = 0.5
 ## Breathing: rate and chest swing when easy and when working hardest.
 @export_range(0.1, 1.0, 0.01) var breath_easy_hz: float = 0.3
 @export_range(0.3, 1.5, 0.01) var breath_hard_hz: float = 0.85
@@ -179,7 +181,7 @@ const MIN_BLEND_GAP_MS := 0.5  # the low-speed steering blend always spans at le
 ## Standing: knee angle at the bottom of the stroke (sets how high the hips ride) and how far
 ## ahead of the bottom bracket the hips go.
 @export_range(140.0, 175.0, 0.5) var stand_knee_bdc_deg: float = 170.0
-@export_range(-0.05, 0.1, 0.005) var stand_hip_ahead_m: float = -0.025
+@export_range(-0.05, 0.12, 0.005) var stand_hip_ahead_m: float = 0.09
 ## The knee never opens past this, whatever the pose, lean or sway: the hips come down instead, so
 ## both feet stay on the pedals with a little reach to spare.
 @export_range(165.0, 178.0, 0.5) var knee_max_deg: float = 173.0
@@ -193,8 +195,9 @@ const MIN_BLEND_GAP_MS := 0.5  # the low-speed steering blend always spans at le
 ## How far the thumb's pad turns from facing across the palm toward facing into it (its curl wraps
 ## under the hand rather than sweeping flat across it).
 @export_range(0.0, 1.0, 0.05) var thumb_pad_palm_share: float = 0.5
-## How far out the elbows point (0 straight down, 1 straight out).
-@export_range(0.0, 1.0, 0.01) var elbow_out: float = 0.45
+## How far out the elbows point (0 straight down, 1 straight out). Racers at effort keep them in, so
+## the bend shows side-on as in the reference photos.
+@export_range(0.0, 1.0, 0.01) var elbow_out: float = 0.3
 
 var _specs: Array[Dictionary] = []
 

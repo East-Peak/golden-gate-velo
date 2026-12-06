@@ -46,3 +46,17 @@ Third-party art that ships in the game. Credit lines are repeated in [CREDITS.md
 
 The raw download is not in the repo; the script's header names the file it reads. Only the built `rider.glb` is
 shipped, none of the pack's files.
+
+## Rider positions measured from photos (reference only)
+
+The race-effort hoods, drops and standing-climb positions in `data/rider/fit.json`, and the photo targets in
+`tests/rules/test_rider_body.gd`, are angles measured by eye off side-on Wikimedia Commons photos of road racers
+(fetched 2026-12-06 through the Commons API with a generic User-Agent). No photo, crop or traced point is in the
+repo or shipped: only the angles. Trunk is hip joint to shoulder joint above the line through the axles; elbow is
+the side-on bend; each reading is good to about 5 degrees.
+
+| Position | Commons files |
+|---|---|
+| Hoods, race effort | "Mont Ventoux Dénivlé Challenges 2020 - Villes-sur-Auzon 1er passage 28.jpg"; "Ben O’Connor 18th stage Tour de France 2025 (2).jpg"; "Mont Ventoux Dénivelé Challenges 2019 - peloton 17.jpg" (the Groupama rider; the EF rider beside him, cruising, reads torso 38, elbow 9) |
+| Drops | "David Gaudu", "Mark Cavendish", "Stefan Küng", "Paul Lapeira", "Simon Geschke in the descent of Tourmalet pass during stage 14 of TDF 24.jpg" |
+| Standing climb | "2023 Fleche Wallonne Mur de Huy 1-28.jpg", "1-39.jpg", "1-57.jpg" |

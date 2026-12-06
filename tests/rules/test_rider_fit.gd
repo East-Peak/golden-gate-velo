@@ -57,10 +57,16 @@ func test_segments_keep_their_lengths() -> void:
 	assert_almost_eq(leg.knee.distance_to(leg.ankle), fit.shank, 0.0005)
 
 
-func test_arms_reach_the_hoods_with_a_bent_elbow() -> void:
+func test_arms_reach_the_hoods_with_a_racers_bent_elbow() -> void:
 	var arm := fit.solve_arm_for_pose(fit.pose("hoods_cruise"), 1.0)
 	assert_almost_eq(arm.reach_error, 0.0, 0.0005)
-	assert_between(arm.elbow_flexion_deg, 10.0, 25.0)
+	assert_between(arm.elbow_flexion_deg, 40.0, 60.0)
+
+
+func test_the_file_elbow_bend_is_the_one_its_torso_angle_closes_on() -> void:
+	for name in ["hoods_cruise", "drops", "out_of_saddle_climb"]:
+		var p := fit.pose(name)
+		assert_almost_eq(p.elbow_flexion_deg, fit.solve_arm_for_pose(p, 1.0).elbow_flexion_deg, 1.0, name)
 
 
 func test_every_pose_closes_on_its_grip_without_locked_arms() -> void:
@@ -71,16 +77,17 @@ func test_every_pose_closes_on_its_grip_without_locked_arms() -> void:
 
 
 func test_poses_match_the_file_torso_angles() -> void:
-	assert_almost_eq(fit.pose("hoods_cruise").torso_deg, 38.9, 0.01)
+	assert_almost_eq(fit.pose("hoods_cruise").torso_deg, 34.0, 0.01)
 	assert_almost_eq(fit.pose("drops").torso_deg, 29.2, 0.01)
 	assert_almost_eq(fit.pose("aero_tuck").torso_deg, 27.6, 0.01)
+	assert_almost_eq(fit.pose("out_of_saddle_climb").torso_deg, 44.0, 0.01)
 
 
 func test_shoulders_sit_where_the_file_puts_them() -> void:
 	var p := fit.pose("hoods_cruise")
 	var s := fit.shoulder_xy(p)
-	assert_almost_eq(s.x, 0.218, 0.003)
-	assert_almost_eq(s.y, 1.117, 0.003)
+	assert_almost_eq(s.x, 0.244, 0.003)
+	assert_almost_eq(s.y, 1.082, 0.003)
 
 
 func test_blend_ends_are_the_poses_and_the_middle_is_between() -> void:
@@ -88,7 +95,7 @@ func test_blend_ends_are_the_poses_and_the_middle_is_between() -> void:
 	var b := fit.pose("drops")
 	assert_eq(RiderFit.blend(a, b, 0.0).torso_deg, a.torso_deg)
 	assert_eq(RiderFit.blend(a, b, 1.0).torso_deg, b.torso_deg)
-	assert_between(RiderFit.blend(a, b, 0.5).torso_deg, 29.2, 38.9)
+	assert_between(RiderFit.blend(a, b, 0.5).torso_deg, 29.2, 34.0)
 
 
 func test_pose_choice_follows_what_the_rider_is_doing() -> void:

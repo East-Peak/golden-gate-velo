@@ -656,30 +656,30 @@
  },
  "poses": {
   "hoods_cruise": {
-   "torso_deg_from_horizontal": 38.9,
-   "hip_angle_at_tdc_deg": 73.8,
-   "shoulder_angle_deg": 78.0,
-   "elbow_flexion_deg": 17.7,
+   "torso_deg_from_horizontal": 34.0,
+   "hip_angle_at_tdc_deg": 68.9,
+   "shoulder_angle_deg": 82.8,
+   "elbow_flexion_deg": 48.0,
    "shoulder_xy": [
-    0.218,
-    1.117
+    0.244,
+    1.082
    ],
    "hip_xy": [
     -0.181,
     0.795
    ],
    "elbow_xy": [
-    0.368,
-    0.821
+    0.385,
+    0.803
    ],
    "wrist_xy": [
     0.55,
     0.636
    ],
    "grip": "hood",
-   "head_neck": "head up so eyes level; neck extension ~25 deg relative to torso line",
+   "head_neck": "head up so eyes level; neck extension ~30 deg relative to torso line",
    "wrist": "neutral to 10 deg extension, thumb wrapped around hood",
-   "src": "norm (Burt 2014 via review PMC9219349: elbow 20-30, hip 55-65) + measured (Strade Bianchi Pogacar torso 43.5, hip min 52.4); solved to close"
+   "src": "measured: mean of three side-on photos of racers on the hoods at race effort (torso 35, 24, 43; side-on elbow 51, 71, 34; see data/SOURCES.md); elbow, shoulder and hip angles solved to close. Was 38.9 from a bike-fit norm (Burt 2014 via review PMC9219349) that matches a rider cruising in the bunch (photo: torso 38, elbow 9), not race effort"
   },
   "drops": {
    "torso_deg_from_horizontal": 29.2,
@@ -790,20 +790,20 @@
    "src": "estimate"
   },
   "out_of_saddle_climb": {
-   "torso_deg_from_horizontal": 41.2,
-   "shoulder_angle_deg": 54.7,
-   "elbow_flexion_deg": 38,
+   "torso_deg_from_horizontal": 44.0,
+   "shoulder_angle_deg": 43.5,
+   "elbow_flexion_deg": 47.0,
    "hip_xy": [
-    -0.05,
+    0.09,
     0.815
    ],
    "shoulder_xy": [
-    0.336,
-    1.153
+    0.459,
+    1.171
    ],
    "elbow_xy": [
-    0.37,
-    0.823
+    0.445,
+    0.854
    ],
    "wrist_xy": [
     0.55,
@@ -811,10 +811,10 @@
    ],
    "knee_flexion_at_bdc_deg": 27.5,
    "bike_lean_deg": 8,
-   "src": "estimate; arm/leg closure solved",
+   "src": "measured: three side-on photos of racers out of the saddle on the Mur de Huy (torso 44, 46, 49; side-on elbow 47, 55, 42; hip joint 6, -3, 9 cm ahead of the BB; see data/SOURCES.md); hips set 9 cm ahead, where the fit's proportions close at both a photographed torso and elbow; elbow, shoulder and hip angles solved to close. Was an unmeasured estimate (torso 41.2, hips 5 cm behind the BB)",
    "grip": "hood",
    "head_neck": "head over bars, neck extension 30 deg",
-   "note": "seated-to-standing climb: hips 5 cm behind BB line, rock bike side to side"
+   "note": "standing climb: hips ahead of the BB, rock bike side to side"
   },
   "sprint_standing": {
    "torso_deg_from_horizontal": 29.8,

@@ -211,12 +211,6 @@ func elbow_flex_deg(out: Dictionary, side: String) -> float:
 	return 180.0 - rad_to_deg(acos(clampf((a * a + b * b - d * d) / (2.0 * a * b), -1.0, 1.0)))
 
 
-func test_relaxed_elbows_on_the_hoods() -> void:
-	var out := ride(2.0, state(9.0))
-	for side in ["l", "r"]:
-		assert_between(elbow_flex_deg(out, side), 20.0, 25.0, side)
-
-
 ## The elbow bend as seen side-on: the two-bone joint in the plane of shoulder, wrist and pole,
 ## projected onto the bike's plane.
 func side_elbow_bend_deg(out: Dictionary, side: String) -> float:
@@ -236,14 +230,44 @@ func side_elbow_bend_deg(out: Dictionary, side: String) -> float:
 	return rad_to_deg(absf(upper.angle_to(lower)))
 
 
-func test_the_elbow_bend_shows_from_the_side_and_bends_more_in_the_drops() -> void:
-	var on_hoods := ride(3.0, state(9.0))
-	var hoods := side_elbow_bend_deg(on_hoods, "r")
-	var hoods_flex := elbow_flex_deg(on_hoods, "r")
-	var in_drops := ride(3.0, state(11.0), false, true)
-	assert_between(hoods, 15.0, 30.0, "hoods: soft elbows, not propped")
-	assert_between(side_elbow_bend_deg(in_drops, "r"), 15.0, 40.0, "drops: the bend shows from the side too")
-	assert_gt(elbow_flex_deg(in_drops, "r"), hoods_flex + 5.0, "drops: more bend")
+## Trunk angle (hip joint to shoulder joint, above the bike's horizontal) and side-on elbow bend
+## measured off side-on photos of road racers (Wikimedia Commons; the photos and the points read off
+## them stay outside the repo). Hoods: three racers at race effort; drops: five racers descending;
+## standing: three racers out of the saddle on the Mur de Huy, whose hip joints ride from 3 cm
+## behind to 9 cm ahead of the bottom bracket.
+const PHOTO_HOODS := {"trunk": 34.1, "elbow": 52.0}
+const PHOTO_DROPS := {"trunk": 31.7, "elbow": 33.9}
+const PHOTO_STANDING := {"trunk": 46.0, "elbow": 47.9}
+const PHOTO_STANDING_HIP_AHEAD_M := Vector2(-0.026, 0.091)
+const PHOTO_MATCH_DEG := 5.0
+## The character's arms are 5 cm shorter than the fit's, so with the hands fixed on the bars its
+## shoulders sit lower than the photographed racers'; this is how far lower that can leave the trunk.
+const SHORT_ARM_DEG := 7.0
+
+
+func test_race_effort_hoods_match_the_photos() -> void:
+	var out := ride(3.0, state(9.0))
+	assert_almost_eq(torso_deg(out), PHOTO_HOODS.trunk, PHOTO_MATCH_DEG, "trunk")
+	for side in ["l", "r"]:
+		assert_almost_eq(side_elbow_bend_deg(out, side), PHOTO_HOODS.elbow, PHOTO_MATCH_DEG, side + " elbow")
+
+
+func test_drops_match_the_photos_but_for_the_shorter_arms() -> void:
+	var out := ride(3.0, state(11.0), false, true)
+	assert_between(torso_deg(out), PHOTO_DROPS.trunk - SHORT_ARM_DEG, PHOTO_DROPS.trunk + PHOTO_MATCH_DEG, "trunk")
+	for side in ["l", "r"]:
+		assert_almost_eq(side_elbow_bend_deg(out, side), PHOTO_DROPS.elbow, PHOTO_MATCH_DEG, side + " elbow")
+
+
+func test_standing_climb_matches_the_photos() -> void:
+	var out := ride(3.0, state(4.0), true, false, t.stand_grade + 0.01)
+	assert_eq(body.pose_name, "out_of_saddle_climb")
+	assert_almost_eq(torso_deg(out), PHOTO_STANDING.trunk, PHOTO_MATCH_DEG, "trunk")
+	for side in ["l", "r"]:
+		assert_almost_eq(side_elbow_bend_deg(out, side), PHOTO_STANDING.elbow, PHOTO_MATCH_DEG, side + " elbow")
+	var hip: Vector3 = (out.hip_l + out.hip_r) * 0.5
+	var ahead: float = (contacts(0.0).upright as Transform3D).origin.z - hip.z
+	assert_between(ahead, PHOTO_STANDING_HIP_AHEAD_M.x, PHOTO_STANDING_HIP_AHEAD_M.y, "hips over the bottom bracket as the racers'")
 
 
 ## How far the upper back (the spine_03 joint) bows out above the straight line from the hips to
@@ -308,10 +332,12 @@ func test_rounding_the_back_moves_no_contact() -> void:
 		assert_lt((out["wrist_" + side] as Vector3).distance_to(c["grip_hood_" + side].origin), 0.12, side + ": the wrist stays at the hood")
 
 
-func test_drops_lower_than_the_hoods_by_a_clear_margin() -> void:
+## At race effort the photographed racers are nearly as low on the hoods as in the drops; the drops
+## still read lower.
+func test_drops_lower_than_the_hoods() -> void:
 	var hoods := torso_deg(ride(3.0, state(9.0)))
 	var drops := torso_deg(ride(3.0, state(11.0), false, true))
-	assert_lt(drops, hoods - 8.0)
+	assert_lt(drops, hoods - 3.0)
 
 
 func test_standing_hips_up_and_forward_over_the_bottom_bracket() -> void:
@@ -321,10 +347,13 @@ func test_standing_hips_up_and_forward_over_the_bottom_bracket() -> void:
 	for input in [[12.0, true, true, 0.0], [4.0, true, false, 0.1]]:
 		var out := ride(3.0, state(input[0]), input[1], input[2], input[3])
 		var hip: Vector3 = (out.hip_l + out.hip_r) * 0.5
-		assert_lt(absf(hip.z - (c.upright as Transform3D).origin.z), 0.05, "%s: over the bottom bracket" % body.pose_name)
-		# the leg sets the height: over the bottom bracket the knee opens from the seated 145 degrees
-		# at the bottom of the stroke to stand_knee_bdc_deg, which lifts the hips clear of the saddle
-		assert_gt(hip.y - seated_hip.y, 0.045, "%s: hips up" % body.pose_name)
+		var ahead: float = (c.upright as Transform3D).origin.z - hip.z
+		assert_between(ahead, PHOTO_STANDING_HIP_AHEAD_M.x, PHOTO_STANDING_HIP_AHEAD_M.y, "%s: over the bottom bracket" % body.pose_name)
+		# the leg sets the height: the knee opens from the seated 145 degrees at the bottom of the
+		# stroke to stand_knee_bdc_deg. The photographed racers' hips go forward far more than up
+		# (standing hip joints sit no higher above the bottom bracket than seated ones), so the lift
+		# only has to clear the saddle.
+		assert_gt(hip.y - seated_hip.y, 0.02, "%s: hips up" % body.pose_name)
 		assert_gt((c.saddle as Transform3D).origin.z - hip.z, 0.18, "%s: well forward of the saddle" % body.pose_name)
 
 

@@ -5,7 +5,7 @@
 # (RIDE_LIMIT_S) and is skipped when an earlier stage failed.
 # Windowed checks (camera tour, web build) are separate: scripts/shots --tour, scripts/web-build.
 RIDE_LIMIT_S=${RIDE_LIMIT_S:-900}  # wall-clock seconds the scripted ride may take
-FLOOR=312   # raise this whenever tests are added; never lower it
+FLOOR=314   # raise this whenever tests are added; never lower it
 cd "$(dirname "$0")/.." || exit 1
 logs=$(mktemp -d)
 failed=0
