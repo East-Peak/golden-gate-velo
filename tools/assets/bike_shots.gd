@@ -10,7 +10,10 @@ const VIEWS := {
 	"front34": [Vector3(1.7, 1.1, -2.0), Vector3(0, 0.5, 0), 0.0],
 	"rear34": [Vector3(-1.7, 1.1, 2.0), Vector3(0, 0.5, 0), 0.0],
 	"top": [Vector3(0, 3.0, 0.001), Vector3(0, 0.5, 0), 0.0],
-	"cockpit": [Vector3(0.75, 1.1, -1.1), Vector3(0, 0.85, -0.5), 0.0],
+	"cockpit_side": [Vector3(1.1, 0.88, -0.5), Vector3(0, 0.85, -0.5), 0.0],
+	"cockpit_34": [Vector3(0.75, 1.15, -1.05), Vector3(0, 0.85, -0.5), 0.0],
+	"cockpit_eye": [Vector3(0, 1.45, 0.4), Vector3(0, 0.85, -0.6), 0.0],
+	"cockpit_front": [Vector3(0, 0.95, -1.7), Vector3(0, 0.85, -0.5), 0.0],
 }
 
 

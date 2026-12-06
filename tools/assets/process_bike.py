@@ -7,9 +7,10 @@ Needs:  Blender 5.x, stdlib and bpy only. Run from the repo root.
 What it does, in order:
   1. Bakes every source mesh into one frame (meters), turns it to face the game's forward and
      measures the source geometry (bottom bracket, axles, head tube, saddle, bars).
-  2. Fits it to data/rider/fit.json where a contact point matters: lowers the saddle, shortens the
-     head tube, moves the cockpit (stem stretch + a vertical squash of the drops) so the hoods and
-     drops land on the fit's grips, and rebuilds the steerer.
+  2. Lowers the saddle to the fit, levels the source stem by turning it about the steerer clamp and
+     carrying the bar, hoods and tape along rigidly, and replaces the bent-wire brake levers with flat
+     blades. No part is scaled or bent: the true hood and drop grips are measured and written to
+     road_bike.json, and the fit is adjusted to the model.
   3. Replaces what decimation would ruin (chain, cassette) with clean geometry, decimates the rest.
   4. Splits the result into the nodes the game animates, with origins on their rotation axes.
   5. Writes the glb, a low LOD glb, and the measured joints as road_bike.json.
@@ -27,11 +28,6 @@ from mathutils import Matrix, Vector
 
 OUT_DIR = "game/bike/assets"
 FIT_PATH = "data/rider/fit.json"
-BAR_SQUASH = 0.8  # vertical scale of the drops below the bar tops (hood to drop distance)
-HOOD_SQUASH = 0.65  # vertical scale of the hood bodies above HOOD_PIVOT (source hoods stand 28 mm too tall)
-BAR_NARROW = 0.96  # lateral scale of the cockpit: source bars are 435 mm wide, the fit's 400 mm
-HOOD_PIVOT = 0.62  # height above the bottom bracket where the hood body starts
-HEAD_SHORTEN_MAX = 0.046  # most the head tube may lose so the stem can sit lower
 LOD1_TRIS = 1500
 
 # Source material name -> game material name and base color.
@@ -212,6 +208,33 @@ def add_cylinder(bm, obj, mat, center, axis, radius, depth, segments=24):
         f.material_index = idx
 
 
+def add_blade(bm, obj, mat, fr, path, s_center, width, thick):
+    """A flat lever blade swept along `path` (fit coordinates f, u), `width` across the bike and
+    `thick` along the path normal, tapering to 80 percent at the tip. Returns nothing; fills bm."""
+    rings = []
+    n = len(path)
+    for k, (f, u) in enumerate(path):
+        a, b = path[max(k - 1, 0)], path[min(k + 1, n - 1)]
+        tf, tu = b[0] - a[0], b[1] - a[1]
+        ln = math.hypot(tf, tu)
+        nf, nu = tu / ln, -tf / ln  # normal toward the front of the bike
+        t = 1.0 - 0.2 * k / (n - 1)
+        ring = []
+        for sw, sn_ in ((-1, -1), (1, -1), (1, 1), (-1, 1)):
+            ring.append(bm.verts.new(fr.from_fit(f + nf * sn_ * thick * 0.5 * t, u + nu * sn_ * thick * 0.5 * t,
+                                          s_center + sw * width * 0.5 * t)))
+        rings.append(ring)
+    idx = slot(obj, mat)
+    quads = []
+    for r0, r1 in zip(rings, rings[1:]):
+        for k in range(4):
+            quads.append((r0[k], r0[(k + 1) % 4], r1[(k + 1) % 4], r1[k]))
+    quads.append(tuple(reversed(rings[0])))
+    quads.append(tuple(rings[-1]))
+    for q in quads:
+        bm.faces.new(q).material_index = idx
+
+
 def add_chain(bm, obj, ring_c, ring_r, cog_c, cog_r, x, width=0.005, thick=0.003, arc_n=14):
     """A closed flat band around the chainring and a mid cog, in the plane at lateral offset x."""
     d2 = Vector((cog_c.y - ring_c.y, cog_c.z - ring_c.z))
@@ -309,6 +332,8 @@ LOD_SMALL = {"frame": 0.07, "steer": 0.07}  # the low LOD drops parts smaller th
 SMALL_ISLAND = 0.05  # meters: islands smaller than this (levers, nipples, bolts) are never decimated
 
 
+BLADE_PATH = [(0.600, 0.654), (0.608, 0.632), (0.614, 0.604), (0.617, 0.576), (0.615, 0.554), (0.608, 0.536)]  # fit f, u
+BLADE_WIDTH, BLADE_THICK = 0.018, 0.008
 LEVER_ISLAND = lambda isl: "Alu_Black" in isl["mats"] and min(abs(isl["lo"].x), abs(isl["hi"].x)) > 0.15  # brake levers
 
 
@@ -370,30 +395,30 @@ def of_side(isls, side, mat, min_x=0.08):
 
 
 def measure_grips(fr, isls, side):
-    """Hood grip: top of the hood 30 mm behind its tip (the game's own hood_front rule). Drop grip:
-    centerline of the lower tape 5 mm behind the front of the bend. Fit coordinates (f, u, s)."""
+    """The true grip points on the source parts, in fit coordinates (f forward, u up, s right):
+    hood = top of the hood body 45 mm behind its front, where the palm rests; drop = center of the
+    lower bar, 30 mm behind the front of the bend, where the hand wraps the bar below the lever."""
     hood = [p for i in of_side(isls, side, "Plastic_Black", 0.15) for p in fit_verts(fr, i)]
-    tip = max(p.x for p in hood)
-    gf = tip - 0.03
-    hood_grip = Vector((gf, max(p.y for p in hood if abs(p.x - gf) < 0.008), side * abs(sum(p.z for p in hood) / len(hood))))
+    gf = max(p.x for p in hood) - 0.045
+    near = [p for p in hood if abs(p.x - gf) < 0.008]
+    hood_grip = Vector((gf, max(p.y for p in near), sum(p.z for p in near) / len(near)))
     tape = [p for i in of_side(isls, side, "Tape", 0.08) for p in fit_verts(fr, i)]
-    low = [p for p in tape if p.y < 0.56]
-    drop_grip = Vector((max(p.x for p in low) - 0.016 - 0.005, min(p.y for p in low) + 0.016,
-                        sum(p.z for p in low) / len(low)))
+    df = max(p.x for p in tape) - 0.03
+    low = [p for p in tape if p.y < 0.545 and abs(p.x - df) < 0.006]
+    drop_grip = Vector((df, (min(p.y for p in low) + max(p.y for p in low)) * 0.5, sum(p.z for p in low) / len(low)))
     return hood_grip, drop_grip
 
 
 def measure_cockpit(fr, isls):
+    """Steerer clamp center and bar center (the middle of the bar tops), fit coordinates (f, u)."""
     bars = [i for i in isls if i["mats"] == {"Alu_Black"} and 0.62 < fr.to_fit(i["lo"]).y and fr.to_fit(i["hi"]).y < 0.665
             and i["hi"].x - i["lo"].x > 0.08 and max(abs(i["lo"].x), abs(i["hi"].x)) < 0.1]
     pts = [p for i in bars for p in fit_verts(fr, i)]
     bar_c = Vector((sum(p.x for p in pts) / len(pts), (min(p.y for p in pts) + max(p.y for p in pts)) * 0.5, 0.0))
-    stem = [i for i in isls if i["mats"] == {"Alu_Black"} and fr.to_fit(i["lo"]).y > 0.55
-            and fr.to_fit(i["hi"]).y < 0.665 and max(abs(i["lo"].x), abs(i["hi"].x)) < 0.03
-            and fr.to_fit(i["lo"]).x < 0.5]
-    stem_bottom = min(fr.to_fit(i["lo"]).y for i in stem)
-    clamp_top = max(fr.to_fit(i["hi"]).y for i in stem if fr.to_fit(i["hi"]).x < 0.40)
-    return bar_c, stem_bottom, clamp_top
+    clamp = [i for i in isls if i["mats"] == {"Alu_Black"} and max(abs(i["lo"].x), abs(i["hi"].x)) < 0.02
+             and 0.34 < fr.to_fit(i["lo"]).x < 0.36 and fr.to_fit(i["hi"]).y - fr.to_fit(i["lo"]).y > 0.04]
+    lo, hi = fr.to_fit(clamp[0]["lo"]), fr.to_fit(clamp[0]["hi"])
+    return Vector(((lo.x + hi.x) * 0.5, (lo.y + hi.y) * 0.5, 0.0)), bar_c
 
 
 # --- the build -----------------------------------------------------------------------------------
@@ -401,8 +426,6 @@ def measure_cockpit(fr, isls):
 def build(meshes, origins, fit, lod=False):
     bb = origins["Crank"]
     fr = Frame(bb)
-    fit_joint = fit["joints_xy"]
-    cockpit = fit["cockpit"]
     log = {}
 
     # ---- frame ------------------------------------------------------------------------------
@@ -445,90 +468,71 @@ def build(meshes, origins, fit, lod=False):
         return Vector((0, head_c.y + head_d.y * t, u + bb.z))
 
     # ---- steer: fork + cockpit --------------------------------------------------------------
+    # The source stem rises about 22 degrees. Make it level (a racer's stem) by turning only the stem
+    # about the steerer clamp and carrying the bar, hoods and levers along without turning them, so
+    # no part changes shape or size and the bar keeps its roll.
     fork = meshes["Fork"]
     fbm = to_bmesh(fork)
     fisl = islands(fbm, fork)
-    bar_c, stem_bottom, clamp_top = measure_cockpit(fr, fisl)
-    src_grips = {s: measure_grips(fr, fisl, s) for s in (1, -1)}
-    hood_u_src = src_grips[1][0].y
-    drop_u_src = src_grips[1][1].y
-    od = bar_c.y - drop_u_src
-    oh = HOOD_PIVOT + (hood_u_src - HOOD_PIVOT) * HOOD_SQUASH - bar_c.y
-    bar_t = Vector(fit_joint["bar_center"])
-    hood_t = Vector(cockpit["hood_grip_xy"])
-    drop_t = Vector(cockpit["drop_grip_xy"])
-    # How far the bars sit below the fit's bar center: split the hood and drop errors evenly.
-    bar_u_final = (hood_t.y + drop_t.y - oh + BAR_SQUASH * od) * 0.5
-    stem_gap = head_hi_u - 0.003 - HEAD_SHORTEN_MAX - stem_bottom  # lowest the stem may go
-    bar_u_final = max(bar_u_final, bar_c.y + stem_gap)
-    lower = bar_t.y - bar_u_final
-    log.update(bar_lowered_m=lower, src_bar_center=tuple(bar_c), src_hood_u=hood_u_src, src_drop_u=drop_u_src)
+    pivot, bar_c = measure_cockpit(fr, fisl)
+    rise = math.atan2(bar_c.y - pivot.y, bar_c.x - pivot.x)
+    cs, sn = math.cos(-rise), math.sin(-rise)
 
-    # displacement of the whole cockpit down the steering axis, then the stem stretch to reach f
-    a = (bar_c.y - bar_u_final) / head_d.z
-    shift_axis = -head_d * a  # world-space move down the steering axis
-    f_after_axis = bar_c.x + shift_axis.y
-    stretch = bar_t.x - f_after_axis
-    f0, f1 = 0.395, 0.443
-    k2 = (BAR_SQUASH * od - 0.016) / (od - 0.016)
+    def level_stem(p):
+        d = p - pivot
+        return Vector((pivot.x + d.x * cs - d.y * sn, pivot.y + d.x * sn + d.y * cs, p.z))
 
-    def cockpit_move(p, squash, hood=False):
-        f, u, s = p.x, p.y, p.z
-        if hood and u > HOOD_PIVOT:
-            u = HOOD_PIVOT + (u - HOOD_PIVOT) * HOOD_SQUASH
-        if squash:
-            d = bar_c.y - u
-            if d > 0.016:
-                u = bar_c.y - (0.016 + (d - 0.016) * k2)
-        f += stretch * clamp01((f - f0) / (f1 - f0))
-        return Vector((f + shift_axis.y, u + shift_axis.z, s * BAR_NARROW))
+    carry = level_stem(bar_c) - bar_c
+    log.update(stem_rise_deg=round(math.degrees(rise), 1), bar_moved_fu=[round(carry.x, 4), round(carry.y, 4)])
 
-    stem_bottom_final = stem_bottom + shift_axis.z
-    # head tube loses the extra stack so the stem sits on it
-    dh = head_hi_u - (stem_bottom_final - 0.003)
-    log["head_tube_shortened_m"] = dh
+    def cockpit_group(i):
+        lo, hi = fr.to_fit(i["lo"]), fr.to_fit(i["hi"])
+        side = max(abs(i["lo"].x), abs(i["hi"].x))
+        if hi.y < 0.455 or (side < 0.05 and hi.y < 0.50):
+            return "fixed"  # fork blades, crown, headset, calipers
+        if "Cable" in i["mats"]:
+            return "cable"
+        if side > 0.05:
+            return "bar"  # bar, tape, hoods, levers, plugs, clamp
+        if i["mats"] == {"Alu_Black"} and side < 0.021 and lo.x >= 0.37 and hi.x <= 0.465:
+            return "stem"
+        return "fixed" if (lo.x + hi.x) * 0.5 < 0.40 else "bar"
 
-    for i in fisl:
-        fi_hi = fr.to_fit(i["hi"]).y
-        if i["mats"] == {"Steel"} and fi_hi > 0.45 and max(abs(i["lo"].x), abs(i["hi"].x)) < 0.03:
-            i["drop"] = True
-    drop = [i for i in fisl if i.get("drop")]
-    delete_islands(fbm, drop)
+    def move_cockpit(group, p):
+        if group == "stem":
+            return level_stem(p)
+        if group == "bar":
+            return p + Vector((carry.x, carry.y, 0.0))
+        if group == "cable":  # follows the bar at the top, stays on the fork at the caliper
+            return p + Vector((carry.x, carry.y, 0.0)) * clamp01((p.y - 0.45) / 0.13)
+        return p
+
+    # The source levers are bent wires. Drop them and hang a real flat blade from each hood.
+    levers = [i for i in fisl if fr.to_fit(i["lo"]).x > 0.583 and abs(fr.to_fit(i["lo"]).z) > 0.15 and (
+        (i["mats"] == {"Plastic_Black"} and fr.to_fit(i["hi"]).y < 0.613)
+        or (i["mats"] == {"Alu_Black"} and fr.to_fit(i["hi"]).y < 0.652))]
+    blade_s = {sd: sum(fr.to_fit(i["lo"]).z + fr.to_fit(i["hi"]).z for i in levers if (fr.to_fit(i["lo"]).z > 0) == (sd > 0))
+               / (2 * len([i for i in levers if (fr.to_fit(i["lo"]).z > 0) == (sd > 0)])) for sd in (1, -1)}
+    delete_islands(fbm, levers)
     fbm.verts.ensure_lookup_table()
     fisl = islands(fbm, fork)
-    for i in fisl:
-        lo_u, hi_u = fr.to_fit(i["lo"]).y, fr.to_fit(i["hi"]).y
-        if hi_u < 0.455:
-            continue  # fork blades, crown, dropouts, calipers stay put
-        for v in i["verts"]:
-            p = fr.to_fit(v.co)
-            if "Cable" in i["mats"]:
-                w = clamp01((p.y - 0.45) / 0.13)
-                moved = cockpit_move(p, False)
-                p = p + (moved - p) * w
-            else:
-                p = cockpit_move(p, max(abs(i["lo"].x), abs(i["hi"].x)) > 0.09, i["mats"] == {"Plastic_Black"})
-            v.co = fr.from_fit(p.x, p.y, p.z)
-    clamp_top_final = clamp_top + shift_axis.z
-    # steerer: from just above the crown up to the clamp top, along the head tube axis
-    crown_u = 0.43
-    p0 = axis_at_u(crown_u)
-    p1 = axis_at_u(clamp_top_final)
-    add_cylinder(fbm, fork, "metal", (p0 + p1) * 0.5, p1 - p0, fit["tubes"]["steerer"] * 0.5, (p1 - p0).length, 20)
 
-    # ---- frame: head tube warp and cables ---------------------------------------------------
+    for i in fisl:
+        group = cockpit_group(i)
+        if group != "fixed":
+            for v in i["verts"]:
+                v.co = fr.from_fit(*move_cockpit(group, fr.to_fit(v.co)))
+    for sd, sc in blade_s.items():
+        path = [(f + carry.x, u + carry.y) for f, u in BLADE_PATH]
+        add_blade(fbm, fork, "metal", fr, path, sc, BLADE_WIDTH, BLADE_THICK)
+
+    # ---- frame cables that run to the bars --------------------------------------------------
     for i in isls:
-        cable_front = "Cable" in i["mats"]
-        for v in i["verts"]:
-            p = fr.to_fit(v.co)
-            if cable_front and p.x > 0.38 and p.y > 0.45:
-                w = clamp01((p.y - 0.45) / 0.13)
-                moved = cockpit_move(p, False)
-                v.co = fr.from_fit(*(p + (moved - p) * w))
-                continue
-            g = clamp01((p.y - head_lo_u - 0.016) / (head_hi_u - head_lo_u - 0.016))
-            lf = clamp01(p.x / 0.33)
-            v.co.z -= dh * g * lf
+        if "Cable" in i["mats"]:
+            for v in i["verts"]:
+                p = fr.to_fit(v.co)
+                if p.x > 0.38 and p.y > 0.45:
+                    v.co = fr.from_fit(*move_cockpit("cable", p))
 
     saddle_pts = [fr.to_fit(v.co) for i in saddle_isl if "Saddle" in i["mats"] for v in i["verts"]]
 
@@ -575,9 +579,8 @@ def build(meshes, origins, fit, lod=False):
     log["cog_x"] = (cog_lo, cog_hi)
 
     return dict(fr=fr, bb=bb, road=(road, bm, isls), fork=(fork, fbm), rear=(rear, rbm), front=(front, fwbm),
-                head_d=head_d, axis_at_u=axis_at_u, head_hi_u=head_hi_u - dh, head_lo_u=head_lo_u,
-                saddle_pts=saddle_pts, log=log,
-                clamp_top=clamp_top_final, dh=dh)
+                head_d=head_d, axis_at_u=axis_at_u, head_hi_u=head_hi_u, head_lo_u=head_lo_u,
+                saddle_pts=saddle_pts, log=log)
 
 
 
