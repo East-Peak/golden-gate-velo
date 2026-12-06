@@ -17,7 +17,7 @@ import numpy as np
 from shapely import STRtree, box
 from shapely.geometry import LineString, Polygon, shape
 
-from . import (assemble as asm, build, canopy, cityplan, citytile, dem, ept, fetch, fetchcity, footprints, geo, naip, osm,
+from . import (assemble as asm, build, canopy, cityplan, citytile, dem, ept, fetch, fetchcity, footprints, geo, lidarcheck, naip, osm,
                roadnet, tiles, trees as trees_mod)
 
 WORK = fetch.CACHE / "work"
@@ -50,6 +50,31 @@ def city_polygon(proj) -> Polygon:
     return Polygon(list(zip(map(float, x), map(float, z))))
 
 
+DECK_MIN_ABOVE_GROUND_M = 1.5       # a "deck" lower than this above the ground is the ground, not a deck
+DECK_GROUP_M = 1500.0
+
+
+def lidar_deck(proj, grid):
+    """deck_fn for roadnet.build: the 2023 lidar's deck height at every bridge node where the lidar sees a clean one."""
+    def fn(bridges, flat):
+        pts = {}
+        for r in bridges:
+            for n, p in zip(r["node_ids"], r["xz"]):
+                pts[n] = p
+        groups: dict = {}
+        for n, (x, z) in pts.items():
+            groups.setdefault((int(x // DECK_GROUP_M), int(z // DECK_GROUP_M)), []).append(n)
+        out = {}
+        for nodes in groups.values():
+            ys = lidarcheck.checkpoints(proj, [(pts[n][0], pts[n][1], "deck") for n in nodes])
+            for n, y in zip(nodes, ys):
+                ground = float(grid.sample(flat, pts[n][0], pts[n][1]))
+                if y is not None and y - ground >= DECK_MIN_ABOVE_GROUND_M:
+                    out[n] = y
+        return out
+    return fn
+
+
 # ---------------------------------------------------------------- world
 def stage_world() -> None:
     t0 = time.time()
@@ -71,7 +96,7 @@ def stage_world() -> None:
     _timed("world.osm", t)
 
     t = time.time()
-    flat, roads, report = roadnet.build(grid, raw, parsed.network, poly)
+    flat, roads, report = roadnet.build(grid, raw, parsed.network, poly, lidar_deck(proj, grid))
     np.save(WORK / "raw.npy", raw)
     np.save(WORK / "flat.npy", flat.astype(np.float32))
     _dump(WORK / "roads.json", roads)

@@ -41,6 +41,19 @@ The Presidio data re-cut into tiles (`ingest/tiletest.py`): the same sources and
 plus bridge, tunnel and motorway ways from the same OpenStreetMap extract (ODbL 1.0, (c) OpenStreetMap contributors).
 Heights are recomputed from the cached 3DEP DEM with the same road flattening. A test fixture for the tile loader.
 
+## data/sf/ and data/sfcases/
+
+The whole city in tiles (`ingest/city.py`; `data/sf/` is not in git, `data/sfcases/` is the cut for the hard-case rides). The rows
+for `data/presidio/` above apply (3DEP DEM and lidar, OpenStreetMap, the Street Tree List, the vegetation map, NAIP), city-wide,
+with the same methods. Added or changed:
+
+| Layer | Source | URL | License | Credit | Fetched | Derived |
+|---|---|---|---|---|---|---|
+| Building footprints and `height_m` of buildings with `id` not starting `osm_` | San Francisco Building Footprints (DataSF `ynuv-fyni`, 177,023 footprints, lidar-derived heights) | https://data.sf.gov/resource/ynuv-fyni.json (dataset page https://data.sf.gov/d/ynuv-fyni) | ODC Public Domain Dedication and License (PDDL 1.0), per the dataset's license field, 2026-12-06 | City and County of San Francisco | 2026-12-06 | Outer rings projected to local meters, simplified 0.1 m, counterclockwise; height is the dataset's `hgt_median_m` (median roof height above ground in the footprint's 0.5 m lidar cells); footprints under 2 m are dropped; `base_y` is the lowest ground under the footprint |
+| `year_built`, `stories`, `use` of buildings | Assessor Historical Secured Property Tax Rolls, newest closed roll (DataSF `wv5m-vpq2`) | https://data.sf.gov/resource/wv5m-vpq2.json (dataset page https://data.sf.gov/d/wv5m-vpq2) | PDDL 1.0, per the dataset's license field, 2026-12-06 | San Francisco Assessor-Recorder | 2026-12-06 | Parcel points inside a footprint (else the parcel named by the footprint's `mblr`): year built is the median of plausible years (1800 to 2026), stories the largest, use the commonest `use_definition`; unknown stays 0 or -1 |
+| `kind` of buildings, and the buildings with `id` starting `osm_` | OpenStreetMap | as the Presidio rows | ODbL 1.0 | (c) OpenStreetMap contributors | 2026-12-06 | An OSM building tag names the kind of the footprint under it; an OSM building that footprints cover less than 30 percent of is added, with its tagged height or levels, else the median 2023 lidar surface over its footprint (DEM-ground relative), else the building-type default |
+| Bridge, tunnel, motorway and trunk ways, `level`, `layer`, `rideable`, `joins` | OpenStreetMap | as above | ODbL 1.0 | (c) OpenStreetMap contributors | 2026-12-06 | Heights of structures solved per connected structure (see tools/ingest/README.md) |
+
 ## Assets
 
 Third-party art that ships in the game. Credit lines are repeated in [CREDITS.md](../CREDITS.md).

@@ -106,3 +106,18 @@ def test_resample_keeps_original_vertices_and_reports_their_indices():
     assert max(np.hypot(*np.diff(pts[:, [0, 2]], axis=0).T)) <= 4.5 + 1e-9
     assert np.allclose(pts[idx][:, [0, 2]], [[0, 0], [10, 0], [10, 3]])
     assert pts[idx][:, 1] == pytest.approx([0.0, 1.0, 2.0])
+
+
+def test_lidar_deck_heights_anchor_a_structure_that_has_no_ground_end():
+    g, h = flat_grid()
+    bridge = way(3, [30, 31, 32], [(-40, 0), (0, 0), (40, 0)], level="bridge")
+    out = roadnet.solve_structures(g, h, [], [bridge], deck={30: 20.0, 32: 20.0})
+    assert out.y["3"] == pytest.approx([20.0, 20.0, 20.0]) and out.unresolved == []
+
+
+def test_ground_anchors_win_over_the_lidar_where_a_node_is_both():
+    g, h = flat_grid()
+    ground = [way(1, [1, 2], [(-90, 0), (-60, 0)])]
+    bridge = way(3, [2, 3], [(-60, 0), (-20, 0)], level="bridge")
+    out = roadnet.solve_structures(g, h, ground, [bridge], deck={2: 99.0, 3: -1.0})
+    assert out.y["3"][0] == pytest.approx(-6.0, abs=0.2) and out.y["3"][1] == pytest.approx(-1.0)

@@ -132,11 +132,15 @@ def _solve_component(grid, flat, comp, anchors):
     return y, ("one anchor" if len(known) == 1 else None)
 
 
-def solve_structures(grid, flat, ground: list, structures: list) -> Solved:
+def solve_structures(grid, flat, ground: list, structures: list, deck: dict | None = None) -> Solved:
+    """`deck` is the lidar's deck height at some bridge nodes ({node id: y}); it anchors a structure beside the
+    ground roads (which win where a node is both), wherever the lidar saw a clean deck."""
     anchors = {}
     for g in ground:
         for n, p in zip(g["node_ids"], g["xz"]):
             anchors[n] = float(grid.sample(flat, p[0], p[1]))
+    for n, y in (deck or {}).items():
+        anchors.setdefault(n, y)
     out = Solved()
     for comp in _components(structures):
         y, problem = _solve_component(grid, flat, comp, anchors)
@@ -197,15 +201,17 @@ def clearance_problems(roads: list, ys: dict, min_m: float = MIN_CLEARANCE_M) ->
     return bad
 
 
-def build(grid, raw: np.ndarray, ways: list, clip_poly):
+def build(grid, raw: np.ndarray, ways: list, clip_poly, deck_fn=None):
     """Roads of a place: ways clipped to the polygon, ground heights flattened into the terrain, structures solved.
-    Returns (flat heights, roads ready for roads.json, report)."""
+    `deck_fn(bridge ways, flat)` may give lidar deck heights at their nodes. Returns (flat heights, roads ready for
+    roads.json, report)."""
     from . import assemble, flatten
     runs = [r for w in ways for r in assemble.clip_road(w, clip_poly)]
     ground = [r for r in runs if r["level"] == "ground"]
     structures = [r for r in runs if r["level"] != "ground"]
     flat, _ = flatten.flatten(grid, raw, ground)
-    solved = solve_structures(grid, flat, ground, structures)
+    deck = deck_fn([r for r in structures if r["level"] == "bridge"], flat) if deck_fn else None
+    solved = solve_structures(grid, flat, ground, structures, deck)
     roads, vertex_index, ys = [], {}, {}
     for r in runs:
         xz = np.array(r["xz"])
