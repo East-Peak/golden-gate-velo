@@ -20,13 +20,17 @@ const PROPORTIONAL_GAIN := 0.6
 const MIN_FULL_LEAN := 0.01  # rad: keeps the lean feed-forward finite at a standstill
 const KEY_PRESS_STEER := 0.2  # on keys: press when the ask is at least this much
 const KEY_RELEASE_STEER := 0.05  # and let go once it falls below this
+const CAP_COAST := 0.95  # under a speed cap it stops pedaling from this share of the cap
 
 
 ## {pedal, sprint, brake, steer, progress}. Pass the previous call's progress and the tick length so
 ## a hairpin, where the loop passes close to itself, cannot make the rider's place jump along the route.
-static func decide(s: BikeState, route: Route, t: Tuning, last_progress: float = -1.0, dt: float = 0.0) -> Dictionary:
+## cap_ms is a speed the rider holds under (down a steep street): it coasts near it and brakes above it.
+static func decide(s: BikeState, route: Route, t: Tuning, last_progress: float = -1.0, dt: float = 0.0, cap_ms: float = INF) -> Dictionary:
 	var progress := _progress(s, route, last_progress, dt)
-	return {"pedal": 1.0, "sprint": false, "brake": _brake(s, route, t, progress), "steer": _steer(s, route, t, progress), "progress": progress}
+	var brake := 1.0 if s.speed > cap_ms else _brake(s, route, t, progress)
+	var pedal := 0.0 if s.speed >= cap_ms * CAP_COAST else 1.0
+	return {"pedal": pedal, "sprint": false, "brake": brake, "steer": _steer(s, route, t, progress), "progress": progress}
 
 
 static func _progress(s: BikeState, route: Route, last: float, dt: float) -> float:

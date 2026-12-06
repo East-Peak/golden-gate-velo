@@ -119,3 +119,18 @@ func test_on_keys_it_holds_the_corner_and_the_bike_stays_smooth() -> void:
 	assert_gt(presses, 2, "really steered with taps")
 	assert_lt(worst_rate_step, 0.25, "lean rate never jumps")
 	assert_lt(worst_yaw_step, 0.1, "yaw rate never jumps")
+
+
+## A ride that must hold a speed (down a steep street): above the cap it brakes and stops pedaling.
+func test_over_a_speed_cap_it_brakes_and_stops_pedaling() -> void:
+	var s := BikeState.at(100.0, 0.0, PI / 2.0, 9.0)
+	var d := Autopilot.decide(s, _route(false), t, -1.0, 0.0, 8.0)
+	assert_eq(d.brake, 1.0)
+	assert_eq(d.pedal, 0.0)
+
+
+func test_under_a_speed_cap_it_rides_as_usual() -> void:
+	var s := BikeState.at(100.0, 0.0, PI / 2.0, 6.0)
+	var d := Autopilot.decide(s, _route(false), t, -1.0, 0.0, 8.0)
+	assert_eq(d.brake, 0.0)
+	assert_gt(d.pedal, 0.5)
