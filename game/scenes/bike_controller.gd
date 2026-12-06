@@ -11,7 +11,6 @@ signal respawned
 
 const BODY_RADIUS := 0.3
 const BODY_HEIGHT := 1.7
-const SEA_LEVEL_RESPAWN_Y := 0.2
 const PITCH_SMOOTH_S := 0.08
 
 var state := BikeState.new()
@@ -31,6 +30,7 @@ var _hf: HeightField
 var _route: Route
 var _world: WorldBuilder
 var _pitch: float = 0.0
+var _body_shape: CollisionShape3D
 
 
 func setup(tuning: Tuning, world: WorldBuilder, rider_variant: String = "road_racer") -> void:
@@ -46,6 +46,7 @@ func setup(tuning: Tuning, world: WorldBuilder, rider_variant: String = "road_ra
 	cs.shape = capsule
 	cs.position.y = BODY_HEIGHT * 0.5 + 0.1
 	add_child(cs)
+	_body_shape = cs
 	visual = BikeVisual.new(RiderFit.load_default(rider_variant), tuning)
 	add_child(visual)
 	motion_mode = CharacterBody3D.MOTION_MODE_FLOATING
@@ -87,17 +88,16 @@ func _input(event: InputEvent) -> void:
 		steer_device = BikeInput.Device.STICK
 
 
-## Back to the nearest road point, facing along it in the direction closest to the current heading.
+## Back to the road: the first of RespawnPlan's candidates (nearest road, then along it, then the
+## route start) whose spot is clear of buildings; the route start if none is.
 func respawn() -> void:
-	var x := clampf(state.x, _hf.x0, _hf.x0 + (_hf.cols - 1) * _hf.spacing)
-	var z := clampf(state.z, _hf.z0, _hf.z0 + (_hf.rows - 1) * _hf.spacing)
-	var hit := _route.nearest_road(x, z)
-	if hit == null:
-		return
-	var heading := hit.heading
-	if cos(heading - state.heading) < 0.0:
-		heading += PI
-	place_in_lane(hit.x, hit.z, wrapf(heading, -PI, PI))
+	var cands := RespawnPlan.candidates(_route, _hf, state.x, state.z, state.heading)
+	var pick: Dictionary = cands[-1]
+	for c in cands:
+		if _clear_of_buildings(c.x, c.z):
+			pick = c
+			break
+	place_at(pick.x, pick.z, pick.heading)
 
 
 ## Put the rider down on a road point, moved over to the right-hand lane where the road has one.
@@ -160,8 +160,13 @@ func _place_on_ground(dt: float) -> void:
 
 
 func _fell_in_water_or_off_map() -> bool:
-	if not _hf.contains(state.x, state.z):
-		return true
-	if Surface.is_paved(surface):
-		return false
-	return surface == Surface.Kind.WATER or _hf.height_at(state.x, state.z) <= SEA_LEVEL_RESPAWN_Y
+	return not RespawnPlan.rideable(_route, _hf, state.x, state.z)
+
+
+## Whether the body would stand at (x, z) without overlapping a building's walls.
+func _clear_of_buildings(x: float, z: float) -> bool:
+	var q := PhysicsShapeQueryParameters3D.new()
+	q.shape = _body_shape.shape
+	q.transform = Transform3D(Basis(), Vector3(x, _world.visual_y(_hf.height_at(x, z)), z) + _body_shape.position)
+	q.exclude = [get_rid()]
+	return get_world_3d().direct_space_state.intersect_shape(q, 1).is_empty()
