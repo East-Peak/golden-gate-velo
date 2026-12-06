@@ -134,3 +134,74 @@ func test_under_a_speed_cap_it_rides_as_usual() -> void:
 	var d := Autopilot.decide(s, _route(false), t, -1.0, 0.0, 8.0)
 	assert_eq(d.brake, 0.0)
 	assert_gt(d.pedal, 0.5)
+
+
+## West along z 0 to x 0, then a hairpin with no radius (as OpenStreetMap draws a ramp's switchback)
+## back south-east, 140 degrees, then on south-east for 60 m. Points 3 m apart.
+func _hairpin() -> Route:
+	var pts: Array = []
+	for i in range(30, 0, -1):
+		pts.append([i * 3.0, 0, 0])
+	pts.append([0.0, 0, 0])
+	var out := Vector2(sin(deg_to_rad(140.0)), -cos(deg_to_rad(140.0)))  # heading 140 degrees: south-east
+	for j in range(1, 21):
+		pts.append([out.x * 3.0 * j, 0, out.y * 3.0 * j])
+	var cum: Array = [0.0]
+	for i in range(1, pts.size()):
+		cum.append(cum[-1] + Vector2(pts[i][0] - pts[i - 1][0], pts[i][2] - pts[i - 1][2]).length())
+	var road := {"id": "r", "name": "r", "kind": "x", "width_m": 6.6, "surface": "asphalt", "points": pts}
+	return Route.from_data([road], {"points": pts, "cum_dist": cum}, [], Rect2(-200, -200, 400, 400))
+
+
+## The Golden Gate Bridge approach's switchback as OpenStreetMap draws it (ways 8915322, 775551120 and
+## 25822538, ridden toward the Presidio): west into a corner with no radius, then back north-east
+## along a leg that runs within a few meters of the first.
+func _switchback() -> Route:
+	var xz := [[-875.9, -994.0], [-878.3, -994.4], [-880.8, -994.0], [-883.1, -992.8], [-885.8, -991.2], [-888.5, -989.7], [-891.0, -988.5],
+		[-893.5, -987.4], [-896.1, -986.2], [-898.8, -985.1], [-901.7, -984.1], [-904.6, -983.1], [-907.5, -982.6], [-911.1, -982.6],
+		[-908.8, -984.1], [-906.6, -985.6], [-904.4, -987.3], [-902.2, -989.1], [-899.1, -991.6], [-896.0, -994.2], [-892.9, -996.8],
+		[-889.8, -999.3], [-886.8, -1001.9], [-884.5, -1003.6], [-882.2, -1005.3], [-880.0, -1006.8], [-877.8, -1008.2]]
+	var pts: Array = xz.map(func(p: Array) -> Array: return [p[0], 0.0, p[1]])
+	var cum: Array = [0.0]
+	for i in range(1, pts.size()):
+		cum.append(cum[-1] + Vector2(pts[i][0] - pts[i - 1][0], pts[i][2] - pts[i - 1][2]).length())
+	var road := {"id": "r", "name": "r", "kind": "cycleway", "width_m": 6.6, "surface": "asphalt", "points": pts}
+	return Route.from_data([road], {"points": pts, "cum_dist": cum}, [], Rect2(-1100, -1100, 400, 400))
+
+
+func test_it_holds_its_line_through_the_bridge_approach_switchback() -> void:
+	var r := _switchback()
+	var s := BikeState.at(-885.8, -991.2, deg_to_rad(-62.0), 20.0 / 3.6)
+	var progress := -1.0
+	var worst := 0.0
+	var dt := 1.0 / 60.0
+	for i in 60 * 15:
+		var d := Autopilot.decide(s, r, t, progress, dt)
+		progress = d.progress
+		var steer := BikeInput.shape_stick(BikeInput.stick_for(d.steer, t), t)
+		s = BikeModel.step(s, BikeInput.make(t.steady_watts * d.pedal, d.brake, steer, BikeInput.Device.STICK), BikeGround.make(0.0), t, dt)
+		if progress < r.length() - 15.0:
+			worst = maxf(worst, r.nearest_road(s.x, s.z).dist)
+	gut.p("switchback: worst distance from the line %.2f m" % worst)
+	assert_gt(s.x, -890.0, "came out heading north-east")
+	assert_lt(worst, 3.3, "inside the 6.6 m path")
+
+
+## A ramp's switchback taken from 20 km/h: through the corner and out of it the rider stays on the
+## 6.6 m path (the presidio tunnel ramp and the bridge approach ran wide at low speed).
+func test_it_holds_its_line_through_a_hairpin_with_no_radius() -> void:
+	var r := _hairpin()
+	var s := BikeState.at(80.0, 0.0, -PI / 2.0, 20.0 / 3.6)
+	var progress := -1.0
+	var worst := 0.0
+	var dt := 1.0 / 60.0
+	for i in 60 * 20:
+		var d := Autopilot.decide(s, r, t, progress, dt)
+		progress = d.progress
+		var steer := BikeInput.shape_stick(BikeInput.stick_for(d.steer, t), t)
+		s = BikeModel.step(s, BikeInput.make(t.steady_watts * d.pedal, d.brake, steer, BikeInput.Device.STICK), BikeGround.make(-0.05), t, dt)
+		if progress < r.length() - 15.0:
+			worst = maxf(worst, r.nearest_road(s.x, s.z).dist)
+	gut.p("hairpin: worst distance from the line %.2f m" % worst)
+	assert_gt(s.z, 30.0, "came out of the hairpin heading south-east")
+	assert_lt(worst, 3.3, "inside the 6.6 m path")
