@@ -38,10 +38,10 @@ def rasterize_polygons(g, polys) -> np.ndarray:
     return out
 
 
-def canopy_height(g1, proj, buildings, ndvi_1m):
+def canopy_height(g1, proj, buildings, ndvi_1m, lidar_box=None):
     """Vegetation height above the lidar ground (0 where there is none) and the cells excluded from
     it whatever the lidar says (roofs, water, nothing green), kept apart from mere lidar gaps."""
-    r = ept.rasters(g1, proj)
+    r = ept.rasters(g1, proj, box=lidar_box)
     ground = ndimage.gaussian_filter(canopy.fill_nearest(r["ground"]), 1.0)
     hag = np.nan_to_num(r["top"] - ground, nan=0.0)
     hag[(hag < 0) | (hag > canopy.MAX_TREE_M)] = 0.0
@@ -120,9 +120,9 @@ def small_tree_size(dbh_in: float) -> tuple[float, float]:
     return h, round(0.6 * h, 1)
 
 
-def build(grid, proj, buildings, osm_trees, veg_geojson, street_rows, ndvi_1m):
+def build(grid, proj, buildings, osm_trees, veg_geojson, street_rows, ndvi_1m, lidar_box=None):
     g1 = grid_1m(grid)
-    hag, excluded = canopy_height(g1, proj, buildings, ndvi_1m)
+    hag, excluded = canopy_height(g1, proj, buildings, ndvi_1m, lidar_box)
     tops = canopy.detect_trees(hag, CELL_M, excluded)
     xs = np.array([g1.x0 + t["col"] * CELL_M for t in tops])
     zs = np.array([g1.z0 + t["row"] * CELL_M for t in tops])

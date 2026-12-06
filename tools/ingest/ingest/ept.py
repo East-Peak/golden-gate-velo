@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import io
 import json
+import os
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -49,7 +50,9 @@ def _cached(name: str, url: str) -> bytes:
     path = CACHE / "ept" / name
     if not path.exists():
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_bytes(_get(url))
+        tmp = path.with_name(f"{path.name}.{os.getpid()}.part")
+        tmp.write_bytes(_get(url))
+        tmp.rename(path)
     return path.read_bytes()
 
 
@@ -88,10 +91,11 @@ ABOVE_GROUND = (1, 3, 4, 5)   # unclassified and (if ever present) vegetation; n
 GROUND = 2
 
 
-def rasters(grid, proj, max_depth: int = 8) -> dict:
+def rasters(grid, proj, max_depth: int = 8, box=None) -> dict:
     """Per-cell rasters on `grid` (local meters) from every node down to max_depth: `top` the highest
     above-ground return (NaN if none) and `ground` the mean ground return (NaN if none). Cached."""
-    path = CACHE / f"lidar_{grid.cols}x{grid.rows}_{grid.spacing_m:g}m_d{max_depth}.npz"
+    corner = "" if box is None else f"_{grid.x0:g}_{grid.z0:g}"
+    path = CACHE / f"lidar_{grid.cols}x{grid.rows}_{grid.spacing_m:g}m_d{max_depth}{corner}.npz"
     if path.exists():
         z = np.load(path)
         return {"top": z["top"], "ground": z["ground"]}
@@ -99,7 +103,7 @@ def rasters(grid, proj, max_depth: int = 8) -> dict:
 
     from .fetch import box_3857
     cube = info()["bounds"]
-    box = box_3857()
+    box = box or box_3857()
     keys = select_nodes(load_hierarchy(cube, box, max_depth), cube, box, max_depth)
     to_ll = Transformer.from_crs("EPSG:3857", "EPSG:4326", always_xy=True)
     shape = (grid.rows, grid.cols)

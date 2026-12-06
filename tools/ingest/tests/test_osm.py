@@ -169,3 +169,10 @@ def test_parse_overpass_small_extract():
     assert len(p.buildings[0]["footprint"]) == 4
     assert osm.is_ccw_from_above(p.buildings[0]["footprint"])
     assert [a["kind"] for a in p.areas] == ["wood"]
+
+
+def test_height_is_tagged_only_when_the_tags_give_one():
+    assert osm.height_is_tagged({"building": "yes", "height": "12"})
+    assert osm.height_is_tagged({"building": "yes", "building:levels": "4"})
+    assert not osm.height_is_tagged({"building": "house"})
+    assert not osm.height_is_tagged({"building": "yes", "height": "0.04"})

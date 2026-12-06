@@ -93,6 +93,13 @@ def building_height(tags: dict) -> float:
     return BUILDING_HEIGHT.get(tags.get("building"), DEFAULT_BUILDING_HEIGHT)
 
 
+def height_is_tagged(tags: dict) -> bool:
+    """True when building_height reads the height from the tags rather than defaulting it by building type."""
+    h = _length_m(tags["height"]) if "height" in tags else None
+    lv = tags.get("building:levels", "")
+    return bool(h and h >= 1.0) or (re.fullmatch(r"[0-9]+(\.[0-9]+)?", lv) is not None and float(lv) > 0)
+
+
 def area_kind(tags: dict) -> str | None:
     if tags.get("leisure") in ("pitch", "track") and tags.get("surface") in HARD_SURFACES:
         return "paved"
@@ -226,6 +233,7 @@ def parse(data: dict, proj) -> Parsed:
                 out.buildings.append({
                     "id": el["id"] if i == 0 else f"{el['id']}_{i}", "name": tags.get("name", ""),
                     "kind": bkind, "height_m": building_height(tags),
+                    "height_known": height_is_tagged(tags),
                     "footprint": ensure_ccw(ring),
                 })
             elif akind:
