@@ -11,13 +11,14 @@ enum View { CHASE, CLOSE, BARS }
 enum Mode { FREE, GLANCE, BEHIND }
 
 const VIEW_COUNT := 3
+const AIM_DISTANCE_M := 8.0  # how far up the road the camera aims, at the aim height
 
 var view: View = View.CHASE
 var _t: Tuning
 var _mode := Mode.FREE
 var _free := Vector2.ZERO  # where the mouse and stick have put the view: yaw right, pitch up
 var _idle_s := INF  # seconds since the last mouse or stick input
-var _from_glance := false  # the view is coming back from a glance, which is quick
+var _returning_from := Mode.FREE  # the glance or look behind the view is coming back from; those return at their own pace
 var _behind_side := 1.0
 var _angles: Spring  # yaw, pitch
 var _frame: Spring  # the view's distance, height and aim height, relative to the chase view
@@ -86,7 +87,7 @@ func step(dt: float, stick := Vector2.ZERO, glance := 0.0, behind := false) -> v
 				if _free != Vector2.ZERO:
 					_free = Vector2.ZERO
 					_unwind()
-				settle = _t.look_glance_settle_s if _from_glance else _t.look_return_settle_s
+				settle = _return_settle()
 			target = _free
 	_angles.settle_s = settle
 	_angles.step(target, dt)
@@ -110,11 +111,12 @@ static func head_shares(t: Tuning) -> Dictionary:
 	return {"head": 1.0 - t.head_look_neck_share - t.head_look_spine_share, "neck": t.head_look_neck_share, "spine": t.head_look_spine_share}
 
 
-## Scale on the camera's distance from the pivot once the view has turned by yaw: a view fixed to
-## the bike (rigidity 1) draws into the head as it turns, so looking behind never shows the rider's face.
-static func orbit_scale(yaw_: float, rigidity_: float, t: Tuning) -> float:
+## How much of the way the camera has moved from its own place to the rider's eyes once the view
+## has turned by yaw. A view fixed to the bike (rigidity 1) takes its eye into the head as it turns,
+## so looking over a shoulder or behind is what the rider sees, not the rider seen from the bars.
+static func eye_share(yaw_: float, rigidity_: float, t: Tuning) -> float:
 	var turned := clampf(absf(yaw_) / deg_to_rad(t.look_collapse_deg), 0.0, 1.0)
-	return 1.0 - rigidity_ * smoothstep(0.0, 1.0, turned)
+	return rigidity_ * smoothstep(0.0, 1.0, turned)
 
 
 func _enter(mode: Mode) -> void:
@@ -123,7 +125,7 @@ func _enter(mode: Mode) -> void:
 	if mode == Mode.FREE:
 		return
 	_free = Vector2.ZERO
-	_from_glance = true
+	_returning_from = mode
 	_behind_side = -1.0 if yaw() < 0.0 else 1.0
 	_unwind()
 
@@ -133,7 +135,7 @@ func _aim(delta: Vector2) -> void:
 	_free += delta
 	_free.y = clampf(_free.y, -deg_to_rad(_t.look_pitch_down_deg), deg_to_rad(_t.look_pitch_up_deg))
 	_idle_s = 0.0
-	_from_glance = false
+	_returning_from = Mode.FREE
 
 
 ## Shifts the view and its target by whole turns so the way back is the short one (same picture).
@@ -142,12 +144,21 @@ func _unwind() -> void:
 	_angles.value = _angles.value - Vector2(turns, 0.0)
 
 
+func _return_settle() -> float:
+	match _returning_from:
+		Mode.GLANCE:
+			return _t.look_glance_settle_s
+		Mode.BEHIND:
+			return _t.look_behind_settle_s
+	return _t.look_return_settle_s
+
+
 func _frame_target() -> Vector3:
 	match view:
 		View.CLOSE:
 			return Vector3(_t.view_close_distance_m - _t.cam_distance_m, _t.view_close_height_m - _t.cam_height_m, _t.view_close_look_height_m - _t.cam_look_height_m)
 		View.BARS:
-			return Vector3(-_t.view_bars_ahead_m - _t.cam_distance_m, _t.view_bars_height_m - _t.cam_height_m, _t.view_bars_look_height_m - _t.cam_look_height_m)
+			return Vector3(-_t.view_bars_ahead_m - _t.cam_distance_m, _t.view_bars_height_m - _t.cam_height_m, _t.view_bars_height_m - AIM_DISTANCE_M * tan(deg_to_rad(_t.view_bars_pitch_down_deg)) - _t.cam_look_height_m)
 	return Vector3.ZERO
 
 

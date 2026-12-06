@@ -132,6 +132,7 @@ func _behind_and_mouse(spot: Dictionary) -> void:
 		await _shot("%s_%s_behind" % [spot.name, VIEW_NAMES[v]])
 		Input.action_release("look_behind")
 		await _frames(SETTLE_FRAMES)
+	await _show_view(0)
 	for look in MOUSE_LOOKS:
 		_cam.look.look_by(deg_to_rad(look[0]), deg_to_rad(look[1]))
 		await _frames(40)
@@ -278,7 +279,7 @@ func _sweep() -> void:
 					aimed = want
 					await _frames(14)
 					var p := _cam.global_position
-					var ground := world.visual_y(world.height_field.height_at(p.x, p.z)) + _ride.tuning.cam_clearance_m
+					var ground: float = world.visual_y(world.height_field.height_at(p.x, p.z)) + _ride.tuning.cam_clearance_m
 					if p.y < ground - 0.01:
 						under += 1
 						print("CAMERA UNDER ground at ", place, " view ", VIEW_NAMES[v], " yaw ", yaw, " pitch ", pitch)

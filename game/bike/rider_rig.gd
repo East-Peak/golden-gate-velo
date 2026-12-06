@@ -74,6 +74,12 @@ func pose(contacts: Dictionary, snap: bool = false) -> void:
 			_targets[key].reset_physics_interpolation()
 
 
+## Where the base of the head is in the world, as drawn this frame (a look-around camera orbits it).
+func head_position() -> Vector3:
+	var bone := _skeleton.find_bone("Head")
+	return _skeleton.get_global_transform_interpolated() * _skeleton.get_bone_global_pose(bone).origin
+
+
 func _process(_delta: float) -> void:
 	if _solved.is_empty():
 		return

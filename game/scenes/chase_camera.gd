@@ -13,8 +13,9 @@ extends Camera3D
 
 const LEVEL_CHECK_UP := 1.4
 const SPEED_FOR_FULL_FOV := 20.0
-const AIM_DISTANCE_M := 8.0
+const AIM_DISTANCE_M := LookAround.AIM_DISTANCE_M
 const WALL_PUSH_M := 0.25
+const NEAR_M := 0.25
 
 var target: BikeController
 var _tuning: Tuning
@@ -35,7 +36,7 @@ func setup(tuning: Tuning, world: WorldBuilder, bike: BikeController) -> void:
 	_world = world
 	target = bike
 	look = LookAround.new(tuning)
-	near = 0.25
+	near = NEAR_M
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF  # moved in _process from the interpolated bike
 	far = 14000.0
 	make_current()
@@ -66,13 +67,17 @@ func _process(dt: float) -> void:
 	var aim_dir := Vector3(sin(_heading + _ahead), 0.0, -cos(_heading + _ahead))
 	var aim := anchor + aim_dir * AIM_DISTANCE_M + Vector3(0.0, _tuning.cam_look_height_m + frame.z, 0.0)
 	var cam_pos := _position
+	var eyes_share := 0.0
 	if look.yaw() != 0.0 or look.pitch() != 0.0:
-		var pivot := anchor + Vector3(sin(s.heading), 0.0, -cos(s.heading)) * _tuning.look_pivot_forward_m + Vector3(0.0, _tuning.look_pivot_height_m, 0.0)
+		var pivot := target.visual.rider.head_position()
 		var swing := _swing(aim_dir)
-		cam_pos = pivot + swing * ((_position - pivot) * LookAround.orbit_scale(look.yaw(), rigid, _tuning))
+		var eyes := Vector3(sin(s.heading) * _tuning.look_eye_forward_m, _tuning.look_eye_up_m, -cos(s.heading) * _tuning.look_eye_forward_m)
+		eyes_share = LookAround.eye_share(look.yaw(), rigid, _tuning)
+		cam_pos = pivot + swing * (_position - pivot).lerp(eyes, eyes_share)
 		aim = pivot + swing * (aim - pivot)
 	look_at_from_position(_keep_clear(anchor, cam_pos), aim, Vector3.UP)
 	rotate_object_local(Vector3.BACK, CameraLean.roll(_lean, _tuning))
+	near = lerpf(NEAR_M, _tuning.look_eye_near_m, eyes_share)  # at the eyes the shoulder is closer than the usual near plane
 	fov = _tuning.cam_fov_deg + _tuning.cam_fov_speed_gain_deg * clampf(s.speed / SPEED_FOR_FULL_FOV, 0.0, 1.0) + look.fov_add_deg()
 
 

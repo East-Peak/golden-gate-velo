@@ -107,27 +107,29 @@ const MIN_BLEND_GAP_MS := 0.5  # the low-speed steering blend always spans at le
 @export_range(0.2, 3.0, 0.05) var look_return_settle_s: float = 0.9
 ## Q and E glance over a shoulder while held; B looks behind. A glance is brief, so it settles quicker.
 @export_range(60.0, 180.0, 1.0) var look_glance_deg: float = 110.0
-@export_range(0.1, 1.5, 0.05) var look_glance_settle_s: float = 0.3
-@export_range(0.1, 2.0, 0.05) var look_behind_settle_s: float = 0.55
-## The point the view orbits: the rider's head, ahead of (+) the bike's middle and above the ground.
-@export_range(-0.5, 0.5, 0.01) var look_pivot_forward_m: float = 0.0
-@export_range(0.5, 2.0, 0.01) var look_pivot_height_m: float = 1.2
-## A view fixed to the bike (the bars) moves its eye into the head over this much turn.
+@export_range(0.1, 1.5, 0.05) var look_glance_settle_s: float = 0.4
+@export_range(0.1, 2.0, 0.05) var look_behind_settle_s: float = 0.65
+## The view orbits the base of the rider's head, wherever the pose and the lean put it.
+## The rider's eyes, ahead of and above that point (in the bike's frame). A view fixed to the bike (the bars) moves its eye
+## there over look_collapse_deg of turn.
+@export_range(0.0, 0.3, 0.01) var look_eye_forward_m: float = 0.14
+@export_range(0.0, 0.3, 0.01) var look_eye_up_m: float = 0.08
+@export_range(0.02, 0.25, 0.01) var look_eye_near_m: float = 0.15
 @export_range(5.0, 120.0, 1.0) var look_collapse_deg: float = 40.0
 
 @export_group("Views")
 ## V steps chase, close, bars. The chase view is the Camera numbers above; each other view's own
 ## numbers are here, and a change between views eases over view_settle_s.
 @export_range(0.1, 2.0, 0.05) var view_settle_s: float = 0.7
-@export_range(1.0, 8.0, 0.1) var view_close_distance_m: float = 1.8
-@export_range(0.3, 3.0, 0.05) var view_close_height_m: float = 1.0
-@export_range(0.2, 2.0, 0.05) var view_close_look_height_m: float = 0.9
-@export_range(0.0, 20.0, 0.5) var view_close_fov_add_deg: float = 4.0
-## How far ahead of the bike's middle the bars camera sits, how high, and the height it aims at 8 m out.
-@export_range(0.0, 1.0, 0.01) var view_bars_ahead_m: float = 0.33
-@export_range(0.8, 2.0, 0.01) var view_bars_height_m: float = 1.06
-@export_range(0.0, 2.0, 0.05) var view_bars_look_height_m: float = 0.4
-@export_range(0.0, 30.0, 0.5) var view_bars_fov_add_deg: float = 12.0
+@export_range(1.0, 8.0, 0.1) var view_close_distance_m: float = 1.5
+@export_range(0.3, 3.0, 0.05) var view_close_height_m: float = 0.8
+@export_range(0.2, 2.0, 0.05) var view_close_look_height_m: float = 0.85
+@export_range(0.0, 20.0, 0.5) var view_close_fov_add_deg: float = 6.0
+## How far ahead of the bike's middle the bars camera sits, how high, and how far it looks down.
+@export_range(0.0, 1.0, 0.01) var view_bars_ahead_m: float = 0.3
+@export_range(0.8, 2.0, 0.01) var view_bars_height_m: float = 1.08
+@export_range(0.0, 45.0, 0.5) var view_bars_pitch_down_deg: float = 20.0
+@export_range(0.0, 30.0, 0.5) var view_bars_fov_add_deg: float = 14.0
 
 @export_group("Look")
 ## Picture only: scales displayed heights of terrain, roads, bases and the bike. Effort keeps the true grade.

@@ -141,8 +141,9 @@ func test_behind_goes_to_half_a_turn_on_the_side_it_was_already_looking() -> voi
 	_run(0.5)
 	var worst := _worst_step(2.0, Vector2.ZERO, 0.0, true)
 	assert_almost_eq(look.yaw(), -PI, 0.02)
-	assert_lt(worst, 0.25, "half a turn, never a cut")
-	_run(4.0)
+	assert_lt(worst, 0.2, "half a turn, never a cut")
+	worst = _worst_step(4.0)
+	assert_lt(worst, 0.2, "and half a turn back, never a cut")
 	assert_lt(absf(look.yaw()), deg_to_rad(0.5))
 
 
@@ -180,6 +181,9 @@ func test_the_bars_view_sits_on_the_bike_ahead_of_the_chase_camera() -> void:
 	assert_almost_eq(t.cam_distance_m + look.frame_offset().x, -t.view_bars_ahead_m, 0.005, "negative distance: ahead of the bike's middle")
 	assert_almost_eq(t.cam_height_m + look.frame_offset().y, t.view_bars_height_m, 0.005)
 	assert_almost_eq(look.rigidity(), 1.0, 0.005, "fixed to the bike: no follow lag")
+	var aim_height := t.cam_look_height_m + look.frame_offset().z
+	var down := rad_to_deg(atan2(t.view_bars_height_m - aim_height, LookAround.AIM_DISTANCE_M))
+	assert_almost_eq(down, t.view_bars_pitch_down_deg, 0.1, "looks down at the hands and wheel by the tuned angle")
 
 
 func test_going_round_the_views_returns_to_exactly_the_chase_numbers_in_the_limit() -> void:
@@ -229,10 +233,10 @@ func test_head_turn_is_shared_between_head_neck_and_upper_back() -> void:
 	assert_gt(s.spine, 0.0)
 
 
-func test_a_view_fixed_to_the_bike_pulls_its_orbit_into_the_head_as_it_turns() -> void:
-	assert_eq(LookAround.orbit_scale(PI, 0.0, t), 1.0, "a chase view orbits at full distance")
-	assert_eq(LookAround.orbit_scale(0.0, 1.0, t), 1.0, "looking ahead from the bars: where it is")
-	assert_eq(LookAround.orbit_scale(PI, 1.0, t), 0.0, "looking behind from the bars: from the eyes")
-	var mid := LookAround.orbit_scale(deg_to_rad(t.look_collapse_deg) * 0.5, 1.0, t)
+func test_a_view_fixed_to_the_bike_moves_its_eye_into_the_head_as_it_turns() -> void:
+	assert_eq(LookAround.eye_share(PI, 0.0, t), 0.0, "a chase view orbits at full distance")
+	assert_eq(LookAround.eye_share(0.0, 1.0, t), 0.0, "looking ahead from the bars: where it is")
+	assert_eq(LookAround.eye_share(PI, 1.0, t), 1.0, "looking behind from the bars: from the eyes")
+	var mid := LookAround.eye_share(deg_to_rad(t.look_collapse_deg) * 0.5, 1.0, t)
 	assert_between(mid, 0.1, 0.9)
-	assert_eq(LookAround.orbit_scale(-deg_to_rad(t.look_collapse_deg) * 0.5, 1.0, t), mid, "left and right alike")
+	assert_eq(LookAround.eye_share(-deg_to_rad(t.look_collapse_deg) * 0.5, 1.0, t), mid, "left and right alike")
