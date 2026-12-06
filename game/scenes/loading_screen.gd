@@ -1,6 +1,7 @@
 class_name LoadingScreen
 extends CanvasLayer
-## A plain full-window card with a progress line, shown while the world builds across frames.
+## A plain full-window card with a progress line, shown while the world builds across frames, with
+## the OpenStreetMap credit along the bottom.
 
 var _label: Label
 var _bar: ColorRect
@@ -24,6 +25,14 @@ func _init() -> void:
 	_bar.position = Vector2(0, 0)
 	back.add_child(_bar)
 	_label.text = "Presidio"
+	var credit := Label.new()
+	credit.text = Credits.OSM_LINE + "    (C in the game for all credits)"
+	credit.add_theme_font_size_override("font_size", 16)
+	credit.modulate.a = 0.8
+	credit.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM, Control.PRESET_MODE_MINSIZE, 28)
+	credit.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	credit.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	add_child(credit)
 
 
 func update(text: String, fraction: float) -> void:

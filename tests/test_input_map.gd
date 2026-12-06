@@ -30,6 +30,7 @@ func test_keyboard() -> void:
 	assert_true(_has_key("steer_right", KEY_D) and _has_key("steer_right", KEY_RIGHT))
 	assert_true(_has_key("sprint", KEY_SHIFT))
 	assert_true(_has_key("respawn", KEY_R))
+	assert_true(_has_key("credits", KEY_C), "C opens the credits")
 
 
 func test_controller() -> void:
