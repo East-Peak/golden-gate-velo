@@ -1,7 +1,7 @@
 extends SceneTree
 ## Dev check for game/bike/assets/road_bike.glb: loads it, prints the node tree and key positions, and
-## saves windowed review screenshots (side, three-quarter front and rear, top, and a posed view with the
-## bars turned and the cranks rotated, which proves the pivots).
+## saves windowed review screenshots (side, three-quarter front and rear, top, cockpit and hood close-ups, the
+## drivetrain, and a posed view with the bars turned and the cranks rotated, which proves the pivots).
 ## Run (windowed; a headless run has no renderer):
 ##   godot --path . --resolution 1200x800 --always-on-top -s tools/assets/bike_shots.gd -- OUT_DIR [lod1]
 
@@ -10,7 +10,15 @@ const VIEWS := {
 	"front34": [Vector3(1.7, 1.1, -2.0), Vector3(0, 0.5, 0), 0.0],
 	"rear34": [Vector3(-1.7, 1.1, 2.0), Vector3(0, 0.5, 0), 0.0],
 	"top": [Vector3(0, 3.0, 0.001), Vector3(0, 0.5, 0), 0.0],
-	"cockpit": [Vector3(0.75, 1.1, -1.1), Vector3(0, 0.85, -0.5), 0.0],
+	"cockpit_side": [Vector3(1.1, 0.88, -0.5), Vector3(0, 0.85, -0.5), 0.0],
+	"cockpit_34": [Vector3(0.75, 1.15, -1.05), Vector3(0, 0.85, -0.5), 0.0],
+	"cockpit_eye": [Vector3(0, 1.45, 0.4), Vector3(0, 0.85, -0.6), 0.0],
+	"cockpit_front": [Vector3(0, 0.95, -1.7), Vector3(0, 0.85, -0.5), 0.0],
+	"cockpit_rear34_low": [Vector3(0.55, 0.62, 0.05), Vector3(0.05, 0.85, -0.55), 0.0],
+	"hood_side": [Vector3(0.62, 0.87, -0.5), Vector3(0.2, 0.86, -0.5), 0.0],
+	"hood_34": [Vector3(0.55, 1.0, -0.95), Vector3(0.2, 0.84, -0.6), 0.0],
+	"drivetrain_side": [Vector3(1.3, 0.35, 0.05), Vector3(0, 0.3, 0.05), 0.0],
+	"chainring_close": [Vector3(0.55, 0.42, -0.05), Vector3(0.03, 0.33, 0.1), 0.0],
 }
 
 
@@ -44,8 +52,8 @@ func _initialize() -> void:
 	cam.fov = 35
 	root.add_child(cam)
 	cam.current = true
-	await process_frame
-	await process_frame
+	for i in 4:
+		await process_frame
 	_print_tree(bike, 0)
 	for name in VIEWS:
 		await _shoot(cam, VIEWS[name], out + "/%s_%s.png" % [file.get_basename(), name])
@@ -64,8 +72,8 @@ func _initialize() -> void:
 func _shoot(cam: Camera3D, view: Array, path: String) -> void:
 	cam.position = view[0]
 	cam.look_at(view[1], Vector3.UP)
-	await process_frame
-	await process_frame
+	for i in 3:
+		await process_frame
 	root.get_viewport().get_texture().get_image().save_png(path)
 	print("SHOT ", path)
 

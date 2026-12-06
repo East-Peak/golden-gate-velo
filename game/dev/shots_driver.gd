@@ -14,16 +14,26 @@ const SCENES := [
 	{"name": "panel", "drop": 0, "wait": 3.0, "inputs": {"pedal": 1.0}, "panel": true},
 ]
 
-## Rider review: each pose seen side-on and three-quarter from behind. {pose, crank, lean}
-const RIDER_POSES := [
-	{"pose": "hoods_cruise", "crank": 0.0, "lean": 0.0},
-	{"pose": "hoods_cruise", "crank": 2.2, "lean": 0.0},
-	{"pose": "drops", "crank": 0.0, "lean": 0.0},
-	{"pose": "climb_seated_tops", "crank": 0.0, "lean": 0.0},
-	{"pose": "aero_tuck", "crank": 1.5 * PI, "lean": 0.0},
-	{"pose": "coast_corner", "crank": PI, "lean": 0.5},
+## Rider review (--riders): the bike held still while the rider is driven through made-up riding
+## states long enough for every spring to settle, then shot from fixed views.
+## {name, speed, lean, yaw (rad/s), crank, pedal, sprint, grade, views}
+const RIDER_SCENES := [
+	{"name": "hoods_crank000", "speed": 9.0, "crank": 0.0, "pedal": true, "views": ["side"]},
+	{"name": "hoods_crank090", "speed": 9.0, "crank": 0.5 * PI, "pedal": true, "views": ["side"]},
+	{"name": "hoods_crank180", "speed": 9.0, "crank": PI, "pedal": true, "views": ["side", "rear34", "hands", "hands_side", "feet"]},
+	{"name": "hoods_crank270", "speed": 9.0, "crank": 1.5 * PI, "pedal": true, "views": ["side", "front34", "feet"]},
+	{"name": "climb_tops", "speed": 5.0, "crank": 0.3, "pedal": true, "grade": 0.06, "views": ["side", "hands", "hands_side"]},
+	{"name": "tuck_descend", "speed": 16.0, "crank": 0.0, "grade": -0.06, "views": ["side", "front34", "hands"]},
+	{"name": "drops_corner_exit", "speed": 9.0, "lean": 0.2, "yaw": 0.3, "crank": PI, "views": ["side", "hands", "hands_side"]},
+	{"name": "corner_left", "speed": 10.0, "lean": -0.6, "yaw": -0.9, "crank": 0.0, "views": ["rear", "front"]},
+	{"name": "corner_right", "speed": 10.0, "lean": 0.6, "yaw": 0.9, "crank": 0.0, "views": ["rear", "front", "side"]},
+	{"name": "sprint_rock", "speed": 12.0, "crank": 1.5 * PI, "pedal": true, "sprint": true, "views": ["front", "rear34", "side"]},
+	{"name": "stand_climb", "speed": 4.0, "crank": 0.5 * PI, "pedal": true, "grade": 0.1, "views": ["side", "rear"]},
+	{"name": "stopped", "speed": 0.0, "crank": 0.0, "views": ["rear34", "side", "front", "feet"]},
+	{"name": "walk_back", "speed": -0.8, "crank": 0.0, "views": ["rear34", "side"]},
 ]
-const RIDER_VIEWS := ["side", "rear34"]
+const SETTLE_FRAMES := 180
+const FLICK_FRAMES := 40  # consecutive frames shot through a left-right flick
 
 var _ride: Node
 var _dir: String
@@ -103,28 +113,45 @@ func _release_all() -> void:
 	TuningPanel.release_riding_inputs()
 
 
-## Rider review mode (--shots with --riders): fixed cameras, forced poses, bike held still.
+## Rider review mode (--shots with --riders): fixed cameras, made-up riding states, bike held still.
 func run_riders() -> void:
 	var bike: BikeController = _ride.bike
 	bike.enabled = false
 	bike.teleport_to_drop(0)
 	_ride.hud.visible = false
 	var cam: ChaseCamera = _ride.camera
-	for entry in RIDER_POSES:
-		bike.visual.debug = entry
-		bike.state.lean = entry.lean
-		bike.state.steer = 0.0
-		for view in RIDER_VIEWS:
-			bike.visual.pose(bike.state, false, false, 0.0, 0.0)
-			bike.state.lean = entry.lean
-			bike.visual.rotation.z = -entry.lean
+	for entry in RIDER_SCENES:
+		for i in SETTLE_FRAMES:
+			_drive(bike, entry, 1.0 / 60.0)
+		for view in entry.views:
 			cam.fixed_view = _view(bike, view)
-			await get_tree().create_timer(0.3).timeout
-			await RenderingServer.frame_post_draw
-			var name := "rider_%s_%.1f_%s" % [entry.pose, entry.crank, view]
-			get_viewport().get_texture().get_image().save_png("%s/%s.png" % [_dir, name])
+			await _shoot("rider_%s_%s" % [entry.name, view])
+	for i in SETTLE_FRAMES + FLICK_FRAMES:
+		var lean := 0.55 * clampf(lerpf(-1.0, 1.0, (i - SETTLE_FRAMES - 8) / 14.0), -1.0, 1.0)
+		_drive(bike, {"speed": 10.0, "lean": lean, "yaw": lean * 1.5, "crank": 0.0}, 1.0 / 60.0)
+		if i < SETTLE_FRAMES:
+			continue
+		cam.fixed_view = _view(bike, "rear")
+		await _shoot("flick_%02d" % (i - SETTLE_FRAMES))
 	print("SHOTS saved to ", _dir)
 	get_tree().quit()
+
+
+func _drive(bike: BikeController, entry: Dictionary, dt: float) -> void:
+	var s := bike.state
+	s.speed = entry.speed
+	s.lean = entry.get("lean", 0.0)
+	s.yaw_rate = entry.get("yaw", 0.0)
+	s.crank = entry.crank
+	s.feet_down = entry.speed <= 0.0
+	bike.visual.rotation = Vector3(0.0, 0.0, -s.lean)
+	bike.visual.pose(s, entry.get("pedal", false), entry.get("sprint", false), entry.get("grade", 0.0), dt)
+
+
+func _shoot(name: String) -> void:
+	await RenderingServer.frame_post_draw
+	await RenderingServer.frame_post_draw
+	get_viewport().get_texture().get_image().save_png("%s/%s.png" % [_dir, name])
 
 
 func _view(bike: BikeController, view: String) -> Transform3D:
@@ -132,8 +159,24 @@ func _view(bike: BikeController, view: String) -> Transform3D:
 	var right := bike.global_transform.basis.x
 	var forward := -bike.global_transform.basis.z
 	var eye: Vector3
-	if view == "side":
-		eye = origin + right * 2.6
-	else:
-		eye = origin - forward * 2.2 + right * 1.5 + Vector3(0, 0.45, 0)
+	match view:
+		"side":
+			eye = origin + right * 2.6
+		"rear":
+			eye = origin - forward * 3.0 + Vector3(0, 0.3, 0)
+		"front":
+			eye = origin + forward * 3.0 + Vector3(0, 0.2, 0)
+		"front34":
+			eye = origin + forward * 2.2 + right * 1.5 + Vector3(0, 0.3, 0)
+		"hands":  # close on the cockpit from in front and to the right
+			origin = bike.global_position + forward * 0.45 + right * 0.15 + Vector3(0, 0.88, 0)
+			eye = origin + forward * 0.35 + right * 0.45 + Vector3(0, 0.15, 0)
+		"hands_side":  # the right hand from outside, level with the bar
+			origin = bike.global_position + forward * 0.45 + right * 0.2 + Vector3(0, 0.85, 0)
+			eye = origin + right * 0.6 + Vector3(0, 0.05, 0)
+		"feet":  # close on the drivetrain side
+			origin = bike.global_position + Vector3(0, 0.3, 0.09)
+			eye = origin + right * 0.75 + forward * 0.15 + Vector3(0, 0.1, 0)
+		_:
+			eye = origin - forward * 2.2 + right * 1.5 + Vector3(0, 0.45, 0)
 	return Transform3D(Basis.looking_at(origin - eye, Vector3.UP), eye)

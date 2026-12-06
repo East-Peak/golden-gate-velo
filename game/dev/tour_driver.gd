@@ -73,7 +73,7 @@ func _apply(v: Dictionary, bike: BikeController, cam: ChaseCamera) -> void:
 		var b := bike.global_transform.basis
 		var off: Vector3 = v.offset
 		var eye := origin + b.x * off.x + Vector3.UP * off.y + b.z * off.z
-		bike.visual.debug = {"pose": "hoods_cruise", "crank": 0.5, "lean": 0.0}
+		bike.visual.debug = {"speed": 9.0, "crank": 0.5, "lean": 0.0}
 		cam.fixed_view = Transform3D(Basis.looking_at(origin - eye, Vector3.UP), eye)
 
 
