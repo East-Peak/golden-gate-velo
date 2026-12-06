@@ -174,3 +174,11 @@ func test_a_ready_tile_gives_its_ground_cover_and_takes_it_when_it_goes() -> voi
 	assert_eq(_route.surface_at(water.x, water.y), Surface.Kind.WATER)
 	await _streamer.load_now(EAST)
 	assert_eq(_route.surface_at(water.x, water.y), Surface.Kind.GRASS)
+
+
+func test_holding_back_a_ready_tile_drops_it_until_released() -> void:
+	var t := _grid.tile_of(WEST.x, WEST.y)
+	await _streamer.load_now(WEST)
+	_streamer.hold_back(t)
+	assert_false(_streamer.is_ready(t), "a late load starts from nothing")
+	assert_false(_hf.has_ground(WEST.x, WEST.y))

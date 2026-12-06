@@ -48,3 +48,10 @@ func test_roads_that_share_no_node_are_a_problem_named_by_id() -> void:
 func test_a_road_that_is_not_loaded_is_a_problem() -> void:
 	var got := CasePath.build(_roads(), ["a", "zz"], Vector2(0, 0), Vector2(600, 500))
 	assert_string_contains(got.problem, "zz")
+
+
+func test_it_says_how_far_the_way_runs_on_each_road() -> void:
+	var got := CasePath.build(_roads(), ["a", "b", "c"], Vector2(1, 2), Vector2(199, -49))
+	assert_eq(got.meters, [100.0, 50.0, 100.0])
+	var touch := CasePath.build(_roads(), ["a", "b"], Vector2(99, 1), Vector2(100, -49))
+	assert_eq(touch.meters, [0.0, 50.0], "a start on the node a road shares rides none of it")

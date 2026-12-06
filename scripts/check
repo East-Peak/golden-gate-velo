@@ -6,9 +6,12 @@
 # Then the seam ride: data/tiletest crossed over five tile seams at speed with a shrunken tile radius, so
 # tiles load and unload on the way; it must finish without falling through, stepping, respawning or
 # leaving its path (the SeamDriver's checks).
+# Then the hard cases: every ride in data/sfcases/cases.json ridden both ways (plus a tile that loads late
+# and a tile unloaded behind the rider followed by a U-turn back into it), judged against the expected
+# road ids and the lidar checkpoints (the CaseDriver's checks); any failed case is named.
 # Windowed checks (camera tour, web build, seam evidence) are separate: scripts/shots --tour|--seam, scripts/web-build.
 RIDE_LIMIT_S=${RIDE_LIMIT_S:-900}  # wall-clock seconds the scripted ride may take
-FLOOR=522   # raise this whenever tests are added; never lower it
+FLOOR=556   # raise this whenever tests are added; never lower it
 cd "$(dirname "$0")/.." || exit 1
 logs=$(mktemp -d)
 failed=0
@@ -77,6 +80,19 @@ else
   if [ "$status" -eq 124 ]; then failed=1; stage FAIL "seam: killed after the ${RIDE_LIMIT_S}s wall-clock limit (log $logs/seam.log)"
   elif [ "$status" -ne 0 ] || [ -n "$errs" ] || ! echo "$seam" | grep -q "^SEAM OK"; then failed=1; echo "$errs"; stage FAIL "seam (exit $status): $seam"
   else stage ok "$seam"; fi
+fi
+
+t0=$SECONDS
+if [ "$failed" -ne 0 ]; then stage SKIP "cases (an earlier stage failed)"
+else
+  mkdir -p "$logs/cases"
+  run_limited "$RIDE_LIMIT_S" "$logs/cases.log" godot --headless --path . --fixed-fps 60 -- --place=sfcases --cases="$logs/cases"; status=$?
+  errs=$(bad_lines "$logs/cases.log")
+  verdict=$(clean "$logs/cases.log" | grep "^CASES \(OK\|FAILED\)" | head -1)
+  if [ "$status" -eq 124 ]; then failed=1; stage FAIL "cases: killed after the ${RIDE_LIMIT_S}s wall-clock limit (log $logs/cases.log)"
+  elif [ "$status" -ne 0 ] || [ -n "$errs" ] || ! echo "$verdict" | grep -q "^CASES OK"; then
+    failed=1; echo "$errs"; clean "$logs/cases.log" | grep "^CASE FAILED" | cut -c1-400; stage FAIL "cases (exit $status): $verdict"
+  else stage ok "$verdict"; fi
 fi
 
 if [ "$failed" -ne 0 ]; then echo "CHECK FAILED ($((SECONDS - start))s, logs in $logs)"; exit 1; fi

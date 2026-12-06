@@ -117,9 +117,12 @@ func load_now(p: Vector2) -> bool:
 	return false
 
 
-## Test hook: tile t is not loaded until release(t), so the rider meets a tile that is not ready.
+## Test hook: tile t is dropped if loaded and not loaded again until release(t), so the rider meets
+## a tile that is not ready.
 func hold_back(t: Vector2i) -> void:
 	held_back[t] = true
+	if book.state(t) != TileBook.State.NONE:
+		_unload(t)
 
 
 func release(t: Vector2i) -> void:
