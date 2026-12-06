@@ -126,15 +126,6 @@ func _sidewalks(w: WorldBuilder, info: Dictionary) -> MeshInstance3D:
 	return mi
 
 
-## BuildingGeometry's vertices are relative to the base, and the city's building shader adds only the
-## exaggeration's share of it, so the world draws every building base_y too low (unseen near sea level,
-## up to 90 m low in the Richmond). These boxes take the base into their vertices, as FacadeGeometry does.
-static func _lift(verts: PackedVector3Array, base_y: float) -> PackedVector3Array:
-	for i in verts.size():
-		verts[i].y += base_y
-	return verts
-
-
 ## The boxes as the city draws them today (BuildingGeometry, the city's pastel walls and roofs); the
 ## world's own batch is not used because these places sit where the Presidio's colors would apply.
 func _plain_boxes(list: Array, hf: HeightField) -> MeshInstance3D:
@@ -146,9 +137,7 @@ func _plain_boxes(list: Array, hf: HeightField) -> MeshInstance3D:
 		for p in b.footprint:
 			lowest = minf(lowest, hf.height_at(p[0], p[1]))
 		var skirt := maxf(FacadeBlock.SKIRT_MIN_M, float(b.base_y) - lowest + 1.5)
-		one.add(b.footprint, float(b.height_m), float(b.base_y), skirt, BuildingBatch._wall_color(b, city), BuildingBatch._roof_color(b, city))
-		for surface: BuildingGeometry._Surface in [one.walls, one.roofs]:
-			surface.verts = _lift(surface.verts, float(b.base_y))
+		one.add(b.footprint, float(b.height_m), float(b.base_y), skirt, BuildingBatch.wall_color(b, city), BuildingBatch.roof_color(b, city))
 		for pair in [[geo.walls, one.walls], [geo.roofs, one.roofs]]:
 			for field in ["verts", "normals", "colors", "uvs", "uv2s", "smooth"]:
 				pair[0].set(field, pair[0].get(field) + pair[1].get(field))

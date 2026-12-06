@@ -8,7 +8,7 @@ extends RefCounted
 ## boxes with the shader's windows and nothing in relief.
 ##
 ## Vertex layout (read by facade.gdshader):
-##   VERTEX   world position (the shader adds base_y * (exaggeration - 1), keeping the box unstretched)
+##   VERTEX   world position at true height (the height rule in BuildingGeometry's header)
 ##   COLOR    the surface's own color (wall, trim, door, glass frame, tile, roof)
 ##   UV       (window columns along the wall, meters above the facade's base)
 ##   UV2      (base_y, 0)
