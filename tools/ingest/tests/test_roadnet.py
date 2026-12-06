@@ -223,13 +223,11 @@ def test_a_bridge_and_a_tunnel_that_meet_share_the_height_at_the_meeting_node():
 
 
 def test_a_portal_takes_the_height_the_road_was_climbing_toward_not_the_cut_face():
-    g, h = flat_grid()                                         # a 10 percent slope toward the east; flat = h
-    ground = [way(1, [1, 2], [(0, 0), (40, 0)])]               # y = 0.1 x: 0 to 4 at the node
-    h2 = h.copy()
-    X, Z = g.cell_xz()
-    h2[X > 38] += 3.0                                          # the hillside rises at the mouth
-    py = roadnet.portal_heights(g, h2, ground, {2})
-    assert py[2] == pytest.approx(4.0, abs=0.35)               # the trend of the road, not +3 m of cut face
+    pts = np.array([[x, 0.0] for x in np.arange(0.0, 41.0, 1.5)])
+    y = 0.1 * pts[:, 0]                                        # y = 0.1 x: 4 at the node
+    y[-1] += 3.0                                               # the cut face rises at the very end
+    assert roadnet.portal_trend_height(pts, y, at_end=True) == pytest.approx(4.0, abs=0.3)
+    assert roadnet.portal_trend_height(pts[::-1], y[::-1], at_end=False) == pytest.approx(4.0, abs=0.3)
 
 
 def test_ease_into_portal_can_end_at_a_given_height():
@@ -238,3 +236,63 @@ def test_ease_into_portal_can_end_at_a_given_height():
     y[-1] = 7.0
     out = roadnet.ease_into_portal(xz, y, at_end=True, y_end=4.0)
     assert out[-1] == 4.0 and np.max(np.abs(np.diff(out)) / 4.0) <= 0.2
+
+
+def hill_grid(hill_top=55.5):
+    """Terrain at 50 m with a steep hillside 10 m before x = 0 rising to a plateau, and one falling back at x = 100."""
+    from ingest.geo import Grid
+    g = Grid(cols=101, rows=101, spacing_m=3.0, x0=-150.0, z0=-150.0)
+    X, _ = g.cell_xz()
+    up = np.clip((X + 10.0) * 0.3, 0.0, hill_top - 50.0)
+    down = np.clip((X - 100.0) * 0.3, 0.0, hill_top - 50.0)
+    return g, (50.0 + up - down).astype(np.float32)
+
+
+def tunnel_scene():
+    """A ground road, a tunnel under a hill, a ground road out the other side."""
+    from shapely.geometry import box
+    g, raw = hill_grid()
+    ways = [way(1, [1, 2, 3], [(-140, 0), (-70, 0), (0, 0)]),
+            way(2, [3, 4, 5], [(0, 0), (60, 0), (120, 0)], level="tunnel"),
+            way(3, [5, 6], [(120, 0), (148, 0)])]
+    return g, raw, ways, box(-149, -149, 149, 149)
+
+
+def test_terrain_agrees_with_every_ground_road_including_the_portal_ramps():
+    g, raw, ways, poly = tunnel_scene()
+    flat, roads, _ = roadnet.build(g, raw, ways, poly)
+    for r in roads:
+        if r["level"] == "ground":
+            p = np.array(r["points"])
+            assert np.abs(p[:, 1] - g.sample(flat, p[:, 0], p[:, 2])).max() < 0.06, r["id"]
+    t = next(r for r in roads if r["level"] == "tunnel")
+    ground_end = next(r for r in roads if r["id"] == "1")["points"][-1]
+    assert t["points"][0][1] == pytest.approx(ground_end[1], abs=0.01)
+
+
+def test_a_tunnel_exports_the_fitted_floor_between_its_vertices_and_the_clear_height_matches_it():
+    g, raw, ways, poly = tunnel_scene()
+    flat, roads, _ = roadnet.build(g, raw, ways, poly)
+    t = next(r for r in roads if r["level"] == "tunnel")
+    p = np.array(t["points"])
+    mid = p[np.argmin(np.abs(p[:, 0] - 60.0))]
+    assert mid[1] < np.interp(60.0, [p[0, 0], p[-1, 0]], [p[0, 1], p[-1, 1]]) - 0.5       # the dive is in the export
+    ground = g.sample(flat, p[:, 0], p[:, 2])
+    s = np.concatenate([[0.0], np.cumsum(np.hypot(*np.diff(p[:, [0, 2]], axis=0).T))])
+    judged = (s > roadnet.PORTAL_ZONE_M) & (s < s[-1] - roadnet.PORTAL_ZONE_M)
+    cover = (ground - p[:, 1])[judged].min()
+    assert t.get("clear_m", roadnet.CLEAR_M) <= cover - roadnet.ROOF_M + 1e-6
+    for i, node in t["joins"]:
+        assert node in (3, 5) and np.allclose(p[i, [0, 2]], {3: (0, 0), 5: (120, 0)}[node], atol=0.01)
+
+
+def test_one_node_of_a_tunnel_junction_has_one_height_across_every_way():
+    from shapely.geometry import box
+    g, raw = hill_grid(58.0)
+    ways = [way(1, [1, 2], [(-140, 0), (-10, 0)]),
+            way(2, [2, 4, 7], [(-10, 0), (60, 0), (120, 0)], level="tunnel"),
+            way(3, [4, 8], [(60, 0), (60, 80)], level="tunnel")]          # leaves way 2 at its interior node 4
+    flat, roads, _ = roadnet.build(g, raw, ways, box(-149, -149, 149, 149))
+    assert roadnet.join_height_conflicts(roads) == []
+    y4 = [np.array(r["points"])[i, 1] for r in roads for i, n in r["joins"] if n == 4]
+    assert len(y4) == 2 and abs(y4[0] - y4[1]) < 0.01
