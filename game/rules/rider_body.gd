@@ -19,13 +19,14 @@ const SPINE := ["pelvis", "spine_01", "spine_02", "spine_03"]
 ## pelvis forward (a flat lower back), the rest rounds the upper back a little.
 const SPINE_SHARE := [0.55, 0.12, 0.13, 0.2]
 const PITCH_RANGE := Vector2(0.15, 1.45)  # radians forward of upright the trunk may take
-const PITCH_STEPS := 24
+const PITCH_STEPS := 14  # 1.3 rad / 2^14: well under a tenth of a degree
 ## The rest skeleton's arms are shorter for its trunk than the fit's body; the forearm and hand
 ## bones are moved out this much so the fit's riding positions close with bent elbows.
 const ARM_LENGTH_SCALE := 1.1
 const READY_CRANK := 1.25 * PI  # stopped: right pedal forward and up, ready to push off
 const WALK_SPEED_MS := -0.05  # slower than this (backward) is walking the bike
 const POLE_DIST := 0.5
+const BAR_IN_PALM := 0.02  # the bar's center sits this far on the palm side of the knuckles
 const STOP_FOOT_AHEAD_M := 0.05
 const STOP_HIP_AHEAD_M := 0.03
 const STOP_HIP_SHIFT_M := 0.03
@@ -115,7 +116,7 @@ func advance(state: BikeState, pedaling: bool, sprinting: bool, grade: float, cr
 	_crank = crank
 	var decel := (_prev_speed - state.speed) / dt if dt > 0.0 else 0.0
 	_prev_speed = state.speed
-	feet_down = state.speed < _t.feet_down_speed_ms
+	feet_down = state.feet_down
 	walking = state.speed < WALK_SPEED_MS
 	pose_name = _choose(state, pedaling, sprinting, grade)
 	for name in _weights:
@@ -148,10 +149,10 @@ func advance(state: BikeState, pedaling: bool, sprinting: bool, grade: float, cr
 func solve(contacts: Dictionary) -> Dictionary:
 	var w := _normalized_weights()
 	var out := {}
-	var wrists := {}
+	var grips := {}
 	var hand_dirs := {}
 	for side in SIDES:
-		wrists[side] = Vector3.ZERO
+		grips[side] = Vector3.ZERO
 		hand_dirs[side] = [Vector3.ZERO, Vector3.ZERO]
 	var hip := Vector3.ZERO
 	var flex := 0.0
@@ -171,11 +172,17 @@ func solve(contacts: Dictionary) -> Dictionary:
 		var kind := _fit.grip_kind(name)
 		for side in SIDES:
 			var grip: Transform3D = contacts["grip_%s_%s" % [kind, side]]
-			wrists[side] += k * (grip.origin + grip.basis * _fp2(p.wrist - p.grip))
+			grips[side] += k * grip.origin
 			var frame: Array = HAND_FRAME[kind]
 			var mirror := Vector3(1, 1, SIDES[side])
 			hand_dirs[side][0] += k * (grip.basis * RiderFit.fp(frame[0] * mirror).normalized())
 			hand_dirs[side][1] += k * (grip.basis * RiderFit.fp(frame[1] * mirror).normalized())
+	var wrists := {}
+	for side in SIDES:  # the hand closes around the bar from its outside: knuckles just past it
+		var turn := _hand_turn(side, hand_dirs[side])
+		out["hand_" + side] = turn
+		var knuckles: Vector3 = (_rest["index_01_" + side] + _rest["pinky_01_" + side]) * 0.5 - _rest["hand_" + side]
+		wrists[side] = grips[side] - turn * (_rest_palm(side) * BAR_IN_PALM) - turn * knuckles
 	var stand: float = w.sprint_standing + w.out_of_saddle_climb
 	hip += upright.basis.x * (_t.stand_sway_m * -sin(_crank) * stand)
 	hip += saddle.basis.z * (_t.brake_hip_back_m * _brake.value * (1.0 - stand))
@@ -189,7 +196,7 @@ func solve(contacts: Dictionary) -> Dictionary:
 	_solve_torso(out, hip, wrists, flex, gaze)
 	for side in SIDES:
 		_solve_leg(out, side, contacts["pedal_" + side], ground[side])
-		_solve_arm(out, side, wrists[side], hand_dirs[side])
+		_solve_arm(out, side, wrists[side])
 	return out
 
 
@@ -297,14 +304,24 @@ func _solve_leg(out: Dictionary, side: String, pedal: Transform3D, ground: Vecto
 	out["knee_pole_" + side] = (hip + ankle) * 0.5 + (forward * cos(open) + Vector3(s, 0.0, 0.0) * sin(open)) * POLE_DIST
 
 
-func _solve_arm(out: Dictionary, side: String, wrist: Vector3, dirs: Array) -> void:
+## The hand's rotation from rest that points it along dirs[0] with its palm toward dirs[1].
+func _hand_turn(side: String, dirs: Array) -> Basis:
+	return _frame(dirs[0], dirs[1]) * _frame(_rest_hand_dir(side), _rest_palm(side)).inverse()
+
+
+func _rest_hand_dir(side: String) -> Vector3:
+	return (_rest["hand_" + side] - _rest["lowerarm_" + side]).normalized()
+
+
+func _rest_palm(side: String) -> Vector3:
+	var across: Vector3 = _rest["pinky_01_" + side] - _rest["index_01_" + side]
+	return _rest_hand_dir(side).cross(across).normalized() * float(SIDES[side])
+
+
+func _solve_arm(out: Dictionary, side: String, wrist: Vector3) -> void:
 	var s: float = SIDES[side]
 	var shoulder: Vector3 = out["shoulder_" + side]
-	var rest_dir: Vector3 = (_rest["hand_" + side] - _rest["lowerarm_" + side]).normalized()
-	var across: Vector3 = _rest["pinky_01_" + side] - _rest["index_01_" + side]
-	var rest_palm: Vector3 = rest_dir.cross(across).normalized() * s
 	out["wrist_" + side] = wrist
-	out["hand_" + side] = _frame(dirs[0], dirs[1]) * _frame(rest_dir, rest_palm).inverse()
 	var bend := Vector3(s * _t.elbow_out, -(1.0 - _t.elbow_out), 0.3).normalized()
 	out["elbow_pole_" + side] = (shoulder + wrist) * 0.5 + bend * POLE_DIST
 

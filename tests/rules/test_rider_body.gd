@@ -66,6 +66,7 @@ func state(speed: float, lean: float = 0.0, yaw_rate: float = 0.0) -> BikeState:
 	s.speed = speed
 	s.lean = lean
 	s.yaw_rate = yaw_rate
+	s.feet_down = speed < 0.4  # what BikeModel decides when the rider is not pedaling
 	return s
 
 
@@ -134,6 +135,20 @@ func test_hands_reach_the_bars_with_bent_elbows() -> void:
 			var reach: float = (out["shoulder_" + side] as Vector3).distance_to(out["wrist_" + side])
 			assert_lt(reach, (body.upper_arm + body.forearm) * 0.995, "%s %s never locked" % [body.pose_name, side])
 			assert_gt(reach, (body.upper_arm + body.forearm) * 0.8, "%s %s not crumpled" % [body.pose_name, side])
+
+
+func test_hands_close_around_the_bar_from_its_outside() -> void:
+	var r := rest()
+	for pose_input in [[9.0, true, false, 0.0], [12.0, false, false, -0.06], [6.0, true, false, 0.07], [9.0, false, false, 0.0, 0.25]]:
+		var s := state(pose_input[0], pose_input[4] if pose_input.size() > 4 else 0.0)
+		var out := ride(2.0, s, pose_input[1], pose_input[2], pose_input[3])
+		var grip: Vector3 = contacts(0.0)["grip_%s_r" % fit.grip_kind(body.pose_name)].origin
+		var turn: Basis = out.hand_r
+		var rest_dir: Vector3 = (r.hand_r - r.lowerarm_r).normalized()
+		var palm: Vector3 = turn * rest_dir.cross(r.pinky_01_r - r.index_01_r).normalized()
+		var knuckles: Vector3 = out.wrist_r + turn * ((r.index_01_r + r.pinky_01_r) * 0.5 - r.hand_r) * body.scale
+		assert_gt((grip - knuckles).dot(palm), 0.01, "%s: the bar is on the palm side" % body.pose_name)
+		assert_lt(grip.distance_to(knuckles), 0.05, "%s: the bar is in the hand" % body.pose_name)
 
 
 func test_a_racer_back_flatter_in_the_drops_and_flattest_in_a_tuck() -> void:
@@ -279,6 +294,17 @@ func test_stopped_rider_puts_the_left_foot_on_the_ground() -> void:
 	assert_lt((out.ankle_r as Vector3).distance_to(pedal), 0.2, "right foot stays on its pedal")
 	assert_lt(body.thigh + body.shank, (out.hip_l as Vector3).distance_to(out.ankle_l) + 0.08, "standing leg nearly straight")
 	assert_gt(body.thigh + body.shank, (out.hip_l as Vector3).distance_to(out.ankle_l), "but reachable")
+
+
+func test_feet_come_down_when_the_model_says_so_not_at_a_speed() -> void:
+	var rolling := state(0.1)
+	rolling.feet_down = false
+	ride(1.0, rolling, false)
+	assert_false(body.feet_down, "slow but still balanced: feet stay clipped in")
+	var stopped := state(1.0)
+	stopped.feet_down = true
+	ride(DT, stopped, false)
+	assert_true(body.feet_down)
 
 
 func test_walking_backward_both_feet_down_and_alternating() -> void:

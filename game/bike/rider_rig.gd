@@ -33,6 +33,9 @@ func _init(fit: RiderFit, tuning: Tuning) -> void:
 	_model.rotation.y = PI  # the model faces +z; the bike faces -z
 	add_child(_model)
 	_skeleton = _model.find_children("*", "Skeleton3D")[0]
+	# The IK runs once per pose() rather than every rendered frame: the pose only changes when the
+	# bike poses the rider, and every IK pass re-skins the mesh.
+	_skeleton.modifier_callback_mode_process = Skeleton3D.MODIFIER_CALLBACK_MODE_PROCESS_MANUAL
 	var rest := {}
 	_to_rig = _skeleton_to_rig()
 	for bone in _rest_bone_names():
@@ -74,6 +77,7 @@ func pose(contacts: Dictionary) -> void:
 		_targets[key].position = out[key]
 	for bone in ["foot_l", "foot_r", "hand_l", "hand_r"]:
 		_aligner.targets[_skeleton.find_bone(bone)] = from_rig * (out[bone] as Basis) * (_rest_rig[bone] as Basis)
+	_skeleton.advance(0.0)
 
 
 func _rest_bone_names() -> Array:

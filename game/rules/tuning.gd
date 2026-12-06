@@ -160,8 +160,7 @@ const MIN_BLEND_GAP_MS := 0.5  # the low-speed steering blend always spans at le
 @export_range(0.3, 1.5, 0.01) var breath_hard_hz: float = 0.85
 @export_range(0.0, 3.0, 0.05) var breath_easy_deg: float = 0.6
 @export_range(0.0, 6.0, 0.05) var breath_hard_deg: float = 2.4
-## Below this speed the rider unclips and puts a foot down; moving backward, both feet walk.
-@export_range(0.1, 1.5, 0.05) var feet_down_speed_ms: float = 0.4
+## When BikeState.feet_down says stopped, the rider unclips and puts a foot down; moving backward, both feet walk.
 @export_range(0.0, 12.0, 0.5) var stop_tilt_deg: float = 6.0
 @export_range(0.15, 0.4, 0.005) var stop_foot_out_m: float = 0.26
 @export_range(0.2, 0.8, 0.01) var walk_stride_m: float = 0.45

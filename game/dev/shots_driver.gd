@@ -23,7 +23,7 @@ const RIDER_SCENES := [
 	{"name": "hoods_crank180", "speed": 9.0, "crank": PI, "pedal": true, "views": ["side", "rear34", "hands", "feet"]},
 	{"name": "hoods_crank270", "speed": 9.0, "crank": 1.5 * PI, "pedal": true, "views": ["side", "front34"]},
 	{"name": "climb_tops", "speed": 5.0, "crank": 0.3, "pedal": true, "grade": 0.06, "views": ["side"]},
-	{"name": "tuck_descend", "speed": 16.0, "crank": 0.0, "views": ["side", "front34", "hands"]},
+	{"name": "tuck_descend", "speed": 16.0, "crank": 0.0, "grade": -0.06, "views": ["side", "front34", "hands"]},
 	{"name": "drops_corner_exit", "speed": 9.0, "lean": 0.2, "yaw": 0.3, "crank": PI, "views": ["side", "hands"]},
 	{"name": "corner_left", "speed": 10.0, "lean": -0.6, "yaw": -0.9, "crank": 0.0, "views": ["rear", "front"]},
 	{"name": "corner_right", "speed": 10.0, "lean": 0.6, "yaw": 0.9, "crank": 0.0, "views": ["rear", "front", "side"]},
@@ -143,6 +143,7 @@ func _drive(bike: BikeController, entry: Dictionary, dt: float) -> void:
 	s.lean = entry.get("lean", 0.0)
 	s.yaw_rate = entry.get("yaw", 0.0)
 	s.crank = entry.crank
+	s.feet_down = entry.speed <= 0.0
 	bike.visual.rotation = Vector3(0.0, 0.0, -s.lean)
 	bike.visual.pose(s, entry.get("pedal", false), entry.get("sprint", false), entry.get("grade", 0.0), dt)
 
