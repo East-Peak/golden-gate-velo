@@ -112,8 +112,8 @@ const MIN_BLEND_GAP_MS := 0.5  # the low-speed steering blend always spans at le
 ## The view orbits the base of the rider's head, wherever the pose and the lean put it.
 ## The rider's eyes, ahead of and above that point (in the bike's frame). A view fixed to the bike (the bars) moves its eye
 ## there over look_collapse_deg of turn.
-@export_range(0.0, 0.3, 0.01) var look_eye_forward_m: float = 0.14
-@export_range(0.0, 0.3, 0.01) var look_eye_up_m: float = 0.08
+@export_range(0.0, 0.3, 0.01) var look_eye_forward_m: float = 0.16
+@export_range(0.0, 0.3, 0.01) var look_eye_up_m: float = 0.16
 @export_range(0.02, 0.25, 0.01) var look_eye_near_m: float = 0.15
 @export_range(5.0, 120.0, 1.0) var look_collapse_deg: float = 40.0
 
@@ -128,8 +128,13 @@ const MIN_BLEND_GAP_MS := 0.5  # the low-speed steering blend always spans at le
 ## How far ahead of the bike's middle the bars camera sits, how high, and how far it looks down.
 @export_range(0.0, 1.0, 0.01) var view_bars_ahead_m: float = 0.3
 @export_range(0.8, 2.0, 0.01) var view_bars_height_m: float = 1.08
-@export_range(0.0, 45.0, 0.5) var view_bars_pitch_down_deg: float = 20.0
+@export_range(0.0, 45.0, 0.5) var view_bars_pitch_down_deg: float = 27.0
 @export_range(0.0, 30.0, 0.5) var view_bars_fov_add_deg: float = 14.0
+## The bars camera is fixed to the bike: it rolls with this share of the lean (up to the cap) and sits
+## over the leaned stem. Its near plane is close, so the bar tops and stem just below it are not cut.
+@export_range(0.0, 1.0, 0.01) var view_bars_roll_fraction: float = 0.5
+@export_range(0.0, 40.0, 0.5) var view_bars_roll_max_deg: float = 18.0
+@export_range(0.02, 0.25, 0.01) var view_bars_near_m: float = 0.06
 
 @export_group("Look")
 ## Picture only: scales displayed heights of terrain, roads, bases and the bike. Effort keeps the true grade.

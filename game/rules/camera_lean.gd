@@ -12,10 +12,21 @@ static func follow(current: float, target: float, tau: float, dt: float) -> floa
 
 ## Camera roll for a (lagged) lean: opposite in sense, linear for small leans, easing into the cap.
 static func roll(lean: float, t: Tuning) -> float:
-	var cap := deg_to_rad(t.cam_roll_max_deg)
+	return roll_of(lean, t.cam_roll_fraction, t.cam_roll_max_deg)
+
+
+## The same rule for any share of the lean and any cap in degrees (the bars view takes more of the lean).
+static func roll_of(lean: float, fraction: float, cap_deg: float) -> float:
+	var cap := deg_to_rad(cap_deg)
 	if cap <= 0.0:
 		return 0.0
-	return -cap * tanh(lean * t.cam_roll_fraction / cap)
+	return -cap * tanh(lean * fraction / cap)
+
+
+## Where a point height meters up a bike leaned by lean sits: x meters toward the lean, y meters lower
+## than if it were upright. A camera fixed to the bike goes with it.
+static func over_stem(lean: float, height: float) -> Vector2:
+	return Vector2(height * sin(lean), height * (1.0 - cos(lean)))
 
 
 ## Sideways offset in meters along the camera's right: leaning right moves the camera left.

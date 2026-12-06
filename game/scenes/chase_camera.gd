@@ -59,25 +59,25 @@ func _process(dt: float) -> void:
 		_ahead = CameraLean.look_ahead(s.yaw_rate, _tuning)
 		_started = true
 		_position = anchor
-		_position = _desired_position(anchor, frame, rigid)
+		_position = _desired_position(anchor, frame, rigid, s.lean)
 	_heading = lerp_angle(_heading, s.heading, lerpf(_alpha(dt, _tuning.cam_heading_lag_s), 1.0, rigid))
 	_lean = CameraLean.follow(_lean, s.lean, _tuning.cam_roll_lag_s, dt)
 	_ahead = CameraLean.follow(_ahead, CameraLean.look_ahead(s.yaw_rate, _tuning), _tuning.cam_look_ahead_lag_s, dt)
-	_position = _position.lerp(_desired_position(anchor, frame, rigid), lerpf(_alpha(dt, _tuning.cam_follow_lag_s), 1.0, rigid))
+	_position = _position.lerp(_desired_position(anchor, frame, rigid, s.lean), lerpf(_alpha(dt, _tuning.cam_follow_lag_s), 1.0, rigid))
 	var aim_dir := Vector3(sin(_heading + _ahead), 0.0, -cos(_heading + _ahead))
 	var aim := anchor + aim_dir * AIM_DISTANCE_M + Vector3(0.0, _tuning.cam_look_height_m + frame.z, 0.0)
 	var cam_pos := _position
-	var eyes_share := 0.0
+	var eyes_share := LookAround.eye_share(look.yaw(), rigid, _tuning)
 	if look.yaw() != 0.0 or look.pitch() != 0.0:
 		var pivot := target.visual.rider.head_position()
 		var swing := _swing(aim_dir)
 		var eyes := Vector3(sin(s.heading) * _tuning.look_eye_forward_m, _tuning.look_eye_up_m, -cos(s.heading) * _tuning.look_eye_forward_m)
-		eyes_share = LookAround.eye_share(look.yaw(), rigid, _tuning)
+		aim.y = lerpf(aim.y, pivot.y + _tuning.look_eye_up_m, eyes_share)  # from the eyes you look level, not down at your own hips
 		cam_pos = pivot + swing * (_position - pivot).lerp(eyes, eyes_share)
 		aim = pivot + swing * (aim - pivot)
 	look_at_from_position(_keep_clear(anchor, cam_pos), aim, Vector3.UP)
-	rotate_object_local(Vector3.BACK, CameraLean.roll(_lean, _tuning))
-	near = lerpf(NEAR_M, _tuning.look_eye_near_m, eyes_share)  # at the eyes the shoulder is closer than the usual near plane
+	rotate_object_local(Vector3.BACK, lerpf(CameraLean.roll(_lean, _tuning), CameraLean.roll_of(s.lean, _tuning.view_bars_roll_fraction, _tuning.view_bars_roll_max_deg), rigid))
+	near = lerpf(lerpf(NEAR_M, _tuning.view_bars_near_m, rigid), _tuning.look_eye_near_m, eyes_share)  # close to the bike the bar is nearer than the usual near plane
 	fov = _tuning.cam_fov_deg + _tuning.cam_fov_speed_gain_deg * clampf(s.speed / SPEED_FOR_FULL_FOV, 0.0, 1.0) + look.fov_add_deg()
 
 
@@ -127,11 +127,14 @@ func _swing(aim_dir: Vector3) -> Basis:
 	return Basis(right, look.pitch()) * turn
 
 
-func _desired_position(anchor: Vector3, frame: Vector3, rigid: float) -> Vector3:
+## A view fixed to the bike (rigid 1) sits over the leaned stem; one that trails it slides outside the turn.
+func _desired_position(anchor: Vector3, frame: Vector3, rigid: float, bike_lean: float) -> Vector3:
 	var ahead := Vector3(sin(_heading), 0.0, -cos(_heading))
 	var right := Vector3(cos(_heading), 0.0, sin(_heading))
-	var side := right * CameraLean.lateral(_lean, _tuning) * (1.0 - rigid)
-	return anchor - ahead * (_tuning.cam_distance_m + frame.x) + side + Vector3(0.0, _tuning.cam_height_m + frame.y, 0.0)
+	var height := _tuning.cam_height_m + frame.y
+	var stem := CameraLean.over_stem(bike_lean, height)
+	var side := right * CameraLean.lateral(_lean, _tuning) * (1.0 - rigid) + right * stem.x * rigid
+	return anchor - ahead * (_tuning.cam_distance_m + frame.x) + side + Vector3(0.0, height - stem.y * rigid, 0.0)
 
 
 ## Lifts the camera above the displayed terrain and pulls it in front of any wall in the way.
