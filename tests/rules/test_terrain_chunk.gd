@@ -98,7 +98,7 @@ func _top_area(arrays: Array) -> float:
 func test_the_ground_is_cut_along_the_line_where_the_cut_begins_not_at_whole_cells() -> void:
 	var m := Fixture.mosaic(1, 1)
 	var line := Fixture.X0 + 4.5  # halfway across the second column of cells
-	var margin := func(x: float, _z: float, _y: float) -> float: return x - line
+	var margin := func(x: float, _z: float, _y: float) -> Vector3: return Vector3(x - line, -1.0, -1.0)
 	var cut := TerrainChunk.build_arrays(m, 0, 0, Fixture.CELLS, Fixture.CELLS, 1, margin)
 	var idx: PackedInt32Array = cut[Mesh.ARRAY_INDEX]
 	var verts: PackedVector3Array = cut[Mesh.ARRAY_VERTEX]
@@ -118,9 +118,18 @@ func test_the_ground_is_cut_along_the_line_where_the_cut_begins_not_at_whole_cel
 	assert_gt(on_line, 0)
 
 
+func test_the_cut_follows_its_wall_even_where_the_ground_is_only_just_under_its_roof() -> void:
+	var m := Fixture.mosaic(1, 1)
+	var line := Fixture.X0 + 4.5
+	var margin := func(x: float, _z: float, _y: float) -> Vector3: return Vector3(x - line, -0.1, -5.0)
+	var cut := TerrainChunk.build_arrays(m, 0, 0, Fixture.CELLS, Fixture.CELLS, 1, margin)
+	var side := Fixture.CELLS * Fixture.SPACING
+	assert_almost_eq(_top_area(cut), (side - 4.5) * side, 0.001, "the wall line, not a blend of the wall and the roof")
+
+
 func test_nothing_is_cut_where_the_margin_is_positive_everywhere() -> void:
 	var m := Fixture.mosaic(1, 1)
 	var all := TerrainChunk.build_arrays(m, 0, 0, Fixture.CELLS, Fixture.CELLS, 1)
-	var none := TerrainChunk.build_arrays(m, 0, 0, Fixture.CELLS, Fixture.CELLS, 1, func(_x: float, _z: float, _y: float) -> float: return 1.0)
+	var none := TerrainChunk.build_arrays(m, 0, 0, Fixture.CELLS, Fixture.CELLS, 1, func(_x: float, _z: float, _y: float) -> Vector3: return Vector3(1.0, -1.0, -1.0))
 	assert_eq(none[Mesh.ARRAY_INDEX], all[Mesh.ARRAY_INDEX])
 	assert_eq(TerrainChunk.build_mesh(m, 0, 0, Fixture.CELLS, Fixture.CELLS, 1).get_surface_count(), 1)

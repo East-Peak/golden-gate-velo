@@ -11,7 +11,7 @@ func _tile(t: Vector2i) -> Dictionary:
 	if _grid == null:
 		_grid = TileGrid.from_meta(JSON.parse_string(FileAccess.get_file_as_string(DIR + "/meta.json")).tiles)
 	if not _cache.has(t):
-		_cache[t] = TileLoader.read(DIR, _grid, t, 5.0)
+		_cache[t] = TileLoader.read(DIR, _grid, t, 5.0, 3.0)
 	return _cache[t]
 
 

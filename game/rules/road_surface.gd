@@ -169,7 +169,8 @@ func _on_road(road: Dictionary, p: Vector2, heading: float) -> Hit:
 	return h
 
 
-## Nearest point of a road's centerline to p: {point, y, dist, dir (unit, along the road), slope}.
+## Nearest point of a road's centerline to p: {point, y, dist, dir (unit, along the road), slope,
+## segment (its first point's index), t (how far along it)}.
 static func project(road: Dictionary, p: Vector2) -> Dictionary:
 	var pts: Array = road.points
 	var best := {"dist": INF}
@@ -186,5 +187,5 @@ static func project(road: Dictionary, p: Vector2) -> Dictionary:
 		if d < best.dist:
 			var ya := float(pts[i][1])
 			var yb := float(pts[i + 1][1])
-			best = {"point": q, "y": lerpf(ya, yb, t), "dist": d, "dir": ab.normalized(), "slope": (yb - ya) / sqrt(len_sq)}
+			best = {"point": q, "y": lerpf(ya, yb, t), "dist": d, "dir": ab.normalized(), "slope": (yb - ya) / sqrt(len_sq), "segment": i, "t": t}
 	return best

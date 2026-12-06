@@ -1,12 +1,13 @@
 class_name StructureMesh
 extends RefCounted
-## Plain solids for roads off the ground. A bridge road is a deck slab: asphalt top at the road's
-## surface, concrete sides and underside DECK_DEPTH_M deep. A tunnel road is a box tube with walls
-## TunnelCut.WALL_M thick: its outside fills the corridor the ground is cut from (the road's width,
-## up to the clear height), its inside is the bore, and a face closes the wall at each mouth so the
-## opening reads from outside. The cross-section is swept along the centerline with mitered joints,
-## so neighboring segments share their corners (no gap, overlap or crease at a bend), and every face
-## is single-sided, facing out of the solid, with smooth normals around the section.
+## Plain shapes for roads off the ground, swept along the centerline with mitered joints, so
+## neighboring segments share their corners (no gap, overlap or crease at a bend); every face is
+## single-sided with smooth normals around the section. A bridge road is a closed deck slab:
+## asphalt top at the road's surface, concrete sides and underside DECK_DEPTH_M deep. A tunnel road
+## is only its bore, the inside faces up to the ceilings TunnelRoof gives (darker than daylight),
+## its walls TunnelCut.WALL_M in from the corridor's edge, and a face at each mouth from the bore
+## out to the corridor's edge and a roof above the ceiling. Nothing outside the bore is drawn, so
+## however thin the ground over it, no part of a tunnel shows above the ground.
 
 const DECK_DEPTH_M := 1.2
 const ASPHALT := Color(0.40, 0.40, 0.41)
@@ -16,8 +17,10 @@ const BORE_CEILING := Color(0.24, 0.23, 0.22)
 const MAX_MITER := 2.0  # a joint's corners sit no farther out than this many half widths
 
 
-## Surface arrays for the road ([] for a ground road). With a clip, only segments starting inside it.
-static func build(road: Dictionary, clear_height_m: float, clip: Rect2 = Rect2()) -> Array:
+## Surface arrays for the road ([] for a ground road). A tunnel needs its ceilings (the y of its
+## bore's ceiling at each point) and may have steps (how far the ground stands above its floor at
+## the start and end mouths: a sill closes each). With a clip, only segments starting inside it.
+static func build(road: Dictionary, ceilings: PackedFloat32Array = PackedFloat32Array(), clip: Rect2 = Rect2(), steps: Vector2 = Vector2.ZERO) -> Array:
 	var level := Route.level_of(road)
 	if level == "ground":
 		return []
@@ -26,25 +29,33 @@ static func build(road: Dictionary, clear_height_m: float, clip: Rect2 = Rect2()
 		pts.append(Vector3(p[0], p[1], p[2]))
 	var half := float(road.width_m) * 0.5
 	var w := TunnelCut.WALL_M
-	# rings of (across, up) corners, counterclockwise looking along the road; the first edge is the floor
+	# per point, the swept ring and the outline of a mouth face around it: (across, up) corners,
+	# counterclockwise looking along the road, the floor edge first
 	var rings: Array = []
-	if level == "bridge":
-		rings.append([Vector2(-half, -DECK_DEPTH_M), Vector2(half, -DECK_DEPTH_M), Vector2(half, 0.0), Vector2(-half, 0.0)])
-	else:
-		rings.append([Vector2(-half, -w), Vector2(half, -w), Vector2(half, clear_height_m), Vector2(-half, clear_height_m)])
-		rings.append([Vector2(-half + w, 0.0), Vector2(half - w, 0.0), Vector2(half - w, clear_height_m - w), Vector2(-half + w, clear_height_m - w)])
-	# colors of each ring's faces, in ring order: floor, right, top, left
-	var faces: Array = [[CONCRETE, CONCRETE, ASPHALT, CONCRETE]] if level == "bridge" else [[CONCRETE, CONCRETE, CONCRETE, CONCRETE], [ASPHALT, BORE_WALL, BORE_CEILING, BORE_WALL]]
+	var outlines: Array = []
+	for i in pts.size():
+		if level == "bridge":
+			rings.append([Vector2(-half, -DECK_DEPTH_M), Vector2(half, -DECK_DEPTH_M), Vector2(half, 0.0), Vector2(-half, 0.0)])
+		else:
+			var up := ceilings[i] - pts[i].y
+			rings.append([Vector2(-half + w, 0.0), Vector2(half - w, 0.0), Vector2(half - w, up), Vector2(-half + w, up)])
+			outlines.append([Vector2(-half, -w), Vector2(half, -w), Vector2(half, up + w), Vector2(-half, up + w)])
+	var bridge := level == "bridge"
+	var colors: Array = [CONCRETE, CONCRETE, ASPHALT, CONCRETE] if bridge else [ASPHALT, BORE_WALL, BORE_CEILING, BORE_WALL]
 	var s := _Solid.new(pts)
-	for i in pts.size() - 1:
+	var last := pts.size() - 1
+	for i in last:
 		if clip.has_area() and not clip.has_point(Vector2(pts[i].x, pts[i].z)):
 			continue
-		for r in rings.size():
-			s.sweep(i, rings[r], r == 0, faces[r])
-		if i == 0:
-			s.cap(0, rings, -1.0)
-		if i == pts.size() - 2:
-			s.cap(pts.size() - 1, rings, 1.0)
+		s.sweep(i, rings[i], rings[i + 1], bridge, colors)
+		for end in [0, last]:
+			if i == mini(end, last - 1):
+				var facing := -1.0 if end == 0 else 1.0
+				s.cap(end, rings[end], [] if bridge else outlines[end], facing)
+				var step := steps.x if end == 0 else steps.y
+				if not bridge and step > 0.0:
+					var sill: Array = rings[end]
+					s.sill(end, sill[0], sill[1], step, -facing)
 	return s.to_arrays() if not s.verts.is_empty() else []
 
 
@@ -80,8 +91,8 @@ class _Solid:
 	func _at(i: int, c: Vector2) -> Vector3:
 		return _pts[i] + _side[i] * c.x + Vector3(0.0, c.y, 0.0)
 
-	## The section edge c0-c1's normal at point i (into the solid's outside: away from the ring's
-	## middle for the outer ring, into the bore for the inner one).
+	## The section edge c0-c1's normal at point i: away from the ring's middle for a solid (outer),
+	## toward it for a bore.
 	func _edge_normal(i: int, c0: Vector2, c1: Vector2, outer: bool) -> Vector3:
 		var e := c1 - c0
 		var n2 := Vector2(e.y, -e.x).normalized()  # right of the edge: outward for a counterclockwise ring
@@ -89,29 +100,32 @@ class _Solid:
 			n2 = -n2
 		return (_normal[i] * n2.x + Vector3(0.0, n2.y, 0.0)).normalized()
 
-	## The faces of one ring between points i and i + 1, colored in ring order.
-	func sweep(i: int, ring: Array, outer: bool, colors_: Array) -> void:
-		for k in ring.size():
-			var c0: Vector2 = ring[k]
-			var c1: Vector2 = ring[(k + 1) % ring.size()]
-			var color: Color = colors_[k]
-			var q := [_at(i, c0), _at(i, c1), _at(i + 1, c1), _at(i + 1, c0)]
-			var n := [_edge_normal(i, c0, c1, outer), _edge_normal(i, c0, c1, outer), _edge_normal(i + 1, c0, c1, outer), _edge_normal(i + 1, c0, c1, outer)]
-			_quad(q, n, color)
+	## The faces between ring a at point i and ring b at point i + 1, colored in ring order.
+	func sweep(i: int, a: Array, b: Array, outer: bool, colors_: Array) -> void:
+		for k in a.size():
+			var k1 := (k + 1) % a.size()
+			var q := [_at(i, a[k]), _at(i, a[k1]), _at(i + 1, b[k1]), _at(i + 1, b[k])]
+			var na := _edge_normal(i, a[k], a[k1], outer)
+			var nb := _edge_normal(i + 1, b[k], b[k1], outer)
+			_quad(q, [na, na, nb, nb], colors_[k])
 
-	## The end face at point i, facing `facing` along the road (-1 at the start, 1 at the end):
-	## the deck's end, or the tube wall's ring between its outside and its bore.
-	func cap(i: int, rings: Array, facing: float) -> void:
+	## The end face at point i, facing `facing` along the road (-1 at the start, 1 at the end): the
+	## whole ring (a deck's end), or with an outline, the frame between the outline and the ring.
+	func cap(i: int, ring: Array, outline: Array, facing: float) -> void:
 		var out := _along[i] * facing
-		var outer: Array = rings[0]
-		if rings.size() == 1:
-			var q := [_at(i, outer[0]), _at(i, outer[1]), _at(i, outer[2]), _at(i, outer[3])]
-			_quad(q, [out, out, out, out], CONCRETE)
+		if outline.is_empty():
+			_quad([_at(i, ring[0]), _at(i, ring[1]), _at(i, ring[2]), _at(i, ring[3])], [out, out, out, out], CONCRETE)
 			return
-		var inner: Array = rings[1]
-		for k in outer.size():
-			var q := [_at(i, outer[k]), _at(i, outer[(k + 1) % 4]), _at(i, inner[(k + 1) % 4]), _at(i, inner[k])]
-			_quad(q, [out, out, out, out], CONCRETE)
+		for k in outline.size():
+			var k1 := (k + 1) % outline.size()
+			_quad([_at(i, outline[k]), _at(i, outline[k1]), _at(i, ring[k1]), _at(i, ring[k])], [out, out, out, out], CONCRETE)
+
+	## A face across the mouth at point i from the floor corners c0, c1 up by `step`, facing
+	## `facing` along the road (back into the bore).
+	func sill(i: int, c0: Vector2, c1: Vector2, step: float, facing: float) -> void:
+		var n := _along[i] * facing
+		var up := Vector2(0.0, step)
+		_quad([_at(i, c0), _at(i, c1), _at(i, c1 + up), _at(i, c0 + up)], [n, n, n, n], ASPHALT)
 
 	## A quad given in either order, wound so its front faces along the normals (Godot's front face
 	## is clockwise as seen: its (q2 - q0) x (q1 - q0) points at the viewer).

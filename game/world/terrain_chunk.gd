@@ -25,9 +25,10 @@ static func to_mesh(arrays: Array) -> ArrayMesh:
 
 
 ## The chunk's surface arrays (no resource made, so a worker thread may build them). `cut`, if
-## given, is called (x, z, y) per vertex and returns how far that ground lies outside a cut (the
-## ground at a tunnel mouth): negative is cut. Triangles are clipped along where it crosses zero,
-## so the ground ends on the cut's own line, not at whole cells.
+## given, is called (x, z, y) per vertex and returns a Vector3 of three measures of a cut (the
+## ground at a tunnel mouth): the ground is cut where all three are negative. Triangles are split
+## along where each measure crosses zero, so the ground ends on the cut's own lines, not at whole
+## cells.
 static func build_arrays(hf: HeightField, col0: int, row0: int, cells_x: int, cells_z: int, step: int = 1, cut: Callable = Callable()) -> Array:
 	var nx := cells_x / step + 1
 	var nz := cells_z / step + 1
@@ -79,52 +80,77 @@ static func build_arrays(hf: HeightField, col0: int, row0: int, cells_x: int, ce
 	return arrays
 
 
-## The triangles with the cut side clipped away; new vertices on the cut line are appended to
-## verts and normals (interpolated along the clipped edges). Winding is kept.
+## The triangles with the cut away: each is split along the zero line of each measure in turn and
+## the pieces where all three are negative are dropped; new vertices are appended to verts and
+## normals (interpolated along the split edges, shared by the triangles on both sides). Winding is kept.
 static func _clipped(indices: PackedInt32Array, verts: PackedVector3Array, normals: PackedVector3Array, cut: Callable) -> PackedInt32Array:
-	var m := PackedFloat32Array()
-	m.resize(verts.size())
+	var m: Array[Vector3] = []
 	var any := false
 	for k in verts.size():
 		var v := verts[k]
-		m[k] = cut.call(v.x, v.z, v.y)
-		any = any or m[k] <= 0.0
+		var f: Vector3 = cut.call(v.x, v.z, v.y)
+		m.append(f)
+		any = any or (f.x < 0.0 and f.y < 0.0 and f.z < 0.0)
 	if not any:
 		return indices
 	var out := PackedInt32Array()
-	var split := {}  # edge key -> index of the vertex made on it
+	var split := {}  # [a, b, measure] -> index of the vertex made on that edge
 	for k in range(0, indices.size(), 3):
-		var tri := [indices[k], indices[k + 1], indices[k + 2]]
-		var kept := 0
-		for i: int in tri:
-			if m[i] > 0.0:
-				kept += 1
-		if kept == 3:
-			out.append_array(tri)
+		var a := m[indices[k]]
+		var b := m[indices[k + 1]]
+		var d := m[indices[k + 2]]
+		if minf(minf(a.x, b.x), d.x) >= 0.0 or minf(minf(a.y, b.y), d.y) >= 0.0 or minf(minf(a.z, b.z), d.z) >= 0.0:
+			out.append_array([indices[k], indices[k + 1], indices[k + 2]])  # wholly outside one face of the cut
 			continue
-		if kept == 0:
-			continue
-		var poly: Array[int] = []
-		for e in 3:
-			var a: int = tri[e]
-			var b: int = tri[(e + 1) % 3]
-			if m[a] > 0.0:
-				poly.append(a)
-			if (m[a] > 0.0) != (m[b] > 0.0):
-				poly.append(_on_cut(a, b, m, verts, normals, split))
-		for i in range(1, poly.size() - 1):
-			out.append_array([poly[0], poly[i], poly[i + 1]])
+		var pieces: Array = [[indices[k], indices[k + 1], indices[k + 2]]]
+		for c in 3:
+			var next: Array = []
+			for poly: Array in pieces:
+				next.append_array(_split(poly, c, m, verts, normals, split))
+			pieces = next
+		for poly: Array in pieces:
+			var mid := Vector3.ZERO
+			for i: int in poly:
+				mid += m[i]
+			mid /= poly.size()
+			if mid.x < 0.0 and mid.y < 0.0 and mid.z < 0.0:
+				continue
+			for i in range(1, poly.size() - 1):
+				out.append_array([poly[0], poly[i], poly[i + 1]])
 	return out
 
 
-## The vertex where edge a-b crosses the cut line (made once per edge, shared by both triangles).
-static func _on_cut(a: int, b: int, m: PackedFloat32Array, verts: PackedVector3Array, normals: PackedVector3Array, split: Dictionary) -> int:
-	var key := Vector2i(mini(a, b), maxi(a, b))
+## A convex polygon split along measure c's zero line: the parts on each side (one if it does not cross).
+static func _split(poly: Array, c: int, m: Array[Vector3], verts: PackedVector3Array, normals: PackedVector3Array, split: Dictionary) -> Array:
+	var neg: Array[int] = []
+	var pos: Array[int] = []
+	for e in poly.size():
+		var a: int = poly[e]
+		var b: int = poly[(e + 1) % poly.size()]
+		if m[a][c] < 0.0:
+			neg.append(a)
+		else:
+			pos.append(a)
+		if (m[a][c] < 0.0) != (m[b][c] < 0.0):
+			var v := _on_cut(a, b, c, m, verts, normals, split)
+			neg.append(v)
+			pos.append(v)
+	var out := []
+	for part in [neg, pos]:
+		if part.size() >= 3:
+			out.append(part)
+	return out
+
+
+## The vertex where edge a-b crosses measure c's zero line, made once per edge and measure.
+static func _on_cut(a: int, b: int, c: int, m: Array[Vector3], verts: PackedVector3Array, normals: PackedVector3Array, split: Dictionary) -> int:
+	var key := Vector3i(mini(a, b), maxi(a, b), c)
 	if split.has(key):
 		return split[key]
-	var t := m[a] / (m[a] - m[b])
+	var t: float = m[a][c] / (m[a][c] - m[b][c])
 	verts.append(verts[a].lerp(verts[b], t))
 	normals.append(normals[a].lerp(normals[b], t).normalized())
+	m.append(m[a].lerp(m[b], t))
 	split[key] = verts.size() - 1
 	return verts.size() - 1
 

@@ -72,7 +72,7 @@ func _keep_clear(anchor: Vector3, pos: Vector3) -> Vector3:
 	var on := target.surface_hit
 	var rider_y := _world.height_field.height_at(pos.x, pos.z) if on == null else on.y
 	var deck_y := on.y if on != null and on.level == "bridge" else -INF
-	var room := CameraRoom.bounds(_world.route, _world.height_field, Vector2(pos.x, pos.z), rider_y, _tuning.tunnel_clear_height_m, _tuning.cam_clearance_m, deck_y)
+	var room := CameraRoom.bounds(_world.route, _world.height_field, Vector2(pos.x, pos.z), rider_y, _tuning.tunnel_clear_height_m, _tuning.tunnel_min_clear_m, _tuning.cam_clearance_m, deck_y)
 	pos.y = maxf(pos.y, _world.visual_y(room.x))
 	if room.y < INF:
 		pos.y = minf(pos.y, _world.visual_y(room.y))

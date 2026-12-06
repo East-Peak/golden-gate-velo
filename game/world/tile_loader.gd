@@ -16,7 +16,7 @@ const SKIRT_MIN_M := 3.0
 
 ## {ok, t, heights, cover, road_image, roads, chunks [{detail, coarse, center}], markings [arrays],
 ## structures [arrays], building_groups [{key, geo}], colliders [{id, faces, base_y}], trees, tree_jobs, patch}.
-static func read(dir: String, grid: TileGrid, t: Vector2i, clear_height_m: float) -> Dictionary:
+static func read(dir: String, grid: TileGrid, t: Vector2i, clear_height_m: float, min_clear_m: float) -> Dictionary:
 	var out := {"ok": false, "t": t}
 	var n := grid.cells + 1
 	var tiles := {}
@@ -44,11 +44,16 @@ static func read(dir: String, grid: TileGrid, t: Vector2i, clear_height_m: float
 	out.patch = patch
 	out.roads = roads
 	out.road_image = RoadMask.bake(ground, rect, grid.spacing * 0.5).to_image()
-	out.chunks = _chunks(grid, patch, TunnelCut.new(roads, clear_height_m))
+	var near := TiledHeightField.create(grid)  # this tile and its neighbors: the ground over its tunnels
+	for nb: Vector2i in tiles:
+		near.add_tile(nb, tiles[nb])
+	out.chunks = _chunks(grid, patch, TunnelCut.new(roads, clear_height_m, min_clear_m, near))
 	out.markings = RoadMarkings.build_arrays(ground, patch, rect).values()
 	out.structures = []
 	for r in roads:
-		var s := StructureMesh.build(r, clear_height_m, rect)
+		var tunnel := Route.level_of(r) == "tunnel"
+		var ceilings := TunnelRoof.ceilings(r, near, clear_height_m, min_clear_m) if tunnel else PackedFloat32Array()
+		var s := StructureMesh.build(r, ceilings, rect, TunnelRoof.mouth_steps(r, near) if tunnel else Vector2.ZERO)
 		if not s.is_empty():
 			out.structures.append(s)
 	_buildings(out, folder, patch, ground)
@@ -60,7 +65,7 @@ static func read(dir: String, grid: TileGrid, t: Vector2i, clear_height_m: float
 
 
 static func _chunks(grid: TileGrid, patch: HeightField, cut: TunnelCut) -> Array:
-	var margin := Callable() if cut.is_empty() else cut.margin
+	var margin := Callable() if cut.is_empty() else cut.fields
 	var out := []
 	var per := grid.cells / CHUNK_CELLS
 	for cz in per:
