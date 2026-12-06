@@ -47,7 +47,7 @@ def base_height(grid, heights, footprint) -> float:
 
 
 def clip_area(area: dict, box_poly) -> list[dict]:
-    poly = Polygon(area["polygon"])
+    poly = Polygon(area["polygon"], area.get("holes", []))
     if not poly.is_valid:
         poly = poly.buffer(0)
     clipped = poly.intersection(box_poly)
@@ -56,6 +56,9 @@ def clip_area(area: dict, box_poly) -> list[dict]:
     for p in parts:
         if p.is_empty or p.area < 1.0:
             continue
-        ring = osm.ensure_ccw(osm.open_ring(list(p.exterior.coords)))
-        out.append({"kind": area["kind"], "polygon": [(round(x, 2), round(z, 2)) for x, z in ring]})
+        rnd = lambda ring: [(round(x, 2), round(z, 2)) for x, z in ring]
+        item = {"kind": area["kind"], "polygon": rnd(osm.ensure_ccw(osm.open_ring(list(p.exterior.coords))))}
+        if p.interiors:
+            item["holes"] = [rnd(osm.open_ring(list(h.coords))) for h in p.interiors]
+        out.append(item)
     return out

@@ -1,17 +1,16 @@
-// Ground, painted from data only: the cover raster (GroundMask: lawn, wild grass, scrub, forest
-// floor, sand, paving, marsh, bare ground, inland water) and the baked road raster (asphalt with a lighter worn
-// edge, paths) so roads are part of the ground and cannot z-fight. Where no source says what covers
-// the ground it stays one plain neutral tone, never decorated. Fine world-space grain only.
+// Ground, painted from data only: the cover codes (GroundMask, 1.5 m: lawn, wild grass, scrub, forest
+// floor, sand, paving, marsh, bare ground, inland water) and the baked road raster (asphalt with a
+// lighter worn edge, paths) so roads are part of the ground and cannot z-fight. Where no source says
+// what covers the ground it stays one plain neutral tone, never decorated. Classes meet in a clean
+// band about a meter wide: the four nearest codes are blended by hand, then sharpened.
 shader_type spatial;
 render_mode specular_disabled;
 #include "res://game/shaders/look_common.gdshaderinc"
 
-uniform sampler2D cover_a : filter_linear, repeat_disable;  // R lawn, G grass, B scrub, A forest floor
-uniform sampler2D cover_b : filter_linear, repeat_disable;  // R sand, G paved, B wetland, A bare
-uniform sampler2D cover_water : filter_linear, repeat_disable;  // R inland water above the sea plane
+uniform sampler2D cover_codes : filter_nearest, repeat_disable;  // R: GroundMask.Cover code / 255
+uniform vec3 cover_grid;  // first node x, z and the spacing in meters
 uniform sampler2D road_tex : filter_linear, repeat_disable;    // R edge distance, G class
 uniform sampler2D noise_tex : filter_linear, repeat_enable;
-uniform vec4 ground_rect;  // x0, z0, width, height in meters
 uniform vec4 road_rect;
 uniform float road_range = 6.0;
 
@@ -27,12 +26,21 @@ float tn(vec2 p, float scale) {
 	return texture(noise_tex, p / scale).r;
 }
 
-// A crisp, slightly ragged boundary for a 0..1 coverage sampled from a coarse grid: threshold at
-// one half after a noise jitter, antialiased over one pixel.
-float crisp(float v, float jitter) {
-	float x = v + jitter;
-	float w = max(fwidth(x), 0.01);
-	return smoothstep(0.5 - w, 0.5 + w, x);
+int cover_code(ivec2 ij, ivec2 size) {
+	return int(texelFetch(cover_codes, clamp(ij, ivec2(0), size - ivec2(1)), 0).r * 255.0 + 0.5);
+}
+
+// Adds weight k of one code to the class weights: a = lawn, grass, scrub, forest floor;
+// b = sand, paved, marsh, bare; w = water.
+void add_code(int c, float k, inout vec4 a, inout vec4 b, inout float w) {
+	if (c >= 1 && c <= 4) { a[c - 1] += k; }
+	else if (c >= 5 && c <= 8) { b[c - 5] += k; }
+	else if (c == 9) { w += k; }
+}
+
+// A clean edge about a meter wide from a coverage blended across one 1.5 m cell.
+float edge_band(float v) {
+	return smoothstep(0.1, 0.9, v);
 }
 
 void fragment() {
@@ -41,13 +49,20 @@ void fragment() {
 	float n2 = tn(p + 17.0, 23.0);
 	float n3 = tn(p + 41.0, 5.3);
 	float n4 = tn(p + 7.0, 1.7);
-	vec2 gu = (p - ground_rect.xy) / ground_rect.zw;
-	float ragged = (n2 - 0.5) * 0.30 + (n4 - 0.5) * 0.14;
-	vec4 a = texture(cover_a, gu);
-	vec4 b = texture(cover_b, gu);
-	a = vec4(crisp(a.r, ragged * 0.5), crisp(a.g, ragged), crisp(a.b, ragged), crisp(a.a, ragged));
-	b = vec4(crisp(b.r, ragged), crisp(b.g, ragged * 0.4), crisp(b.b, ragged), crisp(b.a, ragged));
-	float wet = crisp(texture(cover_water, gu).r, ragged * 0.3);
+	ivec2 size = textureSize(cover_codes, 0);
+	vec2 t = (p - cover_grid.xy) / cover_grid.z;
+	ivec2 i0 = ivec2(floor(t));
+	vec2 f = t - floor(t);
+	vec4 a = vec4(0.0);
+	vec4 b = vec4(0.0);
+	float wet = 0.0;
+	add_code(cover_code(i0, size), (1.0 - f.x) * (1.0 - f.y), a, b, wet);
+	add_code(cover_code(i0 + ivec2(1, 0), size), f.x * (1.0 - f.y), a, b, wet);
+	add_code(cover_code(i0 + ivec2(0, 1), size), (1.0 - f.x) * f.y, a, b, wet);
+	add_code(cover_code(i0 + ivec2(1, 1), size), f.x * f.y, a, b, wet);
+	a = vec4(edge_band(a.r), edge_band(a.g), edge_band(a.b), edge_band(a.a));
+	b = vec4(edge_band(b.r), edge_band(b.g), edge_band(b.b), edge_band(b.a));
+	wet = edge_band(wet);
 	float h = v_pos.y;
 	float grain = 0.95 + 0.1 * n4;
 

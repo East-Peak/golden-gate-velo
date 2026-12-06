@@ -153,9 +153,9 @@ def test_marina_green_is_open_lawn_with_few_trees(world):
     p = LocalProjection(meta["origin_lat"], meta["origin_lon"])
     x0, z0 = p.to_local(-122.4415, 37.8070)   # inside the OSM park (way 16761472): the lawn, not the harbor
     x1, z1 = p.to_local(-122.4368, 37.8064)   # north of the Marina Boulevard sidewalk trees
-    cov = np.fromfile(DATA / "cover.bin", dtype=np.uint8).reshape(g.rows, g.cols)
-    c0, c1 = int((x0 - g.x0) / 3), int((x1 - g.x0) / 3)
-    r0, r1 = int((z0 - g.z0) / 3), int((z1 - g.z0) / 3)
+    cov, cg = _cover(meta)
+    c0, c1 = int((x0 - cg["x0"]) / cg["spacing_m"]), int((x1 - cg["x0"]) / cg["spacing_m"])
+    r0, r1 = int((z0 - cg["z0"]) / cg["spacing_m"]), int((z1 - cg["z0"]) / cg["spacing_m"])
     patch = cov[r0:r1, c0:c1]
     assert (patch == 1).mean() > 0.6, np.bincount(patch.ravel(), minlength=10)
     _, rows = _trees()
@@ -164,10 +164,34 @@ def test_marina_green_is_open_lawn_with_few_trees(world):
     assert inside.sum() < 3 * area_ha
 
 
-def test_cover_has_one_byte_per_node_and_leaves_unknown_ground_plain(world):
-    _, g, *_ = world
-    cov = np.fromfile(DATA / "cover.bin", dtype=np.uint8)
-    assert cov.size == g.rows * g.cols and cov.max() <= 9
+def _cover(meta):
+    cg = meta["cover"]
+    return np.fromfile(DATA / "cover.bin", dtype=np.uint8).reshape(cg["rows"], cg["cols"]), cg
+
+
+def test_cover_grid_is_twice_as_fine_as_the_height_grid_with_the_same_corner(world):
+    meta, g, *_ = world
+    cov, cg = _cover(meta)
+    assert (cg["x0"], cg["z0"], cg["spacing_m"]) == (g.x0, g.z0, g.spacing_m / 2)
+    assert (cg["cols"], cg["rows"]) == (2 * g.cols - 1, 2 * g.rows - 1)
+    assert cov.max() <= 9
+
+
+def test_the_crissy_tidal_lagoon_is_open_water(world):
+    meta, *_ = world
+    from ingest.geo import LocalProjection
+    p = LocalProjection(meta["origin_lat"], meta["origin_lon"])
+    cov, cg = _cover(meta)
+    (x,), (z,) = p.to_local([-122.4567], [37.8048])   # the open water of the lagoon in the 2023 image
+    c, r = int((x - cg["x0"]) / cg["spacing_m"]), int((z - cg["z0"]) / cg["spacing_m"])
+    patch = cov[r - 6:r + 7, c - 6:c + 7]
+    assert (patch == 9).mean() > 0.8, np.bincount(patch.ravel(), minlength=10)
+
+
+def test_cover_leaves_unknown_ground_plain(world):
+    meta, *_ = world
+    cov, _ = _cover(meta)
+    cov = cov.ravel()
     counts = np.bincount(cov, minlength=10) / cov.size
     print("\ncover shares (plain lawn grass scrub wood sand paved wetland bare water):", np.round(counts, 3))
     assert counts[4] > 0.05 and counts[1] > 0.02 and counts[5] > 0.003

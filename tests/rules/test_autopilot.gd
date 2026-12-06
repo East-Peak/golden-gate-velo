@@ -70,8 +70,52 @@ func test_it_follows_the_corner_closely_through_the_lean_lag() -> void:
 		var d := Autopilot.decide(s, r, t, progress, dt)
 		progress = d.progress
 		var steer := BikeInput.shape_stick(BikeInput.stick_for(d.steer, t), t)
-		s = BikeModel.step(s, BikeInput.make(t.steady_watts * d.pedal, d.brake, steer), BikeGround.make(0.0), t, dt)
+		s = BikeModel.step(s, BikeInput.make(t.steady_watts * d.pedal, d.brake, steer, BikeInput.Device.STICK), BikeGround.make(0.0), t, dt)
 		worst = maxf(worst, r.nearest_road(s.x, s.z).dist)
 	assert_gt(s.z, 60.0, "came out of the corner heading south")
 	gut.p("worst distance from the line: %.2f m" % worst)
 	assert_lt(worst, 1.2)
+
+
+func test_as_keys_is_bang_bang_with_hysteresis() -> void:
+	assert_eq(Autopilot.as_keys(0.8, 0.0), 1.0)
+	assert_eq(Autopilot.as_keys(-0.8, 0.0), -1.0)
+	assert_eq(Autopilot.as_keys(0.03, 1.0), 0.0, "lets go when little steer is needed")
+	assert_eq(Autopilot.as_keys(0.12, 0.0), 0.0, "a small ask does not start a press")
+	assert_eq(Autopilot.as_keys(0.12, 1.0), 1.0, "but keeps one held")
+	assert_eq(Autopilot.as_keys(-0.12, 1.0), 0.0, "never holds the wrong key")
+
+
+## A keyboard player: only full left, full right or nothing, pressed and released by feel.
+func test_on_keys_it_holds_the_corner_and_the_bike_stays_smooth() -> void:
+	var r := _route(true)
+	var s := BikeState.at(300.0, 0.0, PI / 2.0, 8.0)
+	var progress := -1.0
+	var held := 0.0
+	var worst_off := 0.0
+	var worst_rate_step := 0.0
+	var worst_yaw_step := 0.0
+	var last_rate := 0.0
+	var presses := 0
+	var dt := 1.0 / 60.0
+	for i in 60 * 22:
+		var d := Autopilot.decide(s, r, t, progress, dt)
+		progress = d.progress
+		var key := Autopilot.as_keys(d.steer, held)
+		if key != held and key != 0.0:
+			presses += 1
+		held = key
+		var before := s
+		s = BikeModel.step(s, BikeInput.make(t.steady_watts * d.pedal, d.brake, key, BikeInput.Device.KEYS), BikeGround.make(0.0), t, dt)
+		var rate := (s.lean - before.lean) / dt
+		if i > 0:
+			worst_rate_step = maxf(worst_rate_step, absf(rate - last_rate))
+		last_rate = rate
+		worst_yaw_step = maxf(worst_yaw_step, absf(s.yaw_rate - before.yaw_rate))
+		worst_off = maxf(worst_off, r.nearest_road(s.x, s.z).dist)
+	gut.p("keys: worst off %.2f m, %d presses, lean-rate step %.3f, yaw step %.4f" % [worst_off, presses, worst_rate_step, worst_yaw_step])
+	assert_gt(s.z, 60.0, "came out of the corner heading south")
+	assert_lt(worst_off, 2.5, "inside the 3 m half-width road")
+	assert_gt(presses, 2, "really steered with taps")
+	assert_lt(worst_rate_step, 0.25, "lean rate never jumps")
+	assert_lt(worst_yaw_step, 0.1, "yaw rate never jumps")

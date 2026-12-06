@@ -36,6 +36,7 @@ func _init() -> void:
 		"steer_right": [_key(KEY_D), _key(KEY_RIGHT), _axis(JOY_AXIS_LEFT_X, 1.0)],
 		"respawn": [_key(KEY_R), _button(JOY_BUTTON_Y)],
 		"tuning": [_key(KEY_T)],
+		"credits": [_key(KEY_C)],
 		"drop_1": [_key(KEY_1)],
 		"drop_2": [_key(KEY_2)],
 		"drop_3": [_key(KEY_3)],

@@ -35,6 +35,7 @@ CLOSED_CANOPY_M2 = 200.0   # canopy patches at least this big have a forest floo
 NDVI_GREEN = 0.20
 NDVI_LAWN = 0.27
 NDVI_BARE = 0.04
+NDVI_MARSH = 0.1      # in tidal wetland, greener than this is marsh, less is mud flat
 
 
 def stand_code(map_class: str | None) -> int:
@@ -87,6 +88,78 @@ def measured(ndvi, rgb, veg_h, floor, shore) -> np.ndarray:
     out[hard & (bright >= 70) & (bright < 180) & (warm < 0)] = PAVED
     out[floor] = WOOD
     return majority(out)
+
+
+WATER_NIR = 70.0       # open water is dark in the near-infrared (the bay reads about 47, mud flats 80 to 110)
+WATER_NDVI = -0.1
+
+
+def open_water(ndvi, nir) -> np.ndarray:
+    """Open water in the image: dark in the near-infrared and redder than green growth by far."""
+    return (ndvi < WATER_NDVI) & (nir < WATER_NIR)
+
+
+def _absorb(codes: np.ndarray, removed: np.ndarray) -> np.ndarray:
+    """Removed cells take the code of the nearest cell that was not removed."""
+    if not removed.any() or removed.all():
+        return codes
+    idx = ndimage.distance_transform_edt(removed, return_distances=False, return_indices=True)
+    return codes[tuple(idx)]
+
+
+def clean(codes: np.ndarray, locked: np.ndarray, min_cells: int) -> np.ndarray:
+    """Patches of one code smaller than min_cells join their surroundings; locked cells (OSM
+    polygons, water) never change and are never removed."""
+    removed = np.zeros(codes.shape, bool)
+    for k in range(WATER):
+        lab, n = ndimage.label((codes == k) & ~locked, structure=np.ones((3, 3)))
+        if n == 0:
+            continue
+        size = np.bincount(lab.ravel())
+        small = size < min_cells
+        small[0] = False
+        removed |= small[lab]
+    return _absorb(codes, removed)
+
+
+def hard_in_context(codes, locked, context, min_cells, compact=0.5) -> np.ndarray:
+    """Image-read paving and bare ground (not locked) survive where they touch `context` (a car road,
+    parking or a building apron) or form a patch of at least min_cells filling `compact` of its
+    bounding box; anything else is a misread and joins its surroundings."""
+    removed = np.zeros(codes.shape, bool)
+    near = ndimage.binary_dilation(context)
+    for k in (PAVED, BARE):
+        lab, n = ndimage.label((codes == k) & ~locked, structure=np.ones((3, 3)))
+        if n == 0:
+            continue
+        keep = np.zeros(n + 1, bool)
+        keep[np.unique(lab[near])] = True
+        size = np.bincount(lab.ravel(), minlength=n + 1)
+        for i, sl in enumerate(ndimage.find_objects(lab), start=1):
+            box = (sl[0].stop - sl[0].start) * (sl[1].stop - sl[1].start)
+            if size[i] >= min_cells and size[i] >= compact * box:
+                keep[i] = True
+        keep[0] = True
+        removed |= ~keep[lab]
+    return _absorb(codes, removed)
+
+
+CITY_ROOF_SHARE = 0.25   # where roofs cover this share of the ground around, the yards are city ground
+
+
+def calm_city(codes, locked, roofs, radius_cells, park_cells) -> np.ndarray:
+    """In dense city blocks the gaps between houses (yards, sidewalks, light wells) read as one calm
+    plain ground rather than speckle. A green patch with an interior at least 2 * park_cells + 1
+    cells across (a park lawn, a wooded garden, not a strip of back yards), OSM-mapped areas and
+    water keep their class."""
+    share = ndimage.uniform_filter(roofs.astype(np.float32), size=2 * radius_cells + 1, mode="nearest")
+    keep = locked | (codes == WATER)
+    core = np.ones((2 * park_cells + 1,) * 2, bool)
+    green = np.isin(codes, (LAWN, GRASS, SCRUB, WOOD))
+    keep |= green & ndimage.binary_opening(green, core)   # the wide green parts, at their own shape
+    out = codes.copy()
+    out[(share >= CITY_ROOF_SHARE) & ~keep] = PLAIN
+    return out
 
 
 def majority(codes: np.ndarray, size: int = 3) -> np.ndarray:

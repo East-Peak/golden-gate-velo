@@ -48,6 +48,25 @@ def test_a_pole_or_mast_is_not_a_tree():
     assert len(trees) == 1 and trees[0]["col"] == 30
 
 
+def test_no_tree_grows_on_an_excluded_cell_inside_a_crown():
+    # an excluded cell (a roof vent, a mast over water) with canopy all round: the pit fill must not
+    # treat it as a lidar gap and grow a tree on it
+    chm = _cone((40, 40), 20, 20, 15.0, 8)
+    excluded = np.zeros(chm.shape, bool)
+    excluded[20, 20] = True
+    chm[excluded] = 0.0
+    trees = canopy.detect_trees(chm, excluded=excluded)
+    assert all(not excluded[t["row"], t["col"]] for t in trees)
+    assert len(trees) == 1   # one crown with a hole in it is still one tree
+
+
+def test_a_lidar_gap_inside_a_crown_is_still_filled():
+    chm = _cone((30, 30), 15, 15, 12.0, 6)
+    chm[15, 15] = np.nan                  # no return at the top: a gap, not an exclusion
+    trees = canopy.detect_trees(chm, excluded=np.zeros(chm.shape, bool))
+    assert len(trees) == 1 and abs(trees[0]["row"] - 15) <= 1
+
+
 def test_a_bumpy_crown_counts_once():
     chm = _cone((60, 60), 30, 30, 25.0, 8)
     chm[28, 33] += 0.4    # a lumpy branch near the top of a big crown

@@ -5,17 +5,19 @@ extends Node3D
 ## moved or thinned. Each tree gets the size variant of its kind that needs the least stretch
 ## (TreeModels.variant_for) and is scaled to its measured size (TreeModels.instance_scale: across by
 ## crown / model crown, up by height / model height). Drawn with MultiMesh at three levels of detail
-## (TreeLodPlan): per 125 m tile a full outlined model near for each (kind, variant, shape) and a
-## cheap one in the middle distance for each (kind, variant), and per 250 m tile and (kind,
-## variant) a far crown. The near shape comes from the tree's position (TreeModels.shape_for), so a
-## row of street trees is not one tree repeated. Lifted with the exaggeration in the shader, never
-## stretched.
+## (TreeLodPlan): per 125 m tile and (kind, variant, shape) a full outlined model near (the shape
+## comes from the tree's position, TreeModels.shape_for, so a row of street trees is not one tree
+## repeated); per tile and kind a cheap one in the middle distance (a variant with few trees in the
+## tile is drawn with the kind's commonest variant there, still at its own size), which also casts
+## the near trees' shadow; and per 250 m tile and kind one far crown. Lifted with the exaggeration
+## in the shader, never stretched.
 
 ## Tiles this close to the start are meshed before the ride begins; the others after, within a frame budget.
 const FIRST_RADIUS_M := 700.0
 const FRAME_BUDGET_US := 6000
 const MAX_EXAGGERATION := 1.5  # top of the terrain_exaggeration slider
 const SINK_M := 0.25  # trunks start a little below the ground so slopes never show a gap
+const MID_MIN_GROUP := 24  # fewer trees than this of one variant in a tile join the kind's largest group there
 
 var count := 0
 var _hf: HeightField
@@ -33,23 +35,27 @@ func build(hf: HeightField, trees: TreeList, start: Vector2) -> void:
 	_hf = hf
 	_trees = trees
 	count = trees.size()
-	var tiles := {}  # per level of detail: [tile, kind, variant, shape] -> tree indices
-	for lod in TreeLodPlan.Lod.values():
-		tiles[lod] = {}
+	var near_shapes := {}  # [Vector4i(tile x, tile y, kind, variant), shape] -> tree indices
+	var near_tiles := {}  # Vector4i(tile x, tile y, kind, variant) -> tree indices, all shapes
+	var far_tiles := {}
 	for i in trees.size():
 		var p := trees.position(i)
 		var kind := model_kind(trees.kind_name(i))
 		var variant := TreeModels.variant_for(kind, trees.height_m[i], trees.crown_m[i])
 		var near_key := TreeLodPlan.tile_key(p, TreeLodPlan.NEAR_TILE_M)
-		_bucket(tiles[TreeLodPlan.Lod.NEAR], [near_key, kind, variant, TreeModels.shape_for(kind, p)], i)
-		# from the middle distance on the shapes are not told apart: one layer, fewer draw calls
-		_bucket(tiles[TreeLodPlan.Lod.MID], [near_key, kind, variant, 0], i)
-		_bucket(tiles[TreeLodPlan.Lod.FAR], [TreeLodPlan.tile_key(p, TreeLodPlan.FAR_TILE_M), kind, variant, 0], i)
+		var far_key := TreeLodPlan.tile_key(p, TreeLodPlan.FAR_TILE_M)
+		var k := Vector4i(near_key.x, near_key.y, kind, variant)
+		_bucket(near_shapes, [k, TreeModels.shape_for(kind, p)], i)
+		_bucket(near_tiles, k, i)
+		_bucket(far_tiles, Vector4i(far_key.x, far_key.y, kind, TreeModels.DEFAULT_VARIANT[kind]), i)
 	var jobs: Array[Dictionary] = []
-	for lod: int in tiles:
-		for k: Array in tiles[lod]:
-			var center := TreeLodPlan.tile_center(k[0], TreeLodPlan.tile_m(lod))
-			jobs.append({"k": k, "lod": lod, "trees": tiles[lod][k], "d": center.distance_to(start)})
+	for ks: Array in near_shapes:
+		jobs.append(_job(ks[0], ks[1], TreeLodPlan.Lod.NEAR, near_shapes[ks], start))
+	var mid := mid_groups(near_tiles)
+	for k: Vector4i in mid:
+		jobs.append(_job(k, 0, TreeLodPlan.Lod.MID, mid[k], start))
+	for k: Vector4i in far_tiles:
+		jobs.append(_job(k, 0, TreeLodPlan.Lod.FAR, far_tiles[k], start))
 	jobs.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.d < b.d)
 	_queue = jobs
 	while not _queue.is_empty() and _queue[0].d <= FIRST_RADIUS_M:
@@ -65,9 +71,33 @@ func finish() -> void:
 		await get_tree().process_frame
 
 
+## One layer to mesh: key (tile x, tile y, kind, variant), shape, level of detail, trees, and its
+## tile's distance from the start.
+static func _job(k: Vector4i, shape: int, lod: int, idx: Array, start: Vector2) -> Dictionary:
+	var center := TreeLodPlan.tile_center(Vector2i(k.x, k.y), TreeLodPlan.tile_m(lod))
+	return {"k": k, "shape": shape, "lod": lod, "trees": idx, "d": center.distance_to(start)}
+
+
 func _run(job: Dictionary) -> void:
-	var k: Array = job.k  # [tile, kind, variant, shape]
-	_add_layer(k[0], job.lod, job.trees, k[1], k[2], k[3])
+	var k: Vector4i = job.k
+	_add_layer(Vector2i(k.x, k.y), job.lod, job.trees, k.z, k.w, job.shape)
+
+
+## Middle-distance layers from the near ones (keys: tile x, tile y, kind, variant): within a tile, a
+## variant group smaller than MID_MIN_GROUP joins the largest group of its kind.
+static func mid_groups(near: Dictionary) -> Dictionary:
+	var largest := {}  # Vector3i(tile x, tile y, kind) -> key of its largest group
+	for k: Vector4i in near:
+		var tk := Vector3i(k.x, k.y, k.z)
+		if not largest.has(tk) or near[k].size() > near[largest[tk]].size():
+			largest[tk] = k
+	var out := {}
+	for k: Vector4i in near:
+		var into: Vector4i = k if near[k].size() >= MID_MIN_GROUP else largest[Vector3i(k.x, k.y, k.z)]
+		if not out.has(into):
+			out[into] = []
+		out[into].append_array(near[k])
+	return out
 
 
 static func _bucket(into: Dictionary, key: Variant, item: Variant) -> void:

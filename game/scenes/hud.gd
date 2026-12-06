@@ -1,7 +1,7 @@
 class_name Hud
 extends CanvasLayer
 ## Speed (big), watts, grade, sprint reserve, lap time and best. Small, quiet, legible. A controls
-## hint shows once and fades.
+## hint shows once and fades; the OpenStreetMap credit sits small in the bottom-right corner.
 
 const HINT_SECONDS := 8.0
 const HINT_FADE_SECONDS := 2.0
@@ -54,8 +54,14 @@ func setup(bike: BikeController, lap: LapTimer) -> void:
 	_lap_label.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	_hint = _label(root, 18)
 	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_hint.text = "W pedal    Shift sprint    S brake, then walk back    A / D lean to steer    R back to road    1-4 drop points    T tuning"
+	_hint.text = "W pedal    Shift sprint    S brake, then walk back    A / D lean to steer    R back to road    1-5 drop points    T tuning    C credits"
 	_hint.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE, Control.PRESET_MODE_MINSIZE, 24)
+	var osm := _label(root, 12)
+	osm.text = Credits.OSM_LINE
+	osm.modulate.a = 0.7
+	osm.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT, Control.PRESET_MODE_MINSIZE, 10)
+	osm.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	osm.grow_vertical = Control.GROW_DIRECTION_BEGIN
 
 
 func _process(dt: float) -> void:

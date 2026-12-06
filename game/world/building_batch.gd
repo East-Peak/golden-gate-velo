@@ -2,7 +2,8 @@ class_name BuildingBatch
 extends Node3D
 ## Every building, batched into a few meshes per 250 m tile (walls and roofs, each with an outline
 ## hull). Buildings within reach of a road also get a wall collider: one concave shape per
-## building, positioned with the world's visual_y() so it follows the exaggeration slider.
+## building, positioned with the world's visual_y() so it follows the exaggeration slider. Tiles near
+## the start are built before the ride; the rest (the far city) one per frame after it begins.
 
 const TILE_M := 250.0
 const COLLIDE_WITHIN_M := 40.0
@@ -25,46 +26,75 @@ const PRESIDIO_ROOFS := [
 ]
 const FLAT_ROOF := Color(0.46, 0.45, 0.44)
 
+## Tiles this close to the start are built before the ride begins; the others right after.
+const FIRST_RADIUS_M := 600.0
+
 var _bodies: Array[Dictionary] = []  # {node, base_y}
+var _queue: Array = []  # [tile key, buildings] not yet built, nearest the start first
+var _route: Route
+var _hf: HeightField
+var _exaggeration := 1.0
 
 
-## list: buildings.json. The route supplies road distances for colliders, hf the ground under each footprint.
-func build(list: Array, route: Route, hf: HeightField, bounds: Rect2) -> void:
-	var tiles := {}  # key -> BuildingGeometry accumulating that tile
+## list: buildings.json. The route supplies road distances for colliders, hf the ground under each
+## footprint. Tiles within FIRST_RADIUS_M of `start` are built now; the rest wait for finish().
+func build(list: Array, route: Route, hf: HeightField, start: Vector2) -> void:
+	_route = route
+	_hf = hf
+	var tiles := {}  # key -> buildings in that tile
 	for b in list:
 		var center := _centroid(b.footprint)
 		var key := Vector2i(floori(center.x / TILE_M), floori(center.y / TILE_M))
 		if not tiles.has(key):
-			tiles[key] = {"geo": BuildingGeometry.new(), "bodies": []}
-		var palette_wall := _wall_color(b, center)
-		var palette_roof := _roof_color(b, center)
+			tiles[key] = []
+		tiles[key].append(b)
+	var keys := tiles.keys()
+	var dist := func(k: Vector2i) -> float: return ((Vector2(k) + Vector2(0.5, 0.5)) * TILE_M).distance_to(start)
+	keys.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return dist.call(a) < dist.call(b))
+	for key: Vector2i in keys:
+		if dist.call(key) <= FIRST_RADIUS_M:
+			_build_tile(key, tiles[key])
+		else:
+			_queue.append([key, tiles[key]])
+
+
+## Builds the waiting tiles, nearest the start first, one per frame.
+func finish() -> void:
+	while not _queue.is_empty():
+		var job: Array = _queue.pop_front()
+		_build_tile(job[0], job[1])
+		await get_tree().process_frame
+
+
+func _build_tile(key: Vector2i, list: Array) -> void:
+	var tile_geo := BuildingGeometry.new()
+	for b in list:
+		var center := _centroid(b.footprint)
 		var geo := BuildingGeometry.new()
-		var skirt := maxf(SKIRT_MIN_M, float(b.base_y) - _lowest_ground(b.footprint, hf) + 1.5)
-		geo.add(b.footprint, float(b.height_m), float(b.base_y), skirt, palette_wall, palette_roof, _roof_kind(b, center))
-		var tile: Dictionary = tiles[key]
-		_merge(tile.geo, geo)
+		var skirt := maxf(SKIRT_MIN_M, float(b.base_y) - _lowest_ground(b.footprint, _hf) + 1.5)
+		geo.add(b.footprint, float(b.height_m), float(b.base_y), skirt, _wall_color(b, center), _roof_color(b, center), _roof_kind(b, center))
+		_merge(tile_geo, geo)
 		if not geo.wall_faces.is_empty():
-			var near := route.nearest_road(center.x, center.y, COLLIDE_WITHIN_M + _radius(b.footprint, center))
+			var near := _route.nearest_road(center.x, center.y, COLLIDE_WITHIN_M + _radius(b.footprint, center))
 			if near != null:
 				_add_collider(geo, float(b.base_y), str(b.id))
-	for key in tiles:
-		var geo: BuildingGeometry = tiles[key].geo
-		var mesh := ArrayMesh.new()
-		geo.walls.add_to(mesh)
-		var wall_surfaces := mesh.get_surface_count()
-		geo.roofs.add_to(mesh)
-		var mi := MeshInstance3D.new()
-		mi.name = "Tile_%d_%d" % [key.x, key.y]
-		mi.mesh = mesh
-		mi.set_surface_override_material(0, Look.wall_material())
-		if mesh.get_surface_count() > wall_surfaces:
-			mi.set_surface_override_material(wall_surfaces, Look.vertex_color_material(Look.EXAG_VERTEX, true, true))
-		mi.extra_cull_margin = CULL_MARGIN_M
-		mi.visibility_range_end = VISIBLE_M
-		add_child(mi)
+	var mesh := ArrayMesh.new()
+	tile_geo.walls.add_to(mesh)
+	var wall_surfaces := mesh.get_surface_count()
+	tile_geo.roofs.add_to(mesh)
+	var mi := MeshInstance3D.new()
+	mi.name = "Tile_%d_%d" % [key.x, key.y]
+	mi.mesh = mesh
+	mi.set_surface_override_material(0, Look.wall_material())
+	if mesh.get_surface_count() > wall_surfaces:
+		mi.set_surface_override_material(wall_surfaces, Look.vertex_color_material(Look.EXAG_VERTEX, true, true))
+	mi.extra_cull_margin = CULL_MARGIN_M
+	mi.visibility_range_end = VISIBLE_M
+	add_child(mi)
 
 
 func apply_exaggeration(e: float) -> void:
+	_exaggeration = e
 	for b in _bodies:
 		b.node.position.y = b.base_y * e
 
@@ -77,6 +107,7 @@ func _add_collider(geo: BuildingGeometry, base_y: float, id: String) -> void:
 	var cs := CollisionShape3D.new()
 	cs.shape = shape
 	body.add_child(cs)
+	body.position.y = base_y * _exaggeration
 	add_child(body)
 	_bodies.append({"node": body, "base_y": base_y})
 

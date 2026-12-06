@@ -138,10 +138,11 @@ def _local(proj, geom):
     return list(zip(map(float, x), map(float, z)))
 
 
-def _outer_rings(proj, rel):
-    """Closed outer rings of a multipolygon relation, merging open member ways end to end."""
+def _rings(proj, rel, role="outer"):
+    """Closed rings of one role ("outer" or "inner") of a multipolygon relation, merging open member
+    ways end to end."""
     segs = [_local(proj, m["geometry"]) for m in rel.get("members", [])
-            if m.get("role") == "outer" and m.get("geometry")]
+            if m.get("role") == role and m.get("geometry")]
     rings, open_ = [], []
     for s in segs:
         (rings if s[0] == s[-1] and len(s) > 3 else open_).append(s)
@@ -169,6 +170,13 @@ def _outer_rings(proj, rel):
     return rings
 
 
+def _holes_in(ring, inner) -> list:
+    """The inner rings that lie inside this outer ring (a multipolygon's clearings)."""
+    from shapely.geometry import Polygon
+    outer = Polygon(ring)
+    return [r for r in inner if len(r) >= 3 and outer.contains(Polygon(r).representative_point())]
+
+
 def parse(data: dict, proj) -> Parsed:
     out = Parsed()
     for el in data["elements"]:
@@ -187,10 +195,12 @@ def parse(data: dict, proj) -> Parsed:
                     "node_ids": list(el["nodes"]), "xz": _local(proj, el["geometry"]),
                 })
             continue
+        inner = []
         if el["type"] == "way":
             rings = [_local(proj, el["geometry"])] if el.get("geometry") else []
         elif el["type"] == "relation":
-            rings = _outer_rings(proj, el)
+            rings = _rings(proj, el)
+            inner = [open_ring(r) for r in _rings(proj, el, "inner")]
         else:
             continue
         bkind = building_kind(tags)
@@ -208,5 +218,9 @@ def parse(data: dict, proj) -> Parsed:
                     "footprint": ensure_ccw(ring),
                 })
             elif akind:
-                out.areas.append({"kind": akind, "polygon": ensure_ccw(ring)})
+                area = {"kind": akind, "polygon": ensure_ccw(ring)}
+                holes = _holes_in(ring, inner)
+                if holes:
+                    area["holes"] = holes
+                out.areas.append(area)
     return out

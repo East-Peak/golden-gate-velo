@@ -31,3 +31,8 @@ func test_stick_for_inverts_the_curve() -> void:
 	for steer in [-0.9, -0.3, 0.05, 0.4, 0.75, 1.0]:
 		assert_almost_eq(BikeInput.shape_stick(BikeInput.stick_for(steer, t), t), steer, 0.0001)
 	assert_eq(BikeInput.stick_for(0.0, t), 0.0)
+
+
+func test_input_says_which_device_steers_and_keys_are_the_default() -> void:
+	assert_eq(BikeInput.make(0.0, 0.0, 1.0).device, BikeInput.Device.KEYS)
+	assert_eq(BikeInput.make(0.0, 0.0, 0.4, BikeInput.Device.STICK).device, BikeInput.Device.STICK)
