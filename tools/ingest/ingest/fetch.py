@@ -115,6 +115,8 @@ def fetch_naip(workers: int = 2, box=None, index_name: str = "naip_tiles.json", 
             for qy in range(2):
                 for qx in range(2):
                     qb = (b[0] + qx * half, b[1] + qy * half, b[0] + (qx + 1) * half, b[1] + (qy + 1) * half)
+                    if want is not None and not want(qb):
+                        continue                                  # open water: no imagery is served, do not ask
                     params = dict(bbox=",".join(str(v) for v in qb), bboxSR=3857, imageSR=3857,
                                   size=f"{px},{px}", format="tiff", pixelType="U8",
                                   bandIds="0,1,2,3", interpolation="RSP_BilinearInterpolation", f="image")
