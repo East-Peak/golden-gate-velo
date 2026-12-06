@@ -12,7 +12,7 @@ func test_specs_cover_the_groups() -> void:
 	var groups := {}
 	for spec in Tuning.new().specs():
 		groups[spec.group] = true
-	assert_eq(groups.keys(), ["Bike", "Rider", "Camera", "Look", "Rider body"])
+	assert_eq(groups.keys(), ["Bike", "Rider", "Camera", "Look around", "Views", "Look", "Rider body", "World"])
 
 
 func test_every_default_sits_inside_its_range() -> void:

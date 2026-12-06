@@ -3,7 +3,7 @@ extends RefCounted
 ## Where "back to the road" may put the rider, best first, as {x, z, heading}: the nearest road's
 ## right-hand lane, then its centerline, then the same pair at points stepping out along that road
 ## both ways (if that road offers nothing, the nearest road to points stepping in toward the map's
-## middle), and last the route start, which is known to be good. Only rideable ground is offered
+## middle), and last the route's start (the loop start, or a tiled place's start), which is known to be good. Only rideable ground is offered
 ## (inside the map with a margin, not water), facing the way the rider was going unless that runs
 ## off the map or into water within LOOK_AHEAD_M; the scene picks the first one clear of buildings.
 
@@ -27,8 +27,8 @@ static func candidates(route: Route, hf: HeightField, x: float, z: float, headin
 			break
 		var seed := p + inward * INWARD_STEP_M * k
 		_along_road(out, route, hf, route.nearest_road(seed.x, seed.y), heading)
-	var start := route.point_at(0.0)
-	var start_heading := route.heading_at(0.0)
+	var start := route.start_point()
+	var start_heading := route.start_heading()
 	var lane := Lane.right_lane_point(start.x, start.z, start_heading, _half_width(route, start.x, start.z))
 	out.append({"x": lane.x, "z": lane.y, "heading": start_heading})
 	return out

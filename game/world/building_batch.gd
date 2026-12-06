@@ -43,7 +43,7 @@ func build(list: Array, route: Route, hf: HeightField, start: Vector2) -> void:
 	_hf = hf
 	var tiles := {}  # key -> buildings in that tile
 	for b in list:
-		var center := _centroid(b.footprint)
+		var center := centroid(b.footprint)
 		var key := Vector2i(floori(center.x / TILE_M), floori(center.y / TILE_M))
 		if not tiles.has(key):
 			tiles[key] = []
@@ -69,13 +69,13 @@ func finish() -> void:
 func _build_tile(key: Vector2i, list: Array) -> void:
 	var tile_geo := BuildingGeometry.new()
 	for b in list:
-		var center := _centroid(b.footprint)
+		var center := centroid(b.footprint)
 		var geo := BuildingGeometry.new()
-		var skirt := maxf(SKIRT_MIN_M, float(b.base_y) - _lowest_ground(b.footprint, _hf) + 1.5)
-		geo.add(b.footprint, float(b.height_m), float(b.base_y), skirt, _wall_color(b, center), _roof_color(b, center), _roof_kind(b, center))
-		_merge(tile_geo, geo)
+		var skirt := maxf(SKIRT_MIN_M, float(b.base_y) - lowest_ground(b.footprint, _hf) + 1.5)
+		geo.add(b.footprint, float(b.height_m), float(b.base_y), skirt, wall_color(b, center), roof_color(b, center), roof_kind(b, center))
+		merge_into(tile_geo, geo)
 		if not geo.wall_faces.is_empty():
-			var near := _route.nearest_road(center.x, center.y, COLLIDE_WITHIN_M + _radius(b.footprint, center))
+			var near := _route.nearest_road(center.x, center.y, COLLIDE_WITHIN_M + radius(b.footprint, center))
 			if near != null:
 				_add_collider(geo, float(b.base_y), str(b.id))
 	var mesh := ArrayMesh.new()
@@ -113,7 +113,7 @@ func _add_collider(geo: BuildingGeometry, base_y: float, id: String) -> void:
 
 
 ## Appends one building's triangles to the tile's accumulating surfaces.
-func _merge(into: BuildingGeometry, one: BuildingGeometry) -> void:
+static func merge_into(into: BuildingGeometry, one: BuildingGeometry) -> void:
 	for pair in [[into.walls, one.walls], [into.roofs, one.roofs]]:
 		var dst: BuildingGeometry._Surface = pair[0]
 		var src: BuildingGeometry._Surface = pair[1]
@@ -137,7 +137,7 @@ static func _hash(id: String, salt: float) -> float:
 	return fposmod(float(id.hash() % 100000) * 0.61803 + salt, 1.0)
 
 
-static func _wall_color(b: Dictionary, c: Vector2) -> Color:
+static func wall_color(b: Dictionary, c: Vector2) -> Color:
 	var h := _hash(str(b.id), 0.0)
 	var base: Color = _pick(CITY_PASTELS if is_city(c.x, c.y) else PRESIDIO_WALLS, h)
 	if str(b.kind) == "bunker":
@@ -146,7 +146,7 @@ static func _wall_color(b: Dictionary, c: Vector2) -> Color:
 	return Color(base.r * v, base.g * v, base.b * v)
 
 
-static func _roof_color(b: Dictionary, c: Vector2) -> Color:
+static func roof_color(b: Dictionary, c: Vector2) -> Color:
 	var h := _hash(str(b.id), 0.5)
 	var base: Color = _pick(CITY_ROOFS if is_city(c.x, c.y) else PRESIDIO_ROOFS, h)
 	var v := 0.92 + 0.14 * _hash(str(b.id), 0.11)
@@ -154,27 +154,27 @@ static func _roof_color(b: Dictionary, c: Vector2) -> Color:
 
 
 ## City blocks are mostly flat or gabled by size; the Presidio gets pitched roofs where the shape allows.
-static func _roof_kind(b: Dictionary, c: Vector2) -> String:
+static func roof_kind(b: Dictionary, c: Vector2) -> String:
 	if str(b.kind) == "bunker":
 		return "flat"
 	return "auto"
 
 
-static func _centroid(fp: Array) -> Vector2:
+static func centroid(fp: Array) -> Vector2:
 	var c := Vector2.ZERO
 	for p in fp:
 		c += Vector2(p[0], p[1])
 	return c / fp.size()
 
 
-static func _radius(fp: Array, c: Vector2) -> float:
+static func radius(fp: Array, c: Vector2) -> float:
 	var r := 0.0
 	for p in fp:
 		r = maxf(r, c.distance_to(Vector2(p[0], p[1])))
 	return r
 
 
-static func _lowest_ground(fp: Array, hf: HeightField) -> float:
+static func lowest_ground(fp: Array, hf: HeightField) -> float:
 	var lo := INF
 	for p in fp:
 		lo = minf(lo, hf.height_at(p[0], p[1]))

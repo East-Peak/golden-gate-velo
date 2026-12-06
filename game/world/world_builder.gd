@@ -7,6 +7,10 @@ extends Node3D
 ## one place: visual_y(). Terrain and markings sit under one node whose Y scale is that factor;
 ## buildings, trees and the bridge are never stretched: their shaders lift their bases by the same
 ## factor (look_exag), and building colliders are moved with visual_y(). All follow the slider live.
+##
+## A tiled place (meta.json has "tiles") is built differently, behind the same fields: the far view
+## once (FarLayer), then a TileStreamer that keeps the near tiles around the rider loaded; the height
+## field is a TiledHeightField and the route holds the loaded tiles' roads and no loop.
 
 signal progress(text: String, fraction: float)
 ## Emitted once every terrain block and tree tile exists (the far ones are meshed after the world is rideable).
@@ -35,17 +39,25 @@ var _tuning: Tuning
 var _stretched: Node3D  # terrain + markings
 var _noise: Texture2D
 var _height_tex: Texture2D
+var _height_rect: Vector4  # where _height_tex lies (the sea shades its shore from it)
 var _terrain_parent: Node3D
 var _terrain_mat: Material
 var _terrain_queue: Array = []  # blocks not yet meshed, nearest the start first
 var world_done := false
 var forest_node: Forest
+var streamer: TileStreamer  # tiled places only
+var far_layer: FarLayer
 
 
-## Returns false if the data folder is missing or unreadable.
-func build(dir: String, tuning: Tuning) -> bool:
+## Returns false if the data folder is missing or unreadable. A tiled place starts at start_hint
+## if one is given, else at meta.json "start" [x, z], else the middle of its tiles.
+func build(dir: String, tuning: Tuning, start_hint: Variant = null) -> bool:
 	data_dir = dir
 	_tuning = tuning
+	var m: Variant = _read_json("meta.json")
+	if m is Dictionary and m.has("tiles"):
+		meta = m
+		return await _build_tiled(start_hint)
 	var t0 := Time.get_ticks_msec()
 	height_field = HeightField.load_dir(dir)
 	route = Route.load_dir(dir)
@@ -94,6 +106,88 @@ func apply_tuning() -> void:
 	_stretched.scale.y = _tuning.terrain_exaggeration
 	if buildings != null:
 		buildings.apply_exaggeration(_tuning.terrain_exaggeration)
+	if streamer != null:
+		streamer.apply_exaggeration(_tuning.terrain_exaggeration)
+
+
+## Whether the bike may ride at (x, z): always on a single-grid place; on a tiled one, only on a ready tile.
+func ground_ready(x: float, z: float) -> bool:
+	return streamer == null or streamer.ground_ready(x, z)
+
+
+func _build_tiled(start_hint: Variant) -> bool:
+	var t0 := Time.get_ticks_msec()
+	var grid := TileGrid.from_meta(meta.tiles)
+	if grid.present().is_empty():
+		return false
+	var thf := TiledHeightField.create(grid)
+	height_field = thf
+	route = Route.from_data([], {}, [], grid.bounds())
+	look_rig = LookRig.new()
+	add_child(look_rig)
+	look_rig.setup(self, _tuning)
+	_stretched = Node3D.new()
+	_stretched.name = "Stretched"
+	add_child(_stretched)
+	var plain := Node3D.new()
+	plain.name = "Tiles"
+	add_child(plain)
+	progress.emit("Reading the map", 0.02)
+	await get_tree().process_frame
+	_noise = _noise_texture()
+	far_layer = FarLayer.load_dir(data_dir, meta)
+	if far_layer != null:
+		thf.coarse = far_layer.height
+		var far_parent := Node3D.new()
+		far_parent.name = "Far"
+		_stretched.add_child(far_parent)
+		far_layer.build(data_dir, meta, grid, far_parent, far_parent, _plain_ground_material())
+		var fh := far_layer.height
+		var himg := Image.create_from_data(fh.cols, fh.rows, false, Image.FORMAT_RF, fh.heights.to_byte_array())
+		himg.convert(Image.FORMAT_RH)
+		_height_tex = ImageTexture.create_from_image(himg)
+		_height_rect = Vector4(fh.x0 - 0.5 * fh.spacing, fh.z0 - 0.5 * fh.spacing, fh.cols * fh.spacing, fh.rows * fh.spacing)
+		_build_sea()
+	stats.far_ms = Time.get_ticks_msec() - t0
+	streamer = TileStreamer.new()
+	streamer.name = "Streamer"
+	add_child(streamer)
+	streamer.setup(data_dir, grid, thf, route, far_layer, _tuning, _stretched, plain, _noise)
+	var start := _tiled_start(grid, start_hint)
+	progress.emit("Loading the tiles around the start", 0.3)
+	await streamer.load_now(start)
+	var hit := route.nearest_road(start.x, start.y)
+	if hit != null:
+		route.set_start(Vector3(hit.x, hit.y, hit.z), hit.heading)
+	else:
+		route.set_start(Vector3(start.x, thf.height_at(start.x, start.y), start.y), 0.0)
+	_tuning.changed.connect(apply_tuning)
+	apply_tuning()
+	stats.total_ms = Time.get_ticks_msec() - t0
+	stats.tiles = streamer.stats.loaded
+	progress.emit("Ready", 1.0)
+	world_done = true
+	return true
+
+
+func _tiled_start(grid: TileGrid, start_hint: Variant) -> Vector2:
+	if start_hint is Vector2:
+		return start_hint
+	if meta.has("start"):
+		return Vector2(meta.start[0], meta.start[1])
+	var lo := Vector2(INF, INF)
+	var hi := -lo
+	for t in grid.present():
+		lo = lo.min(grid.origin(t))
+		hi = hi.max(grid.origin(t) + Vector2(grid.size_m, grid.size_m))
+	return (lo + hi) * 0.5
+
+
+## The terrain look with no cover or road data: plain ground, for the far view.
+func _plain_ground_material() -> Material:
+	var cover := ImageTexture.create_from_image(Image.create_from_data(1, 1, false, Image.FORMAT_R8, PackedByteArray([0])))
+	var roads := ImageTexture.create_from_image(Image.create_from_data(1, 1, false, Image.FORMAT_RG8, PackedByteArray([255, 0])))
+	return Look.terrain_material(cover, Vector3(0, 0, 1000000.0), roads, _noise, Vector4(-1e6, -1e6, 2e6, 2e6))
 
 
 func _read_json(file: String) -> Variant:
@@ -107,6 +201,14 @@ func _bake_textures() -> void:
 	_cover_grid = Vector3(cg.x0, cg.z0, cg.spacing_m)
 	var bounds := Rect2(hf.x0, hf.z0, (hf.cols - 1) * hf.spacing, (hf.rows - 1) * hf.spacing)
 	road_mask = RoadMask.bake(route.roads, bounds, ROAD_PIXEL_M)
+	_noise = _noise_texture()
+	_height_rect = _ground_rect()
+	var himg := Image.create_from_data(hf.cols, hf.rows, false, Image.FORMAT_RF, hf.heights.to_byte_array())
+	himg.convert(Image.FORMAT_RH)
+	_height_tex = ImageTexture.create_from_image(himg)
+
+
+static func _noise_texture() -> Texture2D:
 	var noise := FastNoiseLite.new()
 	noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
 	noise.frequency = 0.02
@@ -114,10 +216,7 @@ func _bake_textures() -> void:
 	noise.seed = 11
 	var nimg := noise.get_seamless_image(256, 256)
 	nimg.generate_mipmaps()
-	_noise = ImageTexture.create_from_image(nimg)
-	var himg := Image.create_from_data(hf.cols, hf.rows, false, Image.FORMAT_RF, hf.heights.to_byte_array())
-	himg.convert(Image.FORMAT_RH)
-	_height_tex = ImageTexture.create_from_image(himg)
+	return ImageTexture.create_from_image(nimg)
 
 
 func _ground_rect() -> Vector4:
@@ -255,7 +354,7 @@ func _build_sea() -> void:
 	var mi := MeshInstance3D.new()
 	mi.name = "Sea"
 	mi.mesh = plane
-	mi.material_override = Look.water_material(_height_tex, _noise, _ground_rect())
+	mi.material_override = Look.water_material(_height_tex, _noise, _height_rect)
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mi)
 

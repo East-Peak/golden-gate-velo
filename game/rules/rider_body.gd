@@ -73,6 +73,8 @@ var pose_name := "hoods_cruise"
 var feet_down := false
 var _tuck := 0.0  # weight of the tuck in the current solve
 var walking := false
+## Where the rider is looking around, in radians (yaw right, pitch up), from LookAround.head_gaze. The head, neck and upper back turn to it.
+var gaze := Vector2.ZERO
 
 var _fit: RiderFit
 var _t: Tuning
@@ -83,6 +85,7 @@ var _knee_out: Dictionary  # side -> Spring (radians)
 var _shift: Spring
 var _head_yaw: Spring
 var _head_roll: Spring
+var _look: Spring  # the gaze, through its own spring
 var _brake: Spring
 var _effort: Spring
 var _down: Dictionary  # side -> Spring (0 on the pedal, 1 on the ground)
@@ -116,6 +119,7 @@ func _init(fit: RiderFit, tuning: Tuning, rest: Dictionary) -> void:
 	_shift = Spring.new(0.0, 0.0)
 	_head_yaw = Spring.new(0.0, 0.0)
 	_head_roll = Spring.new(0.0, 0.0)
+	_look = Spring.new(Vector2.ZERO, 0.0)
 	_brake = Spring.new(0.0, 0.0)
 	_effort = Spring.new(COAST_EFFORT, 0.0)
 	_refresh_settle()
@@ -158,6 +162,7 @@ func advance(state: BikeState, pedaling: bool, sprinting: bool, grade: float, cr
 	var head_max := deg_to_rad(_t.head_turn_max_deg)
 	_head_yaw.step(clampf(state.yaw_rate * _t.head_turn_s, -head_max, head_max), dt)
 	_head_roll.step(-state.lean * _t.head_level_share, dt)
+	_look.step(gaze, dt)
 	_brake.step(clampf(decel / _t.brake_full_decel_ms2, 0.0, 1.0) if state.speed > 0.0 else 0.0, dt)
 	_effort.step(_effort_target(pedaling, sprinting, grade), dt)
 	_breath_phase = fmod(_breath_phase + TAU * lerpf(_t.breath_easy_hz, _t.breath_hard_hz, _effort.value) * dt, TAU)
@@ -241,6 +246,7 @@ func _refresh_settle() -> void:
 		_down[side].settle_s = _t.foot_down_settle_s
 	for spring: Spring in [_shift, _head_yaw, _head_roll, _brake]:
 		spring.settle_s = _t.body_lean_settle_s
+	_look.settle_s = _t.head_look_settle_s
 
 
 func _choose(state: BikeState, pedaling: bool, sprinting: bool, grade: float) -> String:
@@ -302,8 +308,11 @@ func _solve_torso(out: Dictionary, hip: Vector3, wrists: Dictionary, flex: float
 	var breath := deg_to_rad(lerpf(_t.breath_easy_deg, _t.breath_hard_deg, _effort.value)) * sin(_breath_phase)
 	var chain := _chain(hip, pitch, _shift.value, breath)
 	var bones: Dictionary = chain.bones
-	bones.neck_01 = _roll(_shift.value) * _pitch(lerpf(pitch, head_pitch, NECK_SHARE))
-	bones.Head = _yaw(_head_yaw.value) * _roll(_head_roll.value) * _pitch(head_pitch)
+	var look: Vector2 = _look.value
+	var shares := LookAround.head_shares(_t)
+	bones.spine_03 = _yaw(look.x * shares.spine) * (bones.spine_03 as Basis)
+	bones.neck_01 = _yaw(look.x * (shares.spine + shares.neck)) * _roll(_shift.value) * _pitch(lerpf(pitch, head_pitch, NECK_SHARE) - look.y * _t.head_look_pitch_neck_share)
+	bones.Head = _yaw(_head_yaw.value + look.x) * _roll(_head_roll.value) * _pitch(head_pitch - look.y)
 	out.bones = bones
 	for key in ["pelvis", "hip_l", "hip_r", "shoulder_l", "shoulder_r"]:
 		out[key] = chain[key]

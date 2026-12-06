@@ -10,3 +10,4 @@ screenshots/
 .DS_Store
 tuning-export.json
 .claude/
+data/sf/

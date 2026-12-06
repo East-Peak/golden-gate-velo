@@ -61,6 +61,12 @@ Wikimedia Commons to `screenshots/0b/facades/photos/` for review only: never com
   ("produced work") needs the attribution but not share-alike for the game itself. Keep the OSM-derived files in `data/`,
   separate from code and art, so the share-alike boundary stays clean. Revisit before any public release.
 
+## data/tiletest/
+
+The Presidio data re-cut into tiles (`ingest/tiletest.py`): the same sources and licenses as `data/presidio/` (rows above),
+plus bridge, tunnel and motorway ways from the same OpenStreetMap extract (ODbL 1.0, (c) OpenStreetMap contributors).
+Heights are recomputed from the cached 3DEP DEM with the same road flattening. A test fixture for the tile loader.
+
 ## Assets
 
 Third-party art that ships in the game. Credit lines are repeated in [CREDITS.md](../CREDITS.md).

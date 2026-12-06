@@ -39,3 +39,28 @@ func test_double_yellow_is_two_ten_centimeter_lines_ten_centimeters_apart() -> v
 	for v: Vector3 in mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
 		offsets[snappedf(absf(v.z - 50.0), 0.001)] = true
 	assert_eq_deep(offsets.keys(), [0.05, 0.15])
+
+
+func _vert_count(groups: Dictionary) -> int:
+	var n := 0
+	for k in groups:
+		n += (groups[k][Mesh.ARRAY_VERTEX] as PackedVector3Array).size()
+	return n
+
+
+## Two tiles each draw the paint whose segments start inside them: together exactly the whole road.
+func test_clipped_halves_add_up_to_the_whole_road() -> void:
+	var hf := HeightField.from_arrays(3, 3, 100.0, 0.0, 0.0, PackedFloat32Array([0, 0, 0, 0, 0, 0, 0, 0, 0]))
+	var roads := [{"kind": "tertiary", "width_m": 8.0, "points": [[0, 0, 50], [100, 0, 50], [200, 0, 50]]}]
+	var whole := _vert_count(RoadMarkings.build_arrays(roads, hf))
+	var west := _vert_count(RoadMarkings.build_arrays(roads, hf, Rect2(0, 0, 100, 200)))
+	var east := _vert_count(RoadMarkings.build_arrays(roads, hf, Rect2(100, 0, 100, 200)))
+	assert_gt(west, 0)
+	assert_gt(east, 0)
+	assert_eq(west + east, whole)
+
+
+func test_bridges_and_tunnels_get_no_ground_paint() -> void:
+	var hf := HeightField.from_arrays(3, 3, 100.0, 0.0, 0.0, PackedFloat32Array([0, 0, 0, 0, 0, 0, 0, 0, 0]))
+	var roads := [{"kind": "tertiary", "level": "bridge", "width_m": 8.0, "points": [[0, 9, 50], [100, 9, 50], [200, 9, 50]]}]
+	assert_eq(RoadMarkings.build_arrays(roads, hf).size(), 0)

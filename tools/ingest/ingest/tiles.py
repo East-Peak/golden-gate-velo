@@ -1,0 +1,174 @@
+"""The tiled place format (format 1): 768 m tiles on one city-wide grid, each holding its own height, cover, roads,
+buildings and trees, plus a coarse `far/` layer. See tools/ingest/README.md for the schema.
+
+Edge rule: a tile's height grid is 257 x 257 nodes and its cover grid 513 x 513, both cut from one city mosaic, so
+the shared row and column are the same bytes in both neighbors.
+"""
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass
+from pathlib import Path
+
+import numpy as np
+from shapely import box
+from shapely.geometry import LineString, Polygon
+
+FORMAT = 1
+CELLS = 256                  # height cells per tile side
+SPACING_M = 3.0
+SIZE_M = CELLS * SPACING_M   # 768
+COVER_PER = 512              # cover cells per tile side (1.5 m)
+FAR_STEP = 16                # far grid: every 16th height node, 48 m
+WATER_LEVEL_M = 0.3
+BUILDING_COLUMNS = ["id", "kind", "use", "base_y", "height_m", "year_built", "stories", "footprint"]
+
+
+@dataclass(frozen=True)
+class TileScheme:
+    x0: float
+    z0: float
+    cols: int
+    rows: int
+
+    def origin(self, tx: int, tz: int):
+        return self.x0 + tx * SIZE_M, self.z0 + tz * SIZE_M
+
+    def tile_of(self, x: float, z: float):
+        return int(np.floor((x - self.x0) / SIZE_M)), int(np.floor((z - self.z0) / SIZE_M))
+
+    def tile_box(self, tx: int, tz: int):
+        x, z = self.origin(tx, tz)
+        return box(x, z, x + SIZE_M, z + SIZE_M)
+
+    def cut(self, mosaic: np.ndarray, tx: int, tz: int, per: int = CELLS) -> np.ndarray:
+        """The (per+1, per+1) nodes of a tile out of a city mosaic of (rows*per+1, cols*per+1) nodes."""
+        return mosaic[tz * per: tz * per + per + 1, tx * per: tx * per + per + 1]
+
+    def far_heights(self, mosaic: np.ndarray) -> np.ndarray:
+        return mosaic[::FAR_STEP, ::FAR_STEP]
+
+    def massing(self, buildings: list) -> np.ndarray:
+        """uint8 (2, rows*16, cols*16): per 48 m cell the tallest building (m) and the covered share (0 to 255)."""
+        n = CELLS // FAR_STEP
+        cell = SPACING_M * FAR_STEP
+        height = np.zeros((self.rows * n, self.cols * n), np.uint8)
+        cover = np.zeros(height.shape, float)
+        for b in buildings:
+            poly = Polygon(b["footprint"])
+            if poly.is_empty or not poly.is_valid:
+                continue
+            x0, z0, x1, z1 = poly.bounds
+            c0, c1 = int((x0 - self.x0) // cell), int((x1 - self.x0) // cell)
+            r0, r1 = int((z0 - self.z0) // cell), int((z1 - self.z0) // cell)
+            for r in range(max(r0, 0), min(r1, height.shape[0] - 1) + 1):
+                for c in range(max(c0, 0), min(c1, height.shape[1] - 1) + 1):
+                    share = poly.intersection(box(self.x0 + c * cell, self.z0 + r * cell,
+                                                  self.x0 + (c + 1) * cell, self.z0 + (r + 1) * cell)).area / cell ** 2
+                    if share > 0:
+                        cover[r, c] += share
+                        height[r, c] = max(height[r, c], min(int(round(b["height_m"])), 255))
+        return np.stack([height, np.minimum(np.round(cover * 255), 255).astype(np.uint8)])
+
+
+def tiles_of_road(scheme: TileScheme, road: dict) -> set:
+    """Every tile the road's width touches."""
+    pts = np.array(road["points"])
+    shape = LineString(pts[:, [0, 2]]).buffer(road["width_m"] / 2)
+    x0, z0, x1, z1 = shape.bounds
+    ax, az = scheme.tile_of(x0, z0)
+    bx, bz = scheme.tile_of(x1, z1)
+    return {(tx, tz) for tx in range(ax, bx + 1) for tz in range(az, bz + 1) if shape.intersects(scheme.tile_box(tx, tz))}
+
+
+def present_tiles(scheme: TileScheme, heights: np.ndarray, roads_by_tile: dict) -> set:
+    """A tile is present if it holds land (a node above the water line) or any road or structure."""
+    present = {t for t, rs in roads_by_tile.items() if rs}
+    for tz in range(scheme.rows):
+        for tx in range(scheme.cols):
+            if scheme.cut(heights, tx, tz).max() > WATER_LEVEL_M:
+                present.add((tx, tz))
+    return present
+
+
+def assign_buildings(scheme: TileScheme, buildings: list) -> dict:
+    """Each building lives in the one tile that holds its representative point."""
+    out: dict = {}
+    for b in buildings:
+        p = Polygon(b["footprint"]).representative_point()
+        out.setdefault(scheme.tile_of(p.x, p.y), []).append(b)
+    return out
+
+
+def encode_buildings(buildings: list) -> dict:
+    kinds = sorted({b["kind"] for b in buildings})
+    uses = sorted({b["use"] for b in buildings if b.get("use")})
+    rows = []
+    for b in buildings:
+        flat = [round(v, 1) for p in b["footprint"] for v in p]
+        rows.append([str(b["id"]), kinds.index(b["kind"]), uses.index(b["use"]) if b.get("use") else -1,
+                     round(b["base_y"], 2), round(b["height_m"], 1), int(b.get("year_built") or 0),
+                     int(b.get("stories") or 0), flat])
+    return {"columns": BUILDING_COLUMNS, "kinds": kinds, "uses": uses, "buildings": rows}
+
+
+def assign_trees(scheme: TileScheme, rows: list) -> dict:
+    out: dict = {}
+    for r in rows:
+        out.setdefault(scheme.tile_of(r[0], r[1]), []).append(r)
+    return out
+
+
+def encode_trees(rows: list, table: dict) -> dict:
+    used = sorted({r[6] for r in rows if r[6] >= 0})
+    remap = {old: new for new, old in enumerate(used)}
+    out = [list(r[:6]) + [remap.get(r[6], -1)] for r in rows]
+    return {"columns": table["columns"], "kinds": table["kinds"], "sources": table["sources"],
+            "species": [table["species"][i] for i in used], "trees": out}
+
+
+def _dump(path: Path, obj) -> None:
+    path.write_text(json.dumps(obj, separators=(",", ":")))
+
+
+def write_place(out: Path, scheme: TileScheme, heights: np.ndarray, cover: np.ndarray, roads: list,
+                buildings: list, trees: list, tree_table: dict | None, meta_extra: dict) -> dict:
+    """Write the whole place: tiles/<tx>_<tz>/ for every present tile, far/, and meta.json."""
+    out.mkdir(parents=True, exist_ok=True)
+    roads_by_tile: dict = {}
+    for r in roads:
+        for t in tiles_of_road(scheme, r):
+            if 0 <= t[0] < scheme.cols and 0 <= t[1] < scheme.rows:
+                roads_by_tile.setdefault(t, []).append(r)
+    b_by_tile = assign_buildings(scheme, buildings)
+    t_by_tile = assign_trees(scheme, trees)
+    present = sorted(present_tiles(scheme, heights, roads_by_tile))
+    for tx, tz in present:
+        d = out / "tiles" / f"{tx}_{tz}"
+        d.mkdir(parents=True, exist_ok=True)
+        scheme.cut(heights, tx, tz).astype("<f4").tofile(d / "height.bin")
+        scheme.cut(cover, tx, tz, COVER_PER).astype(np.uint8).tofile(d / "cover.bin")
+        _dump(d / "roads.json", roads_by_tile.get((tx, tz), []))
+        _dump(d / "buildings.json", encode_buildings(b_by_tile.get((tx, tz), [])))
+        _dump(d / "trees.json", encode_trees(t_by_tile.get((tx, tz), []), tree_table or
+                                             {"columns": [], "kinds": [], "sources": [], "species": []}))
+    far = out / "far"
+    far.mkdir(exist_ok=True)
+    fh = scheme.far_heights(heights)
+    fh.astype("<f4").tofile(far / "height.bin")
+    massing = scheme.massing(buildings)
+    massing.tofile(far / "massing.bin")
+    meta = {
+        "format": FORMAT, **meta_extra,
+        "tiles": {"size_m": SIZE_M, "cells": CELLS, "spacing_m": SPACING_M, "x0": scheme.x0, "z0": scheme.z0,
+                  "cols": scheme.cols, "rows": scheme.rows, "present": [list(t) for t in present]},
+        "cover": {"cells": COVER_PER, "spacing_m": SPACING_M / 2},
+        "far": {"height": {"file": "far/height.bin", "cols": fh.shape[1], "rows": fh.shape[0],
+                           "spacing_m": SPACING_M * FAR_STEP, "x0": scheme.x0, "z0": scheme.z0},
+                "massing": {"file": "far/massing.bin", "planes": ["height_m", "coverage_255"],
+                            "cols": massing.shape[2], "rows": massing.shape[1],
+                            "cell_m": SPACING_M * FAR_STEP, "x0": scheme.x0, "z0": scheme.z0}},
+        "height_min": float(heights.min()), "height_max": float(heights.max()),
+    }
+    (out / "meta.json").write_text(json.dumps(meta, indent=1))
+    return meta
