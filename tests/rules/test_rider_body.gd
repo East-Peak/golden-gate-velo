@@ -724,3 +724,57 @@ func test_walking_backward_both_feet_down_and_alternating() -> void:
 		z_gap.append((out.ankle_l as Vector3).z - (out.ankle_r as Vector3).z)
 	assert_gt(z_gap.max(), 0.15, "left foot leads at times")
 	assert_lt(z_gap.min(), -0.15, "right foot leads at others")
+
+
+## How far a bone's frame is turned to the right about the vertical, in degrees (pitch and roll do not change it).
+func turned_deg(basis: Basis) -> float:
+	var right := basis * Vector3.RIGHT
+	return rad_to_deg(atan2(right.z, right.x))
+
+
+func test_looking_around_turns_head_neck_and_upper_back_but_not_hands_or_feet() -> void:
+	var ahead := ride(1.5, state(9.0), true)
+	body.gaze = Vector2(deg_to_rad(90.0), 0.0)
+	var out := ride(1.5, state(9.0), true)
+	var head := turned_deg(out.bones.Head)
+	var neck := turned_deg(out.bones.neck_01)
+	var back := turned_deg(out.bones.spine_03)
+	assert_almost_eq(head, 90.0, 3.0, "the head looks over the right shoulder")
+	assert_between(neck, 15.0, head - 15.0, "the neck turns part of the way")
+	assert_between(back, 3.0, neck - 5.0, "the upper back a little")
+	assert_lt(back, 20.0, "but not much: the shoulders stay square to the bars")
+	for key in ["wrist_l", "wrist_r", "ankle_l", "ankle_r", "pelvis"]:
+		assert_almost_eq(out[key], ahead[key], Vector3.ONE * 0.002, key)
+
+
+func test_the_head_only_turns_as_far_as_the_gaze_allows_and_never_snaps() -> void:
+	body.gaze = Vector2(deg_to_rad(80.0), deg_to_rad(15.0))
+	var last := ride(0.05, state(9.0), true).bones.Head as Basis
+	var worst := 0.0
+	for i in 90:
+		var out := ride(DT, state(9.0), true)
+		worst = maxf(worst, ((out.bones.Head as Basis) * last.inverse()).get_rotation_quaternion().get_angle())
+		last = out.bones.Head
+	assert_lt(rad_to_deg(worst), 8.0, "a few degrees a frame at most")
+	assert_almost_eq(turned_deg(last), 80.0, 3.0)
+
+
+func test_looking_up_lifts_the_gaze() -> void:
+	var level := ride(1.5, state(9.0), true)
+	body.gaze = Vector2(0.0, deg_to_rad(25.0))
+	var up := ride(1.5, state(9.0), true)
+	var a: Vector3 = level.bones.Head * Vector3(0, 0, -1)
+	var b: Vector3 = up.bones.Head * Vector3(0, 0, -1)
+	assert_gt(b.y, a.y + 0.2)
+
+
+func test_no_gaze_changes_nothing_at_all() -> void:
+	var a := ride(1.0, state(9.0), true)
+	var other := RiderBody.new(fit, t, rest())
+	other.gaze = Vector2.ZERO
+	var out := {}
+	for i in int(1.0 / DT):
+		var roll := other.advance(state(9.0), true, false, 0.0, 0.0, DT)
+		out = other.solve(contacts(0.0, 0.0, roll))
+	assert_eq(out.bones.Head, a.bones.Head)
+	assert_eq(out.bones.spine_03, a.bones.spine_03)
