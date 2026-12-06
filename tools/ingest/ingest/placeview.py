@@ -119,7 +119,8 @@ def draw(root, out_png, bbox=None, dpi=100, building_alpha=0.9, road_scale=1.0, 
                                      colors=[colors[i] for i in order], linestyles=[styles[i] for i in order],
                                      capstyle="round"))
     for x, z, s in labels:
-        ax.text(x, z, s, fontsize=6, color="black")
+        if bbox[0] <= x <= bbox[2] and bbox[1] <= z <= bbox[3]:        # a label off the picture would stretch the page
+            ax.text(x, z, s, fontsize=6, color="black", clip_on=True)
     ax.set_xlim(bbox[0], bbox[2])
     ax.set_ylim(bbox[3], bbox[1])
     ax.set_aspect("equal")

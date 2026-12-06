@@ -1,0 +1,833 @@
+{
+ "format": 1,
+ "origin_lat": 37.799499999999995,
+ "origin_lon": -122.466,
+ "cases": [
+  {
+   "name": "golden_gate_approach",
+   "description": "From the Presidio cycleway onto the Golden Gate Bridge east sidewalk, up the south approach to the first 170 m of the deck (past it the OSM sidewalk geometry is not resolved).",
+   "start": {
+    "x": -821.3,
+    "z": -991.3
+   },
+   "end": {
+    "x": -992.5,
+    "z": -1155.2
+   },
+   "road_ids": [
+    "25822538",
+    "775551120",
+    "8915322",
+    "1525327195",
+    "48037441",
+    "1267474226",
+    "970229713"
+   ],
+   "length_m": 431.3,
+   "tiles": [
+    [
+     5,
+     1
+    ]
+   ],
+   "checkpoints": [
+    {
+     "x": -821.3,
+     "z": -991.3,
+     "y": 45.89,
+     "tol_m": 0.75,
+     "source": "3DEP lidar 2023, ground class median",
+     "road": "25822538"
+    },
+    {
+     "x": -903.0,
+     "z": -988.4,
+     "y": 49.89,
+     "tol_m": 0.75,
+     "source": "3DEP lidar 2023, ground class median",
+     "road": "25822538"
+    },
+    {
+     "x": -904.5,
+     "z": -962.9,
+     "y": 56.03,
+     "tol_m": 0.75,
+     "source": "3DEP lidar 2023, ground class median",
+     "road": "1525327195"
+    },
+    {
+     "x": -961.8,
+     "z": -1029.5,
+     "y": 59.25,
+     "tol_m": 2.5,
+     "source": "3DEP lidar 2023, densest slab of returns (deck)",
+     "road": "1267474226"
+    },
+    {
+     "x": -989.8,
+     "z": -1124.9,
+     "y": 62.34,
+     "tol_m": 2.5,
+     "source": "3DEP lidar 2023, densest slab of returns (deck)",
+     "road": "1267474226"
+    },
+    {
+     "x": -992.5,
+     "z": -1155.2,
+     "y": 63.29,
+     "tol_m": 2.5,
+     "source": "3DEP lidar 2023, densest slab of returns (deck)",
+     "road": "1267474226"
+    }
+   ],
+   "nearest_tile_corner": {
+    "distance_m": 250.8,
+    "x": -1083.0,
+    "z": -1389.0
+   }
+  },
+  {
+   "name": "stockton_tunnel",
+   "description": "North on Stockton Street into and through the Stockton Tunnel (a tunnel road under Bush Street).",
+   "start": {
+    "x": 5191.7,
+    "z": 1116.5
+   },
+   "end": {
+    "x": 5143.2,
+    "z": 769.6
+   },
+   "road_ids": [
+    "28841121",
+    "417099347",
+    "681183503",
+    "8921866",
+    "417099350"
+   ],
+   "length_m": 357.4,
+   "tiles": [
+    [
+     13,
+     3
+    ],
+    [
+     13,
+     4
+    ]
+   ],
+   "checkpoints": [
+    {
+     "x": 5191.7,
+     "z": 1116.5,
+     "y": 27.41,
+     "tol_m": 0.75,
+     "source": "3DEP lidar 2023, ground class median",
+     "road": "28841121"
+    },
+    {
+     "x": 5168.2,
+     "z": 924.7,
+     "y_max": 47.84,
+     "source": "3DEP lidar 2023 ground above the tunnel minus 3 m: the riding surface must be at or below this",
+     "road": "417099350"
+    },
+    {
+     "x": 5152.3,
+     "z": 826.0,
+     "y_max": 50.5,
+     "source": "3DEP lidar 2023 ground above the tunnel minus 3 m: the riding surface must be at or below this",
+     "road": "417099350"
+    },
+    {
+     "x": 5143.2,
+     "z": 769.6,
+     "y_max": 47.06,
+     "source": "3DEP lidar 2023 ground above the tunnel minus 3 m: the riding surface must be at or below this",
+     "road": "417099350"
+    }
+   ],
+   "nearest_tile_corner": {
+    "distance_m": 104.3,
+    "x": 5061.0,
+    "z": 915.0
+   }
+  },
+  {
+   "name": "bush_over_stockton",
+   "description": "East on Bush Street over the top of the Stockton Tunnel: the surface above the bore, not the tunnel.",
+   "start": {
+    "x": 5041.7,
+    "z": 1034.3
+   },
+   "end": {
+    "x": 5391.7,
+    "z": 978.0
+   },
+   "road_ids": [
+    "674757878",
+    "1459358940",
+    "286003244"
+   ],
+   "length_m": 355.5,
+   "tiles": [
+    [
+     12,
+     4
+    ],
+    [
+     13,
+     4
+    ]
+   ],
+   "checkpoints": [
+    {
+     "x": 5041.7,
+     "z": 1034.3,
+     "y": 44.59,
+     "tol_m": 0.75,
+     "source": "3DEP lidar 2023, ground class median",
+     "road": "1459358940"
+    },
+    {
+     "x": 5140.5,
+     "z": 1018.4,
+     "y": 39.17,
+     "tol_m": 0.75,
+     "source": "3DEP lidar 2023, ground class median",
+     "road": "1459358940"
+    },
+    {
+     "x": 5239.2,
+     "z": 1002.5,
+     "y": 32.04,
+     "tol_m": 0.75,
+     "source": "3DEP lidar 2023, ground class median",
+     "road": "286003244"
+    },
+    {
+     "x": 5337.9,
+     "z": 986.6,
+     "y": 22.92,
+     "tol_m": 0.75,
+     "source": "3DEP lidar 2023, ground class median",
+     "road": "286003244"
+    },
+    {
+     "x": 5391.7,
+     "z": 978.0,
+     "y": 19.44,
+     "tol_m": 0.75,
+     "source": "3DEP lidar 2023, ground class median",
+     "road": "286003244"
+    }
+   ],
+   "nearest_tile_corner": {
+    "distance_m": 114.7,
+    "x": 5061.0,
+    "z": 915.0
+   }
+  },
+  {
+   "name": "division_under_central_freeway",
+   "description": "Division Street passing under the Central Freeway (a ground road under a bridge).",
+   "start": {
+    "x": 4777.4,
+    "z": 3415.7
+   },
+   "end": {
+    "x": 5265.9,
+    "z": 3333.6
+   },
+   "road_ids": [
+    "8916415",
+    "8920626",
+    "155373685",
+    "513595718",
+    "513595719",
+    "8920632",
+    "254299376",
+    "8917337",
+    "224373746",
+    "706548262",
+    "8919269"
+   ],
+   "length_m": 542.2,
+   "tiles": [
+    [
+     12,
+     7
+    ],
+    [
+     13,
+     7
+    ]
+   ],
+   "checkpoints": [
+    {
+     "x": 4777.4,
+     "z": 3415.7,
+     "y": 6.53,
+     "tol_m": 0.75,
+     "source": "3DEP lidar 2023, ground class median",
+     "road": "8916415"
+    },
+    {
+     "x": 4859.7,
+     "z": 3372.6,
+     "y": 6.3,
+     "tol_m": 0.75,
+     "source": "3DEP lidar 2023, ground class median",
+     "road": "155373685"
+    },
+    {
+     "x": 5029.1,
+     "z": 3370.1,
+     "y": 5.86,
+     "tol_m": 0.75,
+     "source": "3DEP lidar 2023, ground class median",
+     "road": "513595718"
+    },
+    {
+     "x": 5126.9,
+     "z": 3356.2,
+     "y": 5.58,
+     "tol_m": 0.75,
+     "source": "3DEP lidar 2023, ground class median",
+     "road": "224373746"
+    },
+    {
+     "x": 5226.6,
+     "z": 3348.7,
+     "y": 4.87,
+     "tol_m": 0.75,
+     "source": "3DEP lidar 2023, ground class median",
+     "road": "706548262"
+    },
+    {
+     "x": 5265.9,
+     "z": 3333.6,
+     "y": 4.87,
+     "tol_m": 0.75,
+     "source": "3DEP lidar 2023, ground class median",
+     "road": "706548262"
+    }
+   ],
+   "nearest_tile_corner": {
+    "distance_m": 142.7,
+    "x": 5061.0,
+    "z": 3219.0
+   }
+  },
+  {
+   "name": "filbert_steep",
+   "description": "Filbert Street over its steepest block (about 17 percent in the DEM).",
+   "start": {
+    "x": 4261.8,
+    "z": -95.1
+   },
+   "end": {
+    "x": 3972.2,
+    "z": -48.6
+   },
+   "road_ids": [
+    "48163472",
+    "1301445741",
+    "87297164",
+    "1252260414",
+    "87376691"
+   ],
+   "length_m": 297.1,
+   "tiles": [
+    [
+     11,
+     2
+    ]
+   ],
+   "checkpoints": [
+    {
+     "x": 4261.8,
+     "z": -95.1,
+     "y": 66.15,
+     "tol_m": 0.75,
+     "source": "3DEP lidar 2023, ground class median",
+     "road": "48163472"
+    },
+    {
+     "x": 4163.0,
+     "z": -79.4,
+     "y": 87.18,
+     "tol_m": 0.75,
+     "source": "3DEP lidar 2023, ground class median",
+     "road": "48163472"
+    },
+    {
+     "x": 4064.3,
+     "z": -63.4,
+     "y": 83.57,
+     "tol_m": 0.75,
+     "source": "3DEP lidar 2023, ground class median",
+     "road": "1252260414"
+    },
+    {
+     "x": 3972.2,
+     "z": -48.6,
+     "y": 73.23,
+     "tol_m": 0.75,
+     "source": "3DEP lidar 2023, ground class median",
+     "road": "1252260414"
+    }
+   ],
+   "nearest_tile_corner": {
+    "distance_m": 244.0,
+    "x": 4293.0,
+    "z": 147.0
+   }
+  },
+  {
+   "name": "climb_green_street",
+   "description": "Green Street, a long climb of about 15 percent that the default rider can ride up.",
+   "start": {
+    "x": 4593.6,
+    "z": 64.0
+   },
+   "end": {
+    "x": 4721.9,
+    "z": 43.8
+   },
+   "road_ids": [
+    "588340585",
+    "588340586"
+   ],
+   "length_m": 131.5,
+   "tiles": [
+    [
+     12,
+     2
+    ]
+   ],
+   "checkpoints": [
+    {
+     "x": 4593.6,
+     "z": 64.0,
+     "y": 70.06,
+     "tol_m": 0.75,
+     "source": "3DEP lidar 2023, ground class median",
+     "road": "588340585"
+    },
+    {
+     "x": 4692.4,
+     "z": 48.6,
+     "y": 54.15,
+     "tol_m": 0.75,
+     "source": "3DEP lidar 2023, ground class median",
+     "road": "588340586"
+    },
+    {
+     "x": 4721.9,
+     "z": 43.8,
+     "y": 49.91,
+     "tol_m": 0.75,
+     "source": "3DEP lidar 2023, ground class median",
+     "road": "588340586"
+    }
+   ],
+   "nearest_tile_corner": {
+    "distance_m": 311.8,
+    "x": 4293.0,
+    "z": 147.0
+   }
+  },
+  {
+   "name": "corner_corbett",
+   "description": "Corbett Avenue through the point where four tiles meet (within a few meters of the corner).",
+   "start": {
+    "x": 1765.4,
+    "z": 4536.0
+   },
+   "end": {
+    "x": 1959.2,
+    "z": 5002.8
+   },
+   "road_ids": [
+    "27028678",
+    "8916460",
+    "8916840",
+    "565019826"
+   ],
+   "length_m": 1140.1,
+   "tiles": [
+    [
+     8,
+     8
+    ],
+    [
+     8,
+     9
+    ],
+    [
+     9,
+     8
+    ],
+    [
+     9,
+     9
+    ]
+   ],
+   "checkpoints": [
+    {
+     "x": 1765.4,
+     "z": 4536.0,
+     "y": 125.75,
+     "tol_m": 0.75,
+     "source": "3DEP lidar 2023, ground class median",
+     "road": "27028678"
+    },
+    {
+     "x": 1798.5,
+     "z": 4627.7,
+     "y": 134.27,
+     "tol_m": 0.75,
+     "source": "3DEP lidar 2023, ground class median",
+     "road": "27028678"
+    },
+    {
+     "x": 1890.7,
+     "z": 4626.1,
+     "y": 140.41,
+     "tol_m": 0.75,
+     "source": "3DEP lidar 2023, ground class median",
+     "road": "27028678"
+    },
+    {
+     "x": 1959.3,
+     "z": 4695.5,
+     "y": 146.03,
+     "tol_m": 0.75,
+     "source": "3DEP lidar 2023, ground class median",
+     "road": "27028678"
+    },
+    {
+     "x": 1997.5,
+     "z": 4784.2,
+     "y": 150.96,
+     "tol_m": 0.75,
+     "source": "3DEP lidar 2023, ground class median",
+     "road": "27028678"
+    },
+    {
+     "x": 2026.6,
+     "z": 4879.5,
+     "y": 154.24,
+     "tol_m": 0.75,
+     "source": "3DEP lidar 2023, ground class median",
+     "road": "27028678"
+    },
+    {
+     "x": 2080.4,
+     "z": 4950.4,
+     "y": 157.81,
+     "tol_m": 0.75,
+     "source": "3DEP lidar 2023, ground class median",
+     "road": "27028678"
+    },
+    {
+     "x": 2036.6,
+     "z": 5036.3,
+     "y": 161.56,
+     "tol_m": 0.75,
+     "source": "3DEP lidar 2023, ground class median",
+     "road": "27028678"
+    },
+    {
+     "x": 1992.3,
+     "z": 5124.9,
+     "y": 163.97,
+     "tol_m": 0.75,
+     "source": "3DEP lidar 2023, ground class median",
+     "road": "27028678"
+    },
+    {
+     "x": 1935.4,
+     "z": 5176.1,
+     "y": 168.99,
+     "tol_m": 0.75,
+     "source": "3DEP lidar 2023, ground class median",
+     "road": "8916460"
+    },
+    {
+     "x": 1906.1,
+     "z": 5117.2,
+     "y": 182.35,
+     "tol_m": 0.75,
+     "source": "3DEP lidar 2023, ground class median",
+     "road": "8916840"
+    },
+    {
+     "x": 1936.3,
+     "z": 5023.6,
+     "y": 181.57,
+     "tol_m": 0.75,
+     "source": "3DEP lidar 2023, ground class median",
+     "road": "8916840"
+    },
+    {
+     "x": 1959.2,
+     "z": 5002.8,
+     "y": 178.0,
+     "tol_m": 0.75,
+     "source": "3DEP lidar 2023, ground class median",
+     "road": "565019826"
+    }
+   ],
+   "nearest_tile_corner": {
+    "distance_m": 0.9,
+    "x": 1989.0,
+    "z": 4755.0
+   }
+  },
+  {
+   "name": "market_diagonal",
+   "description": "Market Street, a diagonal ride across several tile seams and near a four-tile corner.",
+   "start": {
+    "x": 1980.5,
+    "z": 4330.6
+   },
+   "end": {
+    "x": 3479.7,
+    "z": 3344.9
+   },
+   "road_ids": [
+    "8919690",
+    "157018885",
+    "27028707",
+    "525599651",
+    "91011088",
+    "133735884",
+    "619535670",
+    "935736839",
+    "413892221",
+    "27147680",
+    "681971881",
+    "513696869",
+    "27147687",
+    "525477050",
+    "227727488",
+    "514598270",
+    "514598269",
+    "681971887",
+    "512883694",
+    "1037067730",
+    "513903708",
+    "32121435",
+    "228354675",
+    "26225386",
+    "437935567",
+    "148899887",
+    "681971890",
+    "654215716",
+    "676714182",
+    "154648028",
+    "676714183",
+    "27396665",
+    "417384003",
+    "27396636",
+    "681971892",
+    "255351722",
+    "1037044666",
+    "8916327",
+    "512658274",
+    "775125157",
+    "564392664",
+    "1037049602",
+    "775125156",
+    "406719127"
+   ],
+   "length_m": 1863.5,
+   "tiles": [
+    [
+     8,
+     8
+    ],
+    [
+     9,
+     8
+    ],
+    [
+     10,
+     7
+    ],
+    [
+     10,
+     8
+    ]
+   ],
+   "checkpoints": [
+    {
+     "x": 1980.5,
+     "z": 4330.6,
+     "y": 86.74,
+     "tol_m": 0.75,
+     "source": "3DEP lidar 2023, ground class median",
+     "road": "157018885"
+    },
+    {
+     "x": 2061.5,
+     "z": 4272.7,
+     "y": 79.02,
+     "tol_m": 0.75,
+     "source": "3DEP lidar 2023, ground class median",
+     "road": "157018885"
+    },
+    {
+     "x": 2161.0,
+     "z": 4267.4,
+     "y": 70.9,
+     "tol_m": 0.75,
+     "source": "3DEP lidar 2023, ground class median",
+     "road": "157018885"
+    },
+    {
+     "x": 2261.0,
+     "z": 4266.7,
+     "y": 64.82,
+     "tol_m": 0.75,
+     "source": "3DEP lidar 2023, ground class median",
+     "road": "157018885"
+    },
+    {
+     "x": 2350.8,
+     "z": 4225.0,
+     "y": 59.06,
+     "tol_m": 0.75,
+     "source": "3DEP lidar 2023, ground class median",
+     "road": "27028707"
+    },
+    {
+     "x": 2446.0,
+     "z": 4195.1,
+     "y": 54.36,
+     "tol_m": 0.75,
+     "source": "3DEP lidar 2023, ground class median",
+     "road": "525599651"
+    },
+    {
+     "x": 2543.3,
+     "z": 4172.2,
+     "y": 52.15,
+     "tol_m": 0.75,
+     "source": "3DEP lidar 2023, ground class median",
+     "road": "133735884"
+    },
+    {
+     "x": 2636.8,
+     "z": 4139.0,
+     "y": 50.18,
+     "tol_m": 0.75,
+     "source": "3DEP lidar 2023, ground class median",
+     "road": "619535670"
+    },
+    {
+     "x": 2722.1,
+     "z": 4086.9,
+     "y": 45.67,
+     "tol_m": 0.75,
+     "source": "3DEP lidar 2023, ground class median",
+     "road": "27147680"
+    },
+    {
+     "x": 2797.3,
+     "z": 4021.3,
+     "y": 44.42,
+     "tol_m": 0.75,
+     "source": "3DEP lidar 2023, ground class median",
+     "road": "27147680"
+    },
+    {
+     "x": 2871.3,
+     "z": 3954.3,
+     "y": 42.98,
+     "tol_m": 0.75,
+     "source": "3DEP lidar 2023, ground class median",
+     "road": "513696869"
+    },
+    {
+     "x": 2940.8,
+     "z": 3882.5,
+     "y": 41.7,
+     "tol_m": 0.75,
+     "source": "3DEP lidar 2023, ground class median",
+     "road": "514598269"
+    },
+    {
+     "x": 3011.7,
+     "z": 3811.9,
+     "y": 40.55,
+     "tol_m": 0.75,
+     "source": "3DEP lidar 2023, ground class median",
+     "road": "681971887"
+    },
+    {
+     "x": 3082.1,
+     "z": 3741.3,
+     "y": 39.46,
+     "tol_m": 0.75,
+     "source": "3DEP lidar 2023, ground class median",
+     "road": "228354675"
+    },
+    {
+     "x": 3153.0,
+     "z": 3670.8,
+     "y": 36.4,
+     "tol_m": 0.75,
+     "source": "3DEP lidar 2023, ground class median",
+     "road": "148899887"
+    },
+    {
+     "x": 3224.3,
+     "z": 3600.7,
+     "y": 32.09,
+     "tol_m": 0.75,
+     "source": "3DEP lidar 2023, ground class median",
+     "road": "654215716"
+    },
+    {
+     "x": 3294.6,
+     "z": 3529.9,
+     "y": 29.81,
+     "tol_m": 0.75,
+     "source": "3DEP lidar 2023, ground class median",
+     "road": "676714183"
+    },
+    {
+     "x": 3365.1,
+     "z": 3458.9,
+     "y": 32.67,
+     "tol_m": 0.75,
+     "source": "3DEP lidar 2023, ground class median",
+     "road": "681971892"
+    },
+    {
+     "x": 3437.2,
+     "z": 3389.7,
+     "y": 36.04,
+     "tol_m": 0.75,
+     "source": "3DEP lidar 2023, ground class median",
+     "road": "1037044666"
+    },
+    {
+     "x": 3479.7,
+     "z": 3344.9,
+     "y": 36.49,
+     "tol_m": 0.75,
+     "source": "3DEP lidar 2023, ground class median",
+     "road": "406719127"
+    }
+   ],
+   "nearest_tile_corner": {
+    "distance_m": 52.7,
+    "x": 2757.0,
+    "z": 3987.0
+   }
+  }
+ ]
+}

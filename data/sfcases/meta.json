@@ -1,0 +1,159 @@
+{
+ "format": 1,
+ "origin_lat": 37.799499999999995,
+ "origin_lon": -122.466,
+ "generated": "2026-12-06",
+ "sources": [
+  {
+   "name": "USGS 3DEP elevation (ImageServer)",
+   "license": "public domain",
+   "credit": "U.S. Geological Survey",
+   "fetched": "2026-12-06"
+  },
+  {
+   "name": "OpenStreetMap via Overpass",
+   "license": "ODbL 1.0",
+   "credit": "(c) OpenStreetMap contributors",
+   "fetched": "2026-12-06",
+   "osm_base": "2026-12-06T18:11:45Z"
+  },
+  {
+   "name": "USGS 3DEP lidar point cloud CA_SanFrancisco_1_B23 (Entwine, AWS usgs-lidar-public)",
+   "license": "public domain",
+   "credit": "U.S. Geological Survey",
+   "fetched": "2026-12-06"
+  },
+  {
+   "name": "San Francisco Street Tree List (DataSF tkzw-k3nq)",
+   "license": "PDDL 1.0",
+   "credit": "San Francisco Public Works",
+   "fetched": "2026-12-06"
+  },
+  {
+   "name": "San Francisco Building Footprints (DataSF ynuv-fyni)",
+   "license": "PDDL 1.0",
+   "credit": "City and County of San Francisco",
+   "fetched": "2026-12-06"
+  },
+  {
+   "name": "Assessor Historical Secured Property Tax Rolls (DataSF wv5m-vpq2)",
+   "license": "PDDL 1.0",
+   "credit": "San Francisco Assessor-Recorder",
+   "fetched": "2026-12-06"
+  },
+  {
+   "name": "San Mateo County and San Francisco Fine Scale Vegetation Map (2018)",
+   "license": "CC BY 4.0",
+   "credit": "Golden Gate National Parks Conservancy, National Park Service, Tukman Geospatial, Aerial Information Systems (CDFW BIOS ds3021)",
+   "fetched": "2026-12-06"
+  },
+  {
+   "name": "USDA NAIP via USGS USGSNAIPPlus ImageServer (cover classification only)",
+   "license": "public domain",
+   "credit": "USDA Farm Service Agency, U.S. Geological Survey",
+   "fetched": "2026-12-06"
+  }
+ ],
+ "notes": [
+  "x east, z south (north is -z), y up; row 0 of height.bin is the north edge, col 0 the west edge.",
+  "heights below -5.0 m (bay floor) are clamped to -5.0 m; tiles of open water are left out.",
+  "cover codes: 0 plain 1 lawn 2 grass 3 scrub 4 forest floor 5 sand 6 paved 7 wetland 8 bare 9 water.",
+  "buildings: DataSF footprints with lidar-derived heights (2010 collection) joined to the Assessor's year built, stories and use; OSM buildings the footprints do not cover are added with their tagged height or the 2023 lidar's.",
+  "data/sfcases: the tiles of five hard-case rides cut from data/sf; see cases.json."
+ ],
+ "tiles": {
+  "size_m": 768.0,
+  "cells": 256,
+  "spacing_m": 3.0,
+  "x0": -4923.0,
+  "z0": -2157.0,
+  "cols": 20,
+  "rows": 17,
+  "present": [
+   [
+    5,
+    1
+   ],
+   [
+    8,
+    8
+   ],
+   [
+    8,
+    9
+   ],
+   [
+    9,
+    8
+   ],
+   [
+    9,
+    9
+   ],
+   [
+    10,
+    7
+   ],
+   [
+    10,
+    8
+   ],
+   [
+    11,
+    2
+   ],
+   [
+    12,
+    2
+   ],
+   [
+    12,
+    4
+   ],
+   [
+    12,
+    7
+   ],
+   [
+    13,
+    3
+   ],
+   [
+    13,
+    4
+   ],
+   [
+    13,
+    7
+   ]
+  ]
+ },
+ "cover": {
+  "cells": 512,
+  "spacing_m": 1.5
+ },
+ "far": {
+  "height": {
+   "file": "far/height.bin",
+   "cols": 321,
+   "rows": 273,
+   "spacing_m": 48.0,
+   "x0": -4923.0,
+   "z0": -2157.0
+  },
+  "massing": {
+   "file": "far/massing.bin",
+   "planes": [
+    "height_m",
+    "coverage_255"
+   ],
+   "cols": 320,
+   "rows": 272,
+   "cell_m": 48.0,
+   "x0": -4923.0,
+   "z0": -2157.0
+  }
+ },
+ "height_min": -5.0,
+ "height_max": 284.11846923828125
+}

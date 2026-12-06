@@ -94,9 +94,13 @@ def checkpoints_for(ride: dict, roads: dict, proj) -> list:
     asks = [(x, z, "deck" if lv == "bridge" else "ground") for (x, z), (_, lv) in zip(spots, level_at)]
     ys = lidarcheck.checkpoints(proj, asks)
     out = []
+    tunnel_pts = np.array([q for rid in ride["road_ids"] if roads[rid]["level"] == "tunnel" for q in roads[rid]["points"]]
+                          or [[1e9, 0, 1e9]])
     for (x, z), (rid, lv), y in zip(spots, level_at, ys):
         if y is None:
             continue
+        if lv != "tunnel" and np.hypot(tunnel_pts[:, 0] - x, tunnel_pts[:, 2] - z).min() < 15.0:
+            continue                                  # a portal's cut face: the lidar sees the hillside, not the road
         road = roads[rid]
         riding = float(min(road["points"], key=lambda q: np.hypot(q[0] - x, q[2] - z))[1])
         if lv == "tunnel":

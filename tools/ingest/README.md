@@ -89,3 +89,17 @@ solved per connected structure (`roadnet.py`), bridges anchored also by the lida
 structures and crossings under 4 m are in `report/structures.json`. Terrain is the 3DEP DEM flattened under ground-level
 roads only. Trees and cover use the Presidio methods unchanged. `placeview.py` draws the city and close-ups;
 `numbers.py` measures a place; `cases.py` routes the hard-case rides.
+
+## The hard-case rides (`data/sfcases/`)
+
+`uv run python -m ingest.sfcases build data/sf data/sfcases` routes each ride over the rideable roads (`ingest/cases.py`),
+copies the tiles it crosses plus the whole-city `far/` layer, and reads checkpoints from the 2023 lidar. `cases.json`:
+`{format, origin_lat, origin_lon, cases: [{name, description, start {x,z}, end {x,z}, road_ids (in riding order),
+length_m, tiles, nearest_tile_corner {distance_m, x, z}, checkpoints}]}`. A checkpoint is `{x, z, y, tol_m, source,
+road}`: the riding surface at that spot is within `tol_m` of `y` (plus 0.04 m per meter the spot is from a road
+vertex). Inside a tunnel the lidar sees only the ground above, so a checkpoint there has `y_max` instead: the riding
+surface must be at or below it. Ground checkpoints are lidar ground returns; the terrain itself is the 3DEP DEM, which
+comes from the same family of lidar, so they check the flattening and the joins, not the DEM. Rides: `golden_gate_approach`
+(Presidio cycleway onto the deck), `stockton_tunnel`, `bush_over_stockton` (the road over the same bore),
+`division_under_central_freeway`, `filbert_steep`, `climb_green_street`, `corner_corbett` (passes within a meter of a
+four-tile corner and crosses all four tiles) and `market_diagonal` (seam crossings at speed).
