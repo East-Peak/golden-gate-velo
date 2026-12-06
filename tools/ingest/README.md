@@ -51,6 +51,12 @@ Per present tile, `tiles/<tx>_<tz>/`:
   structure (anchors where it joins ground roads, smooth by distance between); the unresolved ones (no anchor, one
   anchor, grade over 12 percent) and every crossing with under 4 m of clearance are written to `structure_report.json`
   beside `meta.json` (in the fixture; the city build writes `report/structures.json`).
+  A tunnel floor dives (grade at most 8 percent) to leave 5 m clear plus a 0.4 m roof under the ground above, and meets
+  the ground roads at its portals exactly (a ground road eases into a portal over 20 m). Where the cover still falls
+  short, the tunnel road carries an optional `clear_m` (cover minus roof minus 0.1 m, never under 3.5 m); the game
+  uses 5.0 when it is absent. A tunnel that cannot reach 3.5 m is in the report. A building over a bore stands on the
+  true ground above it (base at least floor + clear + roof); one with no cover is a portal structure and is dropped
+  (listed under `buildings_dropped` in the report).
 - `buildings.json`: `{columns, kinds, uses, buildings}`. `columns` is `[id, kind, use, base_y, height_m, year_built,
   stories, footprint]`; a row is `["7", kind_index, use_index, 3.46, 20.0, 1925, 5, [x, z, x, z, ...]]`. `kind` indexes
   `kinds` (the OSM building tag); `use` indexes `uses` and is -1 when unknown; `year_built` and `stories` are 0 when
