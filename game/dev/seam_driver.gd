@@ -11,7 +11,9 @@ extends Node
 ## STRUCTURE_SHOT_EVERY_M while on a bridge or in a tunnel. Prints SEAM lines (with the sequence of
 ## surfaces ridden) and quits nonzero if the ride failed: did not reach the end, fell through,
 ## stepped too far in one tick, respawned, left its path, crossed fewer than --min-seams (2) seams,
-## unloaded fewer than --min-unloads (1) tiles, or never rode the road --expect-road names.
+## unloaded fewer than --min-unloads (1) tiles, or never rode the road --expect-road names. When
+## rendering, a change of surface (onto or off a bridge or tunnel) also saves chase-camera views
+## CHASE_AFTER_S after it, and --tunnel=<road id> saves that tunnel's TunnelViews at the end.
 
 const TARGET_KMH := 65.0
 const TIMEOUT_S := 400.0
@@ -23,7 +25,10 @@ const SHOT_EVERY_M := 3.0
 const HIGH_VIEW_M := 45.0  # the view along a seam, above the trees
 const EYE_AHEAD_M := 1.4  # the saddle view sits past the front wheel, so the bike stays out of it
 const MAX_OFF_PATH_M := 6.0
+const MIN_PATH_STEP_M := 2.0
 const STRUCTURE_SHOT_EVERY_M := 15.0
+const CHASE_AFTER_S: Array[float] = [0.3, 0.8, 1.5]
+const SETTLE_FRAMES := 2  # frames a review camera must have been in place before its picture is taken
 const MAX_STEP_M := 0.2  # largest rise or fall of the rider from one tick to the next
 const MAX_BELOW_M := 0.25  # the rider never sits lower than its surface by more than this (the
 # wheels' average height sits a little under the center point on a crest)
@@ -54,6 +59,8 @@ var _high_pending := false
 var _done := false
 var _surfaces: Array[String] = ["ground"]  # the surfaces ridden, in order
 var _structure_shot_at := -INF  # progress of the last saddle view on a structure
+var _chase_due: Array = []  # [elapsed time, name] of chase-camera views still to save
+var _settled := 0  # frames the saddle view has been in place
 
 
 func configured(ride: Node, dir: String) -> SeamDriver:
@@ -80,15 +87,17 @@ func configured(ride: Node, dir: String) -> SeamDriver:
 		get_tree().quit(1)
 		return self
 	var cum := [0.0]
-	var flat := []
-	for i in pts.size():
+	var flat := [[pts[0].x, pts[0].y, pts[0].z]]
+	for i in range(1, pts.size()):
+		var gap := Vector2(pts[i].x, pts[i].z).distance_to(Vector2(flat[-1][0], flat[-1][2]))
+		if gap < MIN_PATH_STEP_M and i < pts.size() - 1:
+			continue  # a node a few decimeters on: its direction is noise that Autopilot would brake for
 		flat.append([pts[i].x, pts[i].y, pts[i].z])
-		if i > 0:
-			cum.append(cum[-1] + Vector2(pts[i].x, pts[i].z).distance_to(Vector2(pts[i - 1].x, pts[i - 1].z)))
+		cum.append(cum[-1] + gap)
 	_path = Route.from_data([], {"points": flat, "cum_dist": cum}, [], _grid.bounds())
 	_done = true  # until the path's start is loaded and the bike is on it
 	_start(Vector2(pts[0].x, pts[0].z), _path.heading_at(0.0))
-	print("SEAM path %.0f m from (%.0f, %.0f) to (%.0f, %.0f), %d points" % [_path.length(), pts[0].x, pts[0].z, pts[-1].x, pts[-1].z, pts.size()])
+	print("SEAM path %.0f m from (%.0f, %.0f) to (%.0f, %.0f), %d points" % [_path.length(), pts[0].x, pts[0].z, pts[-1].x, pts[-1].z, flat.size()])
 	_frame_us = Time.get_ticks_usec()
 	return self
 
@@ -184,7 +193,9 @@ func _record(bike: BikeController) -> void:
 	var surface_name := "ground" if hit.road_id == "" else hit.road_id
 	if surface_name != _surfaces[-1]:
 		_surfaces.append(surface_name)
-		_trace.event(_elapsed, "surface %s" % surface_name)
+		_trace.event(_elapsed, "surface %s at (%.1f; %.1f) heading %.0f" % [surface_name, s.x, s.z, rad_to_deg(s.heading)])
+		for after in CHASE_AFTER_S:
+			_chase_due.append([_elapsed + after, "chase_onto_%s_%.1fs" % [surface_name, after]])
 	var t := _grid.tile_of(s.x, s.z)
 	if t != _tile:
 		if _tile != Vector2i(-999, -999):
@@ -211,14 +222,22 @@ func _shoot() -> void:
 	var cam: ChaseCamera = _ride.camera
 	var p := Vector2(s.x, s.z)
 	var fwd := s.forward()
+	if not _chase_due.is_empty() and _elapsed >= _chase_due[0][0] - SETTLE_FRAMES / 60.0:
+		cam.fixed_view = null
+		_settled = 0
+		if _elapsed >= _chase_due[0][0]:
+			_save("%02d_%s" % [_shot_index, _chase_due.pop_front()[1]])
+		return
 	var seam := _seam_ahead(p, fwd)
 	var on_structure := bike.surface_hit != null and bike.surface_hit.road_id != ""
 	if seam.is_empty() and not on_structure:
 		cam.fixed_view = null
+		_settled = 0
 		return
 	var eye := bike.global_position + Vector3(0.0, 1.55, 0.0) + Vector3(fwd.x, 0.0, fwd.y) * EYE_AHEAD_M
 	var look := eye + Vector3(fwd.x, -0.06, fwd.y) * 30.0
-	var drawn: bool = cam.fixed_view != null  # last frame already showed the saddle view
+	_settled += 1
+	var drawn := _settled > SETTLE_FRAMES  # the saddle view has been drawn, not the chase view before it
 	cam.fixed_view = Transform3D(Basis(), eye).looking_at(look, Vector3.UP)
 	if seam.is_empty():
 		if drawn and _progress - _structure_shot_at >= STRUCTURE_SHOT_EVERY_M:
@@ -282,6 +301,26 @@ func _save_high(seam: Dictionary) -> void:
 	_high_pending = false
 
 
+## The tunnel's fixed review views (TunnelViews), each drawn for SETTLE_FRAMES before it is saved.
+func _save_tunnel_views(id: String) -> void:
+	var world: WorldBuilder = _ride.world
+	if not world.route.has_road(id):
+		push_error("SEAM no loaded road %s for --tunnel" % id)
+		return
+	var cam: ChaseCamera = _ride.camera
+	_ride.bike.visible = false  # the fixed views show the place, not a rider frozen at the end of the ride
+	for v in TunnelViews.plan(world.route.road(id), world.height_field):
+		var eye: Vector3 = v.eye
+		var look: Vector3 = v.look
+		eye.y = world.visual_y(eye.y)
+		look.y = world.visual_y(look.y)
+		cam.fixed_view = Transform3D(Basis(), eye).looking_at(look, Vector3.UP)
+		for i in SETTLE_FRAMES + 1:
+			await get_tree().process_frame
+		_save("%02d_tunnel_%s_%s" % [_shot_index, id, v.name])
+	_ride.bike.visible = true
+
+
 func _press(action: String, strength: float) -> void:
 	if strength > 0.0:
 		Input.action_press(action, strength)
@@ -297,7 +336,8 @@ func _finish() -> void:
 	var near := _trace.worst_near_crossings(2.0)
 	var problems: Array[String] = []
 	if _progress < _path.length() - END_SHORT_M:
-		problems.append("stopped at %.0f of %.0f m" % [_progress, _path.length()])
+		var s: BikeState = _ride.bike.state
+		problems.append("stopped at %.0f of %.0f m at (%.1f, %.1f) heading %.0f deg on %s" % [_progress, _path.length(), s.x, s.z, rad_to_deg(s.heading), _surfaces[-1]])
 	if _below > MAX_BELOW_M:
 		problems.append("fell %.2f m below the surface" % _below)
 	if _worst_step > MAX_STEP_M:
@@ -318,6 +358,8 @@ func _finish() -> void:
 	FileAccess.open(_dir.path_join("frames.csv"), FileAccess.WRITE).store_string(_trace.frames_csv() + "\n# summary: median %.2f ms, p99 %.2f ms, worst %.2f ms over %d frames; worst within 2 s of each crossing: %s ms; %s\n" % [
 		f.median_ms, f.p99_ms, f.worst_ms, f.frames, ", ".join(near.map(func(v: float) -> String: return "%.2f" % v)), load_line])
 	FileAccess.open(_dir.path_join("height.csv"), FileAccess.WRITE).store_string(_trace.height_csv() + "\n")
+	if _render and _ride.args.has("tunnel"):
+		await _save_tunnel_views(str(_ride.args.tunnel))
 	var verdict := "OK" if problems.is_empty() else "FAILED (%s)" % ", ".join(problems)
 	print("SEAM %s ride %.0f m in %.1f s, crossings %d at %s km/h; tiles loaded %d unloaded %d failed %d; edge-stop ticks %d; farthest off the path %.1f m" % [
 		verdict, _progress, _elapsed, _trace.crossings().size(), ", ".join(_speeds.map(func(v: float) -> String: return "%.0f" % v)),

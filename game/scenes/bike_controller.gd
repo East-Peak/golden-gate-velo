@@ -153,9 +153,14 @@ func _handle_teleport_actions() -> void:
 			teleport_to_drop(i)
 
 
+## On a bridge or in a tunnel the structure's own edges hold the bike (RoadSurface), so the walls
+## of buildings above or below it are not in its way.
 func _move_and_resolve(next: BikeState, dt: float) -> void:
 	var before := Vector2(global_position.x, global_position.z)
 	var wanted := Vector3(next.x - state.x, 0.0, next.z - state.z)
+	if surface_hit != null and surface_hit.road_id != "":
+		global_position += wanted
+		return
 	var hit := move_and_collide(wanted)
 	if hit:
 		move_and_collide(hit.get_remainder().slide(hit.get_normal()))

@@ -6,7 +6,9 @@ extends RefCounted
 ## leave it sideways (it is held EDGE_MARGIN_M inside the deck or wall). The bike changes surface
 ## only at a node two roads share (a join): once it has passed the node heading into the other
 ## road, is within that road's width and no nearer the one it is on, and the two surfaces meet
-## within STEP_M there.
+## within STEP_M there. At a node that ends the bridge or tunnel it is on, it comes off there once
+## past the end, whichever way it then turns, and never before; and it never boards a bridge or
+## tunnel while beyond either of its ends.
 
 const JOIN_RADIUS_M := 8.0  # a join is considered while the bike is this close to its node
 const EDGE_MARGIN_M := 0.5
@@ -51,12 +53,17 @@ func _switch(route: Route, hf: HeightField, p: Vector2, fwd: Vector2) -> Variant
 	var cur_y := hf.height_at(p.x, p.y)
 	var cur_dist := INF  # on the ground the distances are not compared
 	var nodes := {}  # node id -> its position
+	var ends := {}  # node id -> true where it ends the structure the bike is on
 	if road_id != "":
 		var r := route.road(road_id)
 		var proj := project(r, p)
 		cur_y = proj.y
 		cur_dist = proj.dist
 		_near_joins(r, p, nodes)
+		for node: int in nodes:
+			var end := _end_at(r, node)
+			if end >= 0:
+				ends[node] = _past_end(r, end, p)
 	else:
 		for hit in route.structures_within(p.x, p.y, JOIN_RADIUS_M + 30.0):
 			_near_joins(route.road(hit.road_id), p, nodes)
@@ -71,15 +78,38 @@ func _switch(route: Route, hf: HeightField, p: Vector2, fwd: Vector2) -> Variant
 			var ground := _is_ground(c)
 			if not c.get("rideable", true) or (ground and road_id == ""):
 				continue
-			if not _passed_into(c, node, p, fwd):
+			if ends.has(node):
+				if not ends[node]:
+					continue
+			elif not _passed_into(c, node, p, fwd):
 				continue
+			if not ground and (_past_end(c, 0, p) or _past_end(c, c.points.size() - 1, p)):
+				continue  # beyond the structure's own ends: it is not under or over the bike there
 			var proj := project(c, p)
-			if proj.dist > cur_dist or (not ground and proj.dist > float(c.width_m) * 0.5):
+			if (proj.dist > cur_dist and not ends.has(node)) or (not ground and proj.dist > float(c.width_m) * 0.5):
 				continue
 			if not ground and absf(proj.y - cur_y) > STEP_M:
 				continue
 			return "" if ground else id
 	return null
+
+
+## The road's point index (0 or last) where `node` ends it, or -1.
+static func _end_at(road: Dictionary, node: int) -> int:
+	var last: int = road.points.size() - 1
+	for j in road.get("joins", []):
+		if int(j[1]) == node and (int(j[0]) == 0 or int(j[0]) == last):
+			return int(j[0])
+	return -1
+
+
+## Whether p lies past the road's end at point index `end`, along the road's own line there.
+static func _past_end(road: Dictionary, end: int, p: Vector2) -> bool:
+	var pts: Array = road.points
+	var inner := 1 if end == 0 else end - 1
+	var at := Vector2(pts[end][0], pts[end][2])
+	var out := at - Vector2(pts[inner][0], pts[inner][2])
+	return (p - at).dot(out) > 0.0
 
 
 static func _is_ground(road: Dictionary) -> bool:

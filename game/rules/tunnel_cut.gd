@@ -1,8 +1,14 @@
 class_name TunnelCut
 extends RefCounted
 ## Where the ground is not drawn because a tunnel is there: inside a tunnel road's corridor (its
-## width), wherever the ground lies below the tunnel floor plus its clear height. That opens the
-## mouth where the road goes into the hill and leaves the hill (and the streets on it) over the bore.
+## width, between its two mouths), wherever the ground lies below the tunnel floor plus its clear
+## height. That opens the mouth where the road goes into the hill and leaves the hill (and the
+## streets on it) over the bore. margin() measures how far a ground point lies outside that cut, so
+## the terrain can be clipped exactly along the walls, the mouths and the roof line.
+
+const WALL_M := 0.4  # a tube's wall, roof and floor thickness, inside the corridor (under the rider's edge margin)
+const NEAR_M := 30.0  # tunnel segments looked at around a point (wider than any half width)
+const FAR_M := 1000.0
 
 var _index := SegmentIndex.new()
 var _half := {}  # owner -> half width
@@ -31,18 +37,27 @@ func is_empty() -> bool:
 	return _half.is_empty()
 
 
-func hides(x: float, z: float, ground_y: float) -> bool:
+## How far ground at (x, z) with height ground_y lies outside the cut: the largest of its distance
+## outside the walls, above the roof and past a mouth; negative inside. Far from any tunnel, FAR_M.
+func margin(x: float, z: float, ground_y: float) -> float:
 	var p := Vector2(x, z)
-	for n in _index.within(p, 30.0):
-		if n.dist > _half[n.owner] or _beyond_an_end(n.owner, p):
-			continue
+	var out := FAR_M
+	for n in _index.within(p, NEAR_M):
 		var floor_y := lerpf(_index.seg_ya[n.segment], _index.seg_yb[n.segment], n.t)
-		if ground_y < floor_y + _clear:
-			return true
-	return false
+		var e: Array = _ends[n.owner]
+		var past := maxf(-(p - e[0]).dot(e[1]), (p - e[2]).dot(e[3]))
+		out = minf(out, maxf(maxf(n.dist - _half[n.owner], ground_y - floor_y - _clear), past))
+	return out
 
 
-## Past either end of the tunnel along its line: not in the corridor (a road carries on there).
-func _beyond_an_end(owner: int, p: Vector2) -> bool:
-	var e: Array = _ends[owner]
-	return (p - e[0]).dot(e[1]) < 0.0 or (p - e[2]).dot(e[3]) > 0.0
+## Whether p lies inside a tunnel road's bore: within its width and between its mouths.
+static func inside(road: Dictionary, p: Vector2) -> bool:
+	var pts: Array = road.points
+	var last := pts.size() - 1
+	var a0 := Vector2(pts[0][0], pts[0][2])
+	var a1 := Vector2(pts[1][0], pts[1][2])
+	var b0 := Vector2(pts[last - 1][0], pts[last - 1][2])
+	var b1 := Vector2(pts[last][0], pts[last][2])
+	if (p - a0).dot(a1 - a0) < 0.0 or (p - b1).dot(b1 - b0) > 0.0:
+		return false
+	return RoadSurface.project(road, p).dist <= float(road.width_m) * 0.5

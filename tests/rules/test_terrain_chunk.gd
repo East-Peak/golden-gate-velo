@@ -82,15 +82,45 @@ func test_split_tile_meshes_match_the_unsplit_grid_at_every_step() -> void:
 				assert_almost_eq(na[k].distance_to(nb[k]), 0.0, 0.0001, "tile %s step %d normal %d" % [t, step, k])
 
 
-func test_cut_triangles_are_left_out_of_the_chunk() -> void:
+## The top surface's area in the xz plane (skirt walls have none) and its triangles' xz extent.
+func _top_area(arrays: Array) -> float:
+	var idx: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	var v: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var area := 0.0
+	for k in range(0, idx.size(), 3):
+		var a := Vector2(v[idx[k]].x, v[idx[k]].z)
+		var b := Vector2(v[idx[k + 1]].x, v[idx[k + 1]].z)
+		var c := Vector2(v[idx[k + 2]].x, v[idx[k + 2]].z)
+		area += absf((b - a).cross(c - a)) * 0.5
+	return area
+
+
+func test_the_ground_is_cut_along_the_line_where_the_cut_begins_not_at_whole_cells() -> void:
 	var m := Fixture.mosaic(1, 1)
-	var all := TerrainChunk.build_arrays(m, 0, 0, Fixture.CELLS, Fixture.CELLS, 1)
-	var hide_west := func(x: float, _z: float, _y: float) -> bool: return x < Fixture.X0 + 1.0
-	var cut := TerrainChunk.build_arrays(m, 0, 0, Fixture.CELLS, Fixture.CELLS, 1, hide_west)
-	var n_all := (all[Mesh.ARRAY_INDEX] as PackedInt32Array).size()
+	var line := Fixture.X0 + 4.5  # halfway across the second column of cells
+	var margin := func(x: float, _z: float, _y: float) -> float: return x - line
+	var cut := TerrainChunk.build_arrays(m, 0, 0, Fixture.CELLS, Fixture.CELLS, 1, margin)
 	var idx: PackedInt32Array = cut[Mesh.ARRAY_INDEX]
 	var verts: PackedVector3Array = cut[Mesh.ARRAY_VERTEX]
-	assert_eq(idx.size(), n_all - (Fixture.CELLS * 2 + 12) * 3, "the west column of cells and the skirt under it are gone")
+	var normals: PackedVector3Array = cut[Mesh.ARRAY_NORMAL]
 	for k in idx.size():
-		assert_gt(verts[idx[k]].x, Fixture.X0 + 1.0)
+		assert_gt(verts[idx[k]].x, line - 0.0001, "nothing drawn on the cut side")
+	var side := Fixture.CELLS * Fixture.SPACING
+	assert_almost_eq(_top_area(cut), (side - 4.5) * side, 0.001, "everything on the kept side is still drawn")
+	assert_eq(normals.size(), verts.size())
+	var on_line := 0
+	for k in idx.size():
+		var v := verts[idx[k]]
+		var below := m.height_at(v.x, v.z) - v.y
+		if absf(v.x - line) < 0.0001 and below < 1.0:  # a new top vertex on the cut line (not the skirt)
+			on_line += 1
+			assert_almost_eq(below, 0.0, 0.05, "on the ground")
+	assert_gt(on_line, 0)
+
+
+func test_nothing_is_cut_where_the_margin_is_positive_everywhere() -> void:
+	var m := Fixture.mosaic(1, 1)
+	var all := TerrainChunk.build_arrays(m, 0, 0, Fixture.CELLS, Fixture.CELLS, 1)
+	var none := TerrainChunk.build_arrays(m, 0, 0, Fixture.CELLS, Fixture.CELLS, 1, func(_x: float, _z: float, _y: float) -> float: return 1.0)
+	assert_eq(none[Mesh.ARRAY_INDEX], all[Mesh.ARRAY_INDEX])
 	assert_eq(TerrainChunk.build_mesh(m, 0, 0, Fixture.CELLS, Fixture.CELLS, 1).get_surface_count(), 1)

@@ -66,15 +66,16 @@ func _desired_position(anchor: Vector3) -> Vector3:
 	return anchor - ahead * _tuning.cam_distance_m + side + Vector3(0.0, _tuning.cam_height_m, 0.0)
 
 
-## Lifts the camera above the displayed terrain and pulls it in front of any wall in the way.
+## Keeps the camera in its room (CameraRoom: over the ground, or inside a tunnel's bore with the
+## rider) and pulls it in front of any wall in the way.
 func _keep_clear(anchor: Vector3, pos: Vector3) -> Vector3:
 	var on := target.surface_hit
-	if on != null and on.road_id != "":  # on a bridge or in a tunnel: clear of its surface, under a tunnel's roof
-		pos.y = maxf(pos.y, _world.visual_y(on.y) + _tuning.cam_clearance_m)
-		if on.level == "tunnel":
-			pos.y = minf(pos.y, _world.visual_y(on.y + _tuning.tunnel_clear_height_m) - _tuning.cam_clearance_m)
-	else:
-		pos.y = maxf(pos.y, _world.visual_y(_world.height_field.height_at(pos.x, pos.z)) + _tuning.cam_clearance_m)
+	var rider_y := _world.height_field.height_at(pos.x, pos.z) if on == null else on.y
+	var deck_y := on.y if on != null and on.level == "bridge" else -INF
+	var room := CameraRoom.bounds(_world.route, _world.height_field, Vector2(pos.x, pos.z), rider_y, _tuning.tunnel_clear_height_m, _tuning.cam_clearance_m, deck_y)
+	pos.y = maxf(pos.y, _world.visual_y(room.x))
+	if room.y < INF:
+		pos.y = minf(pos.y, _world.visual_y(room.y))
 	var from := anchor + Vector3(0.0, LEVEL_CHECK_UP, 0.0)
 	var query := PhysicsRayQueryParameters3D.create(from, pos)
 	var hit := get_world_3d().direct_space_state.intersect_ray(query)

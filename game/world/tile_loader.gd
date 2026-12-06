@@ -60,7 +60,7 @@ static func read(dir: String, grid: TileGrid, t: Vector2i, clear_height_m: float
 
 
 static func _chunks(grid: TileGrid, patch: HeightField, cut: TunnelCut) -> Array:
-	var hide := Callable() if cut.is_empty() else cut.hides
+	var margin := Callable() if cut.is_empty() else cut.margin
 	var out := []
 	var per := grid.cells / CHUNK_CELLS
 	for cz in per:
@@ -69,8 +69,8 @@ static func _chunks(grid: TileGrid, patch: HeightField, cut: TunnelCut) -> Array
 			var row0 := TilePatch.PAD + cz * CHUNK_CELLS
 			var center := patch.node_position(col0 + CHUNK_CELLS / 2, row0 + CHUNK_CELLS / 2)
 			out.append({
-				"detail": TerrainChunk.build_arrays(patch, col0, row0, CHUNK_CELLS, CHUNK_CELLS, 1, hide),
-				"coarse": TerrainChunk.build_arrays(patch, col0, row0, CHUNK_CELLS, CHUNK_CELLS, COARSE_STEP, hide),
+				"detail": TerrainChunk.build_arrays(patch, col0, row0, CHUNK_CELLS, CHUNK_CELLS, 1, margin),
+				"coarse": TerrainChunk.build_arrays(patch, col0, row0, CHUNK_CELLS, CHUNK_CELLS, COARSE_STEP, margin),
 				"center": center,
 			})
 	return out

@@ -24,10 +24,11 @@ static func to_mesh(arrays: Array) -> ArrayMesh:
 	return mesh
 
 
-## The chunk's surface arrays (no resource made, so a worker thread may build them). `hide`, if
-## given, is called (x, z, y) per vertex; a triangle touching a hidden vertex is left out (the
-## ground at a tunnel mouth).
-static func build_arrays(hf: HeightField, col0: int, row0: int, cells_x: int, cells_z: int, step: int = 1, hide: Callable = Callable()) -> Array:
+## The chunk's surface arrays (no resource made, so a worker thread may build them). `cut`, if
+## given, is called (x, z, y) per vertex and returns how far that ground lies outside a cut (the
+## ground at a tunnel mouth): negative is cut. Triangles are clipped along where it crosses zero,
+## so the ground ends on the cut's own line, not at whole cells.
+static func build_arrays(hf: HeightField, col0: int, row0: int, cells_x: int, cells_z: int, step: int = 1, cut: Callable = Callable()) -> Array:
 	var nx := cells_x / step + 1
 	var nz := cells_z / step + 1
 	var skirt_n := 2 * (nx + nz)
@@ -68,8 +69,8 @@ static func build_arrays(hf: HeightField, col0: int, row0: int, cells_x: int, ce
 		verts[s + e] = Vector3(v.x, v.y - SKIRT_M, v.z)
 		normals[s + e] = normals[edge[e]]
 	var indices := _indices(nx, nz, edge.size())
-	if hide.is_valid():
-		indices = _without_hidden(indices, verts, hide)
+	if cut.is_valid():
+		indices = _clipped(indices, verts, normals, cut)
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = verts
@@ -78,22 +79,54 @@ static func build_arrays(hf: HeightField, col0: int, row0: int, cells_x: int, ce
 	return arrays
 
 
-static func _without_hidden(indices: PackedInt32Array, verts: PackedVector3Array, hide: Callable) -> PackedInt32Array:
-	var hidden := PackedByteArray()
-	hidden.resize(verts.size())
+## The triangles with the cut side clipped away; new vertices on the cut line are appended to
+## verts and normals (interpolated along the clipped edges). Winding is kept.
+static func _clipped(indices: PackedInt32Array, verts: PackedVector3Array, normals: PackedVector3Array, cut: Callable) -> PackedInt32Array:
+	var m := PackedFloat32Array()
+	m.resize(verts.size())
 	var any := false
 	for k in verts.size():
 		var v := verts[k]
-		if hide.call(v.x, v.z, v.y):
-			hidden[k] = 1
-			any = true
+		m[k] = cut.call(v.x, v.z, v.y)
+		any = any or m[k] <= 0.0
 	if not any:
 		return indices
 	var out := PackedInt32Array()
+	var split := {}  # edge key -> index of the vertex made on it
 	for k in range(0, indices.size(), 3):
-		if hidden[indices[k]] == 0 and hidden[indices[k + 1]] == 0 and hidden[indices[k + 2]] == 0:
-			out.append_array([indices[k], indices[k + 1], indices[k + 2]])
+		var tri := [indices[k], indices[k + 1], indices[k + 2]]
+		var kept := 0
+		for i: int in tri:
+			if m[i] > 0.0:
+				kept += 1
+		if kept == 3:
+			out.append_array(tri)
+			continue
+		if kept == 0:
+			continue
+		var poly: Array[int] = []
+		for e in 3:
+			var a: int = tri[e]
+			var b: int = tri[(e + 1) % 3]
+			if m[a] > 0.0:
+				poly.append(a)
+			if (m[a] > 0.0) != (m[b] > 0.0):
+				poly.append(_on_cut(a, b, m, verts, normals, split))
+		for i in range(1, poly.size() - 1):
+			out.append_array([poly[0], poly[i], poly[i + 1]])
 	return out
+
+
+## The vertex where edge a-b crosses the cut line (made once per edge, shared by both triangles).
+static func _on_cut(a: int, b: int, m: PackedFloat32Array, verts: PackedVector3Array, normals: PackedVector3Array, split: Dictionary) -> int:
+	var key := Vector2i(mini(a, b), maxi(a, b))
+	if split.has(key):
+		return split[key]
+	var t := m[a] / (m[a] - m[b])
+	verts.append(verts[a].lerp(verts[b], t))
+	normals.append(normals[a].lerp(normals[b], t).normalized())
+	split[key] = verts.size() - 1
+	return verts.size() - 1
 
 
 ## One mesh from several chunk meshes (vertices, normals, triangles), so a block of chunks is one draw.

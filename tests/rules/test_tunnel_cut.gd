@@ -9,19 +9,31 @@ func _cut() -> TunnelCut:
 
 func test_ground_lower_than_the_tunnel_roof_inside_its_corridor_is_cut() -> void:
 	var c := _cut()
-	assert_true(c.hides(50.0, 2.0, 12.0), "below the roof at 15 m")
-	assert_true(c.hides(0.0, -3.9, 14.9), "at the mouth, inside the width")
+	assert_lt(c.margin(50.0, 2.0, 12.0), 0.0, "below the roof at 15 m")
+	assert_lt(c.margin(0.5, -3.9, 14.9), 0.0, "at the mouth, inside the width")
 
 
 func test_ground_above_the_roof_stays() -> void:
-	assert_false(_cut().hides(50.0, 0.0, 15.5), "the hill over the bore")
+	assert_almost_eq(_cut().margin(50.0, 0.0, 15.5), 0.5, 0.0001, "the hill over the bore, half a meter above the roof")
 
 
-func test_ground_outside_the_corridor_stays() -> void:
+func test_ground_outside_the_corridor_stays_by_its_distance_from_the_wall() -> void:
 	var c := _cut()
-	assert_false(c.hides(50.0, 4.5, 12.0))
-	assert_false(c.hides(-3.0, 0.0, 12.0), "before the mouth")
-	assert_false(c.hides(50.0, 50.0, 0.0), "ground roads cut nothing")
+	assert_almost_eq(c.margin(50.0, 4.5, 12.0), 0.5, 0.0001, "half a meter outside the wall")
+	assert_almost_eq(c.margin(-3.0, 0.0, 12.0), 3.0, 0.0001, "before the mouth")
+	assert_gt(c.margin(50.0, 50.0, 0.0), 0.0, "ground roads cut nothing")
+
+
+func test_the_margin_is_the_distance_to_the_nearest_face_of_the_cut() -> void:
+	assert_almost_eq(_cut().margin(50.0, 3.0, 12.0), -1.0, 0.0001, "a meter inside the wall, three under the roof")
+
+
+func test_inside_the_bore_is_between_the_mouths_and_the_walls() -> void:
+	var t: Dictionary = {"id": "t", "level": "tunnel", "width_m": 8.0, "points": [[0, 10, 0], [100, 10, 0]]}
+	assert_true(TunnelCut.inside(t, Vector2(50.0, 3.0)))
+	assert_false(TunnelCut.inside(t, Vector2(50.0, 4.5)), "outside the wall")
+	assert_false(TunnelCut.inside(t, Vector2(-1.0, 0.0)), "before the mouth")
+	assert_false(TunnelCut.inside(t, Vector2(101.0, 0.0)), "past the far mouth")
 
 
 func test_no_tunnels_means_nothing_to_cut() -> void:

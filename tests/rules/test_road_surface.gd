@@ -142,6 +142,28 @@ func test_a_tunnel_is_ridden_at_its_own_floor_not_over_the_hill() -> void:
 	assert_eq(out[2].level, "tunnel")
 
 
+func test_past_the_end_of_a_tunnel_the_rider_leaves_it_turning_into_the_street_beyond() -> void:
+	var r := Route.from_data([], {}, [], Rect2(-1000, -1000, 2000, 2000))
+	r.add_road(_road("bore", [[0, 0, 0], [100, 0, 0]], [[1, 7]], {"level": "tunnel", "layer": -1}))
+	r.add_road(_road("south", [[100, 0, 0], [100, 0, 100]], [[0, 7]]))
+	var surf := RoadSurface.new()
+	surf.road_id = "bore"  # riding east inside it
+	assert_eq(surf.update(r, _flat(), 99.0, 1.0, PI * 0.75).road_id, "bore", "still inside, already turning")
+	var out := surf.update(r, _flat(), 101.5, 1.5, PI * 0.6)  # past the mouth, heading across the street
+	assert_eq(out.road_id, "", "out on the ground")
+
+
+func test_once_out_past_its_end_a_tunnel_is_not_boarded_again_at_a_join_inside_it() -> void:
+	var r := Route.from_data([], {}, [], Rect2(-1000, -1000, 2000, 2000))
+	r.add_road(_road("bore", [[0, 0, 0], [94, 0, 0], [100, 0, 0]], [[1, 8], [2, 7]], {"level": "tunnel", "layer": -1}))
+	r.add_road(_road("spur", [[94, 0, 0], [94, 0, -100]], [[0, 8]]))  # a lane that leaves the bore near its mouth
+	r.add_road(_road("out", [[100, 0, 0], [300, 0, 0]], [[0, 7]]))
+	var surf := RoadSurface.new()
+	surf.road_id = "bore"
+	assert_eq(surf.update(r, _flat(), 100.3, 0.2, PI / 2.0).road_id, "", "out of the mouth")
+	assert_eq(surf.update(r, _flat(), 100.5, 0.2, PI / 2.0).road_id, "", "and staying out")
+
+
 func test_reset_puts_the_rider_back_on_the_ground() -> void:
 	var surf := RoadSurface.new()
 	_ride(_route(), _flat(), surf, Vector2(-30, 1), Vector2(150, 1))

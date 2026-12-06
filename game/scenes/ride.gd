@@ -12,6 +12,7 @@ extends Node3D
 
 const USER_TUNING := "user://tuning.json"
 const START_BEHIND_GATE_M := 14.0
+const PREWARM_FRAMES := 3
 
 var tuning := Tuning.new()
 var world: WorldBuilder
@@ -64,6 +65,10 @@ func _ready() -> void:
 	add_child(camera)
 	camera.setup(tuning, world, bike)
 	world.look_rig.attach_post(camera)
+	bike.set_physics_process(false)  # the ride starts when the card goes, not while it is up
+	for i in PREWARM_FRAMES:  # draw the opening view under the card: its shaders and uploads are paid here
+		await get_tree().process_frame
+	bike.set_physics_process(true)
 	loading.queue_free()
 	ready_ms = Time.get_ticks_msec()
 	print("LAUNCH world build %s ms; ready to ride %d ms after process start" % [world.stats, ready_ms])
