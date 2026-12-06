@@ -15,6 +15,7 @@ const SEA_LEVEL_RESPAWN_Y := 0.2
 const PITCH_SMOOTH_S := 0.08
 
 var state := BikeState.new()
+var previous_state := BikeState.new()  # the state one physics tick ago, for the picture between ticks
 var rider: RiderPower
 var power_w: float = 0.0
 var grade: float = 0.0
@@ -54,6 +55,7 @@ func _physics_process(dt: float) -> void:
 	if not enabled:
 		return
 	_handle_teleport_actions()
+	previous_state = state
 	var stick := Input.get_action_raw_strength("steer_right") - Input.get_action_raw_strength("steer_left")
 	var steer := BikeInput.shape_stick(stick, _tuning)
 	sprinting = Input.is_action_pressed("sprint") and rider.sprint_available()
@@ -68,6 +70,12 @@ func _physics_process(dt: float) -> void:
 	_place_on_ground(dt)
 	if _fell_in_water_or_off_map():
 		respawn()
+
+
+## The state as the picture shows it now: blended between the last two ticks by the same fraction
+## physics interpolation uses for the body.
+func display_state() -> BikeState:
+	return BikeState.blend(previous_state, state, Engine.get_physics_interpolation_fraction())
 
 
 func _input(event: InputEvent) -> void:
@@ -102,6 +110,7 @@ func place_in_lane(x: float, z: float, heading: float) -> void:
 
 func place_at(x: float, z: float, heading: float) -> void:
 	state = BikeState.at(x, z, heading)
+	previous_state = state
 	rider.power_w = 0.0
 	_place_on_ground(0.0)
 	reset_physics_interpolation()

@@ -43,3 +43,10 @@ func test_camera_slides_to_the_outside_of_the_turn() -> void:
 	assert_lt(CameraLean.lateral(right, t), 0.0, "leaning right puts the camera to the left")
 	assert_almost_eq(CameraLean.lateral(-right, t), -CameraLean.lateral(right, t), 0.0001)
 	assert_lte(absf(CameraLean.lateral(deg_to_rad(90.0), t)), t.cam_lateral_shift_m + 0.0001)
+
+
+func test_look_ahead_follows_the_turn_rate_up_to_its_cap() -> void:
+	assert_almost_eq(CameraLean.look_ahead(0.1, t), 0.1 * t.cam_look_ahead_s, 0.0001)
+	assert_almost_eq(CameraLean.look_ahead(10.0, t), deg_to_rad(t.cam_look_ahead_max_deg), 0.0001)
+	assert_almost_eq(CameraLean.look_ahead(-10.0, t), -deg_to_rad(t.cam_look_ahead_max_deg), 0.0001)
+	assert_gt(t.cam_look_ahead_lag_s, 0.05, "the look-ahead is filtered, not raw turn rate")

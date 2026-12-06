@@ -84,6 +84,7 @@ const MIN_BLEND_GAP_MS := 0.5  # the low-speed steering blend always spans at le
 ## Seconds of current turn rate the camera looks ahead into a corner.
 @export_range(0.0, 1.5, 0.01) var cam_look_ahead_s: float = 0.45
 @export_range(0.0, 40.0, 0.5) var cam_look_ahead_max_deg: float = 14.0
+@export_range(0.0, 1.0, 0.01) var cam_look_ahead_lag_s: float = 0.25
 @export_range(40.0, 100.0, 0.5) var cam_fov_deg: float = 68.0
 @export_range(0.0, 30.0, 0.5) var cam_fov_speed_gain_deg: float = 12.0
 ## The camera rolls with a share of the lean (softly capped), through its own lag, and slides a
