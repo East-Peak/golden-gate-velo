@@ -65,6 +65,7 @@ var _settled := 0  # frames the saddle view has been in place
 
 func configured(ride: Node, dir: String) -> SeamDriver:
 	_ride = ride
+	_ride.hud.visible = false  # review pictures show the place, not the speed, grade and key help
 	_dir = dir
 	DirAccess.make_dir_recursive_absolute(dir)
 	_render = DisplayServer.get_name() != "headless"
@@ -309,7 +310,6 @@ func _save_tunnel_views(id: String) -> void:
 		return
 	var cam: ChaseCamera = _ride.camera
 	_ride.bike.visible = false  # the fixed views show the place, not a rider frozen at the end of the ride
-	_ride.hud.visible = false
 	for v in TunnelViews.plan(world.route.road(id), world.height_field):
 		var eye: Vector3 = v.eye
 		var look: Vector3 = v.look
@@ -320,7 +320,6 @@ func _save_tunnel_views(id: String) -> void:
 			await get_tree().process_frame
 		_save("%02d_tunnel_%s_%s" % [_shot_index, id, v.name])
 	_ride.bike.visible = true
-	_ride.hud.visible = true
 
 
 func _press(action: String, strength: float) -> void:

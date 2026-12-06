@@ -70,9 +70,10 @@ def check_shared_edges_are_byte_identical(p: Place):
 
 def check_roads_are_whole_and_complete(p: Place):
     """The same id has the same points in every tile; a road is in every tile its width touches (that is present)."""
-    seen, level_counts = {}, {}
+    seen, level_counts, have_by_road = {}, {}, {}
     for tx, tz in p.present:
         for r in p.roads(tx, tz):
+            have_by_road.setdefault(r["id"], set()).add((tx, tz))
             assert r["level"] in ("ground", "bridge", "tunnel") and isinstance(r["layer"], int)
             assert isinstance(r["rideable"], bool)
             assert len(r["points"]) >= 2 and all(len(q) == 3 for q in r["points"])
@@ -82,9 +83,10 @@ def check_roads_are_whole_and_complete(p: Place):
     present = set(p.present)
     for r in seen.values():
         want = {t for t in tiles.tiles_of_road(p.scheme, r) if t in present}
-        have = {t for t in p.present if any(x["id"] == r["id"] for x in p.roads(*t))}
+        have = have_by_road[r["id"]]
         assert want == have, (r["id"], want ^ have)
         level_counts[r["level"]] = level_counts.get(r["level"], 0) + 1
+    p.road_tiles = have_by_road
     return seen, level_counts
 
 
@@ -105,18 +107,21 @@ def check_joins(seen: dict):
 
 
 def check_steps_and_ground(seen: dict, p: Place):
+    heights = {}
+    portal_nodes = {n for r in seen.values() if r["level"] == "tunnel" for _, n in r["joins"]}
     for r in seen.values():
         pts = np.array(r["points"])
         assert np.linalg.norm(np.diff(pts, axis=0), axis=1).max() <= 5.0 + 1e-6, r["id"]
         if r["level"] == "ground":
-            tx, tz = next(t for t in p.present if any(x["id"] == r["id"] for x in p.roads(*t)))
+            tx, tz = sorted(p.road_tiles[r["id"]])[0]
             ox, oz = p.scheme.origin(tx, tz)
-            h = p.height(tx, tz)
+            h = heights.setdefault((tx, tz), p.height(tx, tz))
             inside = (pts[:, 0] > ox + 3) & (pts[:, 0] < ox + 765) & (pts[:, 2] > oz + 3) & (pts[:, 2] < oz + 765)
             g = Grid(N, N, 3.0, ox, oz)
             if inside.any():
                 err = np.abs(pts[inside, 1] - g.sample(h, pts[inside, 0], pts[inside, 2]))
-                assert err.max() < 0.3, (r["id"], err.max())
+                eased = any(n in portal_nodes for _, n in r["joins"])      # a ramp into a tunnel portal leaves the cut face
+                assert err.max() < (2.5 if eased else 0.3), (r["id"], err.max())
 
 
 def check_buildings_and_trees(p: Place):

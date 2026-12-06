@@ -2,6 +2,12 @@
  "unresolved": [
   {
    "road_ids": [
+    "155000226"
+   ],
+   "reason": "tunnel cover under 4.0 m"
+  },
+  {
+   "road_ids": [
     "368049578"
    ],
    "reason": "one anchor"
@@ -30,7 +36,7 @@
   {
    "upper": "59763232",
    "lower": "8917733",
-   "clearance_m": 3.46,
+   "clearance_m": 3.47,
    "x": -301.4,
    "z": -162.7
   },
@@ -72,7 +78,7 @@
   {
    "upper": "167952623",
    "lower": "155000226",
-   "clearance_m": 3.09,
+   "clearance_m": 3.34,
    "x": -419.0,
    "z": -465.7
   },
@@ -86,72 +92,78 @@
   {
    "upper": "778988075",
    "lower": "227887649",
-   "clearance_m": 3.66,
+   "clearance_m": 3.67,
    "x": -254.7,
    "z": -309.5
   },
   {
    "upper": "620247385",
    "lower": "1525327158",
-   "clearance_m": 3.43,
+   "clearance_m": 3.65,
    "x": -822.7,
    "z": -862.8
   },
   {
    "upper": "1568134560",
    "lower": "1525327158",
-   "clearance_m": 3.45,
+   "clearance_m": 3.82,
    "x": -834.5,
    "z": -852.6
   },
   {
    "upper": "1568134559",
    "lower": "1525327158",
-   "clearance_m": 3.39,
+   "clearance_m": 3.81,
    "x": -838.2,
    "z": -849.4
   },
   {
    "upper": "1568134558",
    "lower": "1525327158",
-   "clearance_m": 3.33,
+   "clearance_m": 3.79,
    "x": -841.5,
    "z": -846.5
   },
   {
    "upper": "1564594100",
    "lower": "1525327158",
-   "clearance_m": 3.26,
+   "clearance_m": 3.76,
    "x": -844.5,
    "z": -843.9
   },
   {
    "upper": "1568134557",
    "lower": "1525327158",
-   "clearance_m": 3.17,
+   "clearance_m": 3.71,
    "x": -847.8,
    "z": -841.0
   },
   {
    "upper": "1568134556",
    "lower": "1525327158",
-   "clearance_m": 3.1,
+   "clearance_m": 3.67,
    "x": -850.4,
    "z": -838.8
   },
   {
    "upper": "1568134555",
    "lower": "1525327158",
-   "clearance_m": 2.96,
+   "clearance_m": 3.59,
    "x": -854.3,
    "z": -835.3
   },
   {
    "upper": "1568134554",
    "lower": "1525327158",
-   "clearance_m": 2.9,
+   "clearance_m": 3.57,
    "x": -857.8,
    "z": -832.3
+  }
+ ],
+ "buildings_dropped": [
+  {
+   "building": "112072211",
+   "reason": "no cover over the tunnel"
   }
  ]
 }
