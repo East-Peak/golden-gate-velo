@@ -338,6 +338,71 @@ func test_hard_braking_puts_the_weight_back() -> void:
 	assert_gt((out.pelvis as Vector3).z, (cruise.pelvis as Vector3).z + 0.02, "hips slide back")
 
 
+func test_tuning_changes_reach_the_live_rider_without_a_jump() -> void:
+	ride(2.0, state(9.0))
+	var before := ride(DT, state(12.0), true, true)
+	var hip_a: Vector3 = (before.hip_l + before.hip_r) * 0.5
+	t.body_pose_settle_s = 0.05  # the slider moves mid-change
+	var after := ride(DT, state(12.0), true, true)
+	var hip_b: Vector3 = (after.hip_l + after.hip_r) * 0.5
+	var settled := ride(1.0, state(12.0), true, true)
+	var hip_c: Vector3 = (settled.hip_l + settled.hip_r) * 0.5
+	var share := hip_c.distance_to(hip_b) / hip_c.distance_to(hip_a)
+	# a 0.05 s settle covers about half the way in one tick: the new time took hold at once, and
+	# the move started from where the rider was (a fresh spring would snap or restart)
+	assert_between(share, 0.25, 0.8, "one tick at the new settle time, from the current pose")
+
+
+func curl(out: Dictionary, finger: String) -> float:
+	var c: Vector3 = out.fingers[finger]
+	return c.x + c.y + c.z
+
+
+func test_hoods_two_fingers_on_the_blade_the_others_and_the_thumb_wrapped() -> void:
+	var out := ride(2.0, state(9.0))
+	assert_eq(fit.grip_kind(body.pose_name), "hood")
+	for f in ["index", "middle"]:
+		assert_lt(curl(out, f), curl(out, "ring") - 40.0, f + " lies along the blade")
+	assert_almost_eq(curl(out, "ring"), curl(out, "pinky"), 25.0)
+	assert_gt(curl(out, "thumb"), 90.0, "thumb wrapped inside the hood")
+
+
+func test_drops_two_fingers_reach_the_blade_from_the_hook() -> void:
+	var out := ride(3.0, state(9.0, 0.25), false)
+	assert_eq(fit.grip_kind(body.pose_name), "drop")
+	for f in ["index", "middle"]:
+		assert_lt(curl(out, f), curl(out, "ring") - 30.0, f + " reaches forward to the blade")
+	assert_gt(curl(out, "ring"), 140.0, "ring and little finger wrapped round the hook")
+
+
+func test_tops_an_even_relaxed_wrap() -> void:
+	var out := ride(3.0, state(6.0), true, false, 0.07)
+	assert_eq(fit.grip_kind(body.pose_name), "tops")
+	for f in ["index", "middle", "ring", "pinky"]:
+		assert_between(curl(out, f), 130.0, 175.0, f)
+
+
+func test_finger_pose_eases_between_grips() -> void:
+	var hoods := ride(2.0, state(9.0))
+	var next := ride(DT, state(9.0, 0.25), false)
+	var drops := ride(3.0, state(9.0, 0.25), false)
+	var moved := absf(curl(next, "ring") - curl(hoods, "ring"))
+	assert_lt(moved, absf(curl(drops, "ring") - curl(hoods, "ring")) * 0.2 + 0.01, "one tick in, barely changed")
+
+
+func test_braking_the_two_fingers_squeeze_the_blade() -> void:
+	var cruise := ride(1.0, state(12.0), false)
+	var out := {}
+	var s := state(12.0)
+	for i in 30:
+		s.speed -= t.brake_full_decel_ms2 * DT
+		body.advance(s, false, false, 0.0, 0.0, DT)
+		out = body.solve(contacts(0.0))
+	for f in ["index", "middle"]:
+		assert_gt(curl(out, f), curl(cruise, f) + 20.0, f + " pulls the blade")
+	assert_almost_eq(curl(out, "ring"), curl(cruise, "ring"), 2.0, "the others hold on as before")
+
+
 func test_breathing_is_bigger_when_working_hard() -> void:
 	var swing := func(sprinting: bool, pedaling: bool) -> float:
 		ride(2.0, state(10.0), pedaling, sprinting)
