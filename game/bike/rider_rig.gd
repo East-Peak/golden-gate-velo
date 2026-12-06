@@ -10,7 +10,8 @@ const MODEL := preload("res://game/rider/assets/rider.glb")
 const KIT := {
 	"jersey": Color(0.55, 0.012, 0.02), "bibs": Color(0.07, 0.07, 0.09), "skin": Color(0.74, 0.53, 0.39),
 	"sock": Color(0.88, 0.88, 0.87), "shoe": Color(0.86, 0.86, 0.84), "glove": Color(0.08, 0.08, 0.09),
-	"helmet": Color(0.88, 0.89, 0.90), "lens": Color(0.08, 0.10, 0.12),
+	"helmet": Color(0.88, 0.89, 0.90), "lens": Color(0.10, 0.16, 0.30), "sole": Color(0.04, 0.04, 0.05),
+	"vent": Color(0.05, 0.05, 0.06),
 }
 const SIDE_BONES := ["thigh", "calf", "foot", "ball", "clavicle", "upperarm", "lowerarm", "hand", "index_01", "pinky_01"]
 const TRUNK := ["pelvis", "spine_01", "spine_02", "spine_03", "clavicle_l", "clavicle_r", "neck_01", "Head"]
@@ -40,6 +41,7 @@ func _init(fit: RiderFit, tuning: Tuning) -> void:
 	_to_rig = _skeleton_to_rig()
 	for bone in _rest_bone_names():
 		rest[bone] = _to_rig * _skeleton.get_bone_global_rest(_skeleton.find_bone(bone)).origin
+	rest.shoe_sole = Vector3(0.0, _shoe_sole_y(), 0.0)
 	body = RiderBody.new(fit, tuning, rest)
 	_model.scale = Vector3.ONE * body.scale
 	_to_rig = _skeleton_to_rig()
@@ -86,6 +88,14 @@ func _rest_bone_names() -> Array:
 		names.append(bone + "_l")
 		names.append(bone + "_r")
 	return names
+
+
+## The lowest point of the shoes in rig space (unscaled; the model only turns about y).
+func _shoe_sole_y() -> float:
+	var y := INF
+	for mi: MeshInstance3D in _model.find_children("shoe_*", "MeshInstance3D"):
+		y = minf(y, (_to_rig * mi.transform * mi.get_aabb()).position.y)
+	return y
 
 
 func _skeleton_to_rig() -> Transform3D:

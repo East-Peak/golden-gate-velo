@@ -77,7 +77,7 @@ var _crank := 0.0
 
 ## rest: joint positions of the character's rest pose in rig space, unscaled, keyed by bone name
 ## (pelvis, spine_01..03, neck_01, Head, and per side: thigh, calf, foot, ball, clavicle, upperarm,
-## lowerarm, hand, index_01, pinky_01, with _l / _r).
+## lowerarm, hand, index_01, pinky_01, with _l / _r) and shoe_sole (the shoe's lowest point).
 func _init(fit: RiderFit, tuning: Tuning, rest: Dictionary) -> void:
 	_fit = fit
 	_t = tuning
@@ -89,7 +89,7 @@ func _init(fit: RiderFit, tuning: Tuning, rest: Dictionary) -> void:
 	shank = _rest.calf_l.distance_to(_rest.foot_l)
 	upper_arm = _rest.upperarm_l.distance_to(_rest.lowerarm_l) * ARM_LENGTH_SCALE
 	forearm = _rest.lowerarm_l.distance_to(_rest.hand_l) * ARM_LENGTH_SCALE
-	ankle_height = _rest.foot_l.y
+	ankle_height = _rest.foot_l.y - _rest.shoe_sole.y
 	for name in SEATED_POSES + STANDING_POSES:
 		_poses[name] = fit.pose(name)
 		_weights[name] = Spring.new(1.0 if name == pose_name else 0.0, tuning.body_pose_settle_s)
@@ -285,10 +285,9 @@ func _chain(hip: Vector3, pitch: float, shift: float, breath: float) -> Dictiona
 
 func _solve_leg(out: Dictionary, side: String, pedal: Transform3D, ground: Vector3) -> void:
 	var s: float = SIDES[side]
-	var a := _crank if s > 0.0 else _crank + PI
-	var toe_down := _fit.toe_down_mean + _fit.toe_down_amplitude * cos(a)
-	var foot_on_pedal := pedal.basis * _pitch(toe_down)
-	var ball := pedal.origin + pedal.basis * Vector3(0.0, RiderFit.SOLE_ABOVE_SPINDLE_M + _rest["ball_" + side].y, RiderFit.BALL_BEHIND_SPINDLE_M)
+	var foot_on_pedal := pedal.basis * _pitch(deg_to_rad(toe_down_deg(side)))  # the pedal turns with the clipped-in foot
+	var sole_to_ball: float = _rest["ball_" + side].y - _rest.shoe_sole.y
+	var ball := pedal.origin + foot_on_pedal * Vector3(0.0, RiderFit.SOLE_ABOVE_SPINDLE_M + sole_to_ball, RiderFit.BALL_BEHIND_SPINDLE_M)
 	var foot_vec: Vector3 = _rest["ball_" + side] - _rest["foot_" + side]
 	var on_pedal := ball - foot_on_pedal * foot_vec
 	var foot_on_ground := _yaw(s * TOE_OUT)
@@ -302,6 +301,13 @@ func _solve_leg(out: Dictionary, side: String, pedal: Transform3D, ground: Vecto
 	out["ankle_" + side] = ankle
 	out["foot_" + side] = foot
 	out["knee_pole_" + side] = (hip + ankle) * 0.5 + (forward * cos(open) + Vector3(s, 0.0, 0.0) * sin(open)) * POLE_DIST
+
+
+## How far a foot's toe points down (degrees) at the current crank angle: most just past the
+## bottom, heel a little down at 3 o'clock. The bike tilts the pedal by the same angle.
+func toe_down_deg(side: String) -> float:
+	var a := _crank if SIDES[side] > 0.0 else _crank + PI
+	return rad_to_deg(_fit.toe_down_mean + _fit.toe_down_amplitude * cos(a)) + _t.ankle_skew_deg * sin(a)
 
 
 ## The hand's rotation from rest that points it along dirs[0] with its palm toward dirs[1].

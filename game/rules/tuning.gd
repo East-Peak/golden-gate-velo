@@ -167,6 +167,8 @@ const MIN_BLEND_GAP_MS := 0.5  # the low-speed steering blend always spans at le
 @export_range(0.0, 0.15, 0.005) var walk_step_height_m: float = 0.06
 ## Shoulders rolled forward on the bars (the scapulae protract when reaching).
 @export_range(0.0, 25.0, 0.5) var shoulder_protract_deg: float = 12.0
+## Ankling leads the stroke: toe down most just past the bottom, heel a little down at 3 o'clock.
+@export_range(0.0, 15.0, 0.5) var ankle_skew_deg: float = 9.0
 ## How far out the elbows point (0 straight down, 1 straight out).
 @export_range(0.0, 1.0, 0.01) var elbow_out: float = 0.45
 

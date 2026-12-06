@@ -29,6 +29,7 @@ static func rest() -> Dictionary:
 		"pelvis": Vector3(0, 0.9491, 0.043), "spine_01": Vector3(0, 1.072, 0.0069),
 		"spine_02": Vector3(0, 1.178, -0.004), "spine_03": Vector3(0, 1.3109, -0.0069),
 		"neck_01": Vector3(0, 1.52, 0.041), "Head": Vector3(0, 1.5998, 0.0174),
+		"shoe_sole": Vector3(0, -0.010, 0),
 	}
 	for name in left:
 		r[name + "_l"] = left[name]
@@ -126,6 +127,44 @@ func test_toe_points_down_at_the_bottom_and_up_at_the_top() -> void:
 	var toe_top: Vector3 = out.foot_l * Vector3(0, 0, -1)
 	assert_almost_eq(rad_to_deg(asin(-toe_bottom.y)), 15.0, 1.0)
 	assert_almost_eq(rad_to_deg(asin(-toe_top.y)), -5.0, 1.0)
+
+
+func test_ankling_stays_modest_heel_down_at_three_toe_down_at_the_bottom() -> void:
+	ride(1.0, state(9.0))
+	var lo := INF
+	var hi := -INF
+	for i in 24:
+		var crank := i * TAU / 24.0
+		body.advance(state(9.0), true, false, 0.0, crank, DT)
+		var out := body.solve(contacts(crank))
+		var toe := rad_to_deg(asin(-((out.foot_r as Basis) * Vector3(0, 0, -1)).y))
+		lo = minf(lo, toe)
+		hi = maxf(hi, toe)
+		if i == 18:  # crank at 1.5 pi: the right pedal forward, 3 o'clock
+			assert_lt(toe, 0.0, "heel a little down at 3 o'clock")
+	assert_between(hi, 15.0, 20.0, "toe down 15 to 20 degrees at most")
+	assert_gt(lo, -10.0, "never a big heel drop")
+
+
+func test_ball_of_the_foot_over_the_spindle_sole_flat_on_the_pedal() -> void:
+	ride(1.0, state(9.0))
+	var r := rest()
+	for i in 12:
+		var crank := i * TAU / 12.0
+		body.advance(state(9.0), true, false, 0.0, crank, DT)
+		var c := contacts(crank)
+		var out := body.solve(c)
+		for side in ["l", "r"]:
+			var foot: Basis = out["foot_" + side]
+			var ball: Vector3 = out["ankle_" + side] + foot * ((r["ball_" + side] - r["foot_" + side]) * body.scale)
+			var pedal: Transform3D = c["pedal_" + side]
+			var tilt := Basis(pedal.basis.x, -deg_to_rad(body.toe_down_deg(side)))
+			var local := (tilt * pedal.basis).inverse() * (ball - pedal.origin)
+			assert_lt(absf(local.z), 0.012, "step %d %s: ball over the spindle" % [i, side])
+			var sole_under_ball: float = local.y - (r["ball_" + side].y - r.shoe_sole.y) * body.scale
+			assert_between(sole_under_ball, 0.005, 0.02, "step %d %s: sole on the pedal" % [i, side])
+			var up: Vector3 = foot * Vector3.UP
+			assert_almost_eq(up.angle_to(tilt * pedal.basis * Vector3.UP), 0.0, 0.02, "step %d %s: flat on a pedal tilted with it" % [i, side])
 
 
 func test_hands_reach_the_bars_with_bent_elbows() -> void:
@@ -289,6 +328,8 @@ func test_stopped_rider_puts_the_left_foot_on_the_ground() -> void:
 	var out := ride(2.0, state(0.0), false, false, 0.0, RiderBody.READY_CRANK)
 	assert_true(body.feet_down)
 	assert_almost_eq((out.ankle_l as Vector3).y, body.ankle_height, 0.01, "left foot on the ground")
+	assert_gt(body.ankle_height, (rest().foot_l.y - rest().shoe_sole.y) * body.scale - 0.001, "standing on the shoe's sole")
+	assert_almost_eq(((out.foot_l as Basis) * Vector3.UP).angle_to(Vector3.UP), 0.0, 0.03, "sole flat on the road")
 	assert_lt((out.ankle_l as Vector3).x, -0.18, "beside the bike")
 	var pedal: Vector3 = contacts(RiderBody.READY_CRANK).pedal_r.origin
 	assert_lt((out.ankle_r as Vector3).distance_to(pedal), 0.2, "right foot stays on its pedal")
