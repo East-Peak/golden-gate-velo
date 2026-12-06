@@ -69,8 +69,11 @@ def road_width(tags: dict) -> float:
     w = _length_m(tags["width"]) if "width" in tags else None
     if w:
         return w
+    kind = tags.get("highway")
     if tags.get("lanes", "").isdigit():
-        return int(tags["lanes"]) * LANE_M
+        lanes_m = int(tags["lanes"]) * LANE_M
+        # lanes counts travel lanes only: a one-lane ramp or alley still has shoulders, curb and room to pass
+        return max(lanes_m, ROAD_WIDTH[kind]) if kind in ROAD_WIDTH and (kind.endswith("_link") or kind == "service") else lanes_m
     return ROAD_WIDTH.get(tags.get("highway"), PATH_WIDTH)
 
 

@@ -36,6 +36,9 @@ def test_width_from_tag_then_lanes_then_default():
     assert osm.road_width({"highway": "residential", "width": "6.5"}) == 6.5
     assert osm.road_width({"highway": "residential", "width": "20 ft"}) == pytest.approx(6.096)
     assert osm.road_width({"highway": "tertiary", "lanes": "4"}) == pytest.approx(4 * 3.3)
+    assert osm.road_width({"highway": "motorway_link", "lanes": "1"}) == 5      # one travel lane is not the whole ramp
+    assert osm.road_width({"highway": "service", "lanes": "1"}) == 5
+    assert osm.road_width({"highway": "motorway_link", "lanes": "2"}) == pytest.approx(6.6)
     assert osm.road_width({"highway": "primary"}) == 9
     assert osm.road_width({"highway": "secondary"}) == 9
     assert osm.road_width({"highway": "tertiary"}) == 8

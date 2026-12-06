@@ -112,6 +112,9 @@ def stage_world() -> None:
     blds = footprints.merge_osm(blds, osm_blds)
     for b in blds:
         b["base_y"] = round(asm.base_height(grid, flat, b["footprint"]), 2)
+    blds, dropped = roadnet.settle_buildings_over_tunnels(grid, raw, roads, blds)
+    report["buildings_dropped"] = dropped
+    (WORK / "structures.json").write_text(json.dumps(report, indent=1))
     stats.update(bstats, footprint_rows=len(rows), buildings=len(blds),
                  osm_only=sum(1 for b in blds if b["source"] == "osm"))
     _dump(WORK / "buildings.json", blds)
