@@ -66,8 +66,9 @@ def draw(root, out_png, bbox=None, dpi=100, building_alpha=0.9, road_scale=1.0, 
          title=""):
     r = Reader(root)
     if bbox is None:
-        ox, oz = r.scheme.origin(0, 0)
-        bbox = (ox, oz, ox + r.scheme.cols * tiles.SIZE_M, oz + r.scheme.rows * tiles.SIZE_M)
+        x0, z0 = r.scheme.origin(min(t[0] for t in r.present), min(t[1] for t in r.present))
+        x1, z1 = r.scheme.origin(max(t[0] for t in r.present) + 1, max(t[1] for t in r.present) + 1)
+        bbox = (x0, z0, x1, z1)
     tl = r.tiles_in(*bbox)
     h, ox, oz = _mosaic(r, tl, tiles.CELLS, lambda a, b: r.height(a, b), -5.0, np.float32)
     c, _, _ = _mosaic(r, tl, tiles.COVER_PER, lambda a, b: r.cover(a, b), 9, np.uint8)

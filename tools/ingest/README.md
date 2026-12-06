@@ -65,3 +65,21 @@ Per present tile, `tiles/<tx>_<tz>/`:
 (`(rows*16+1) x (cols*16+1)`, row 0 north), -5 where there is no tile; `massing.bin` is uint8, two planes of
 `rows*16 x cols*16` cells of 48 m: plane 0 the tallest building in the cell in meters (capped at 255), plane 1 the share
 of the cell the footprints cover (0 to 255). Near terrain replaces far wherever a near tile is loaded.
+
+## The whole-city build
+
+`ingest/city.py` makes `data/sf/` (not in git) in four resumable stages, every download cached under `cache/`:
+
+    uv run python -m ingest.city world      # DEM, OSM chunks, footprints, assessor: roads, heights, buildings, areas
+    uv run python -m ingest.city naip       # NAIP 4-band tiles for tiles with land, two requests at a time
+    uv run python -m ingest.city tiles --procs 6   # per tile: trees and cover on the tile plus a 60 m margin
+    uv run python -m ingest.city assemble   # writes data/sf/ (tiles, far/, meta.json, report/)
+
+Buildings: DataSF Building Footprints (lidar-derived `hgt_median_m`) are the footprints and heights; the Assessor's newest
+roll gives `year_built` (median of the parcels inside), `stories` (largest) and `use` (commonest); OSM tags name the `kind`;
+OSM buildings the footprints do not cover are added (`osm_` ids) with their tagged height or the 2023 lidar's median
+surface. Roads: all car streets and cycleways, bridges, tunnels, motorways and trunk roads; bridge and tunnel heights are
+solved per connected structure (`roadnet.py`), bridges anchored also by the lidar deck where the lidar sees one; unresolved
+structures and crossings under 4 m are in `report/structures.json`. Terrain is the 3DEP DEM flattened under ground-level
+roads only. Trees and cover use the Presidio methods unchanged. `placeview.py` draws the city and close-ups;
+`numbers.py` measures a place; `cases.py` routes the hard-case rides.
