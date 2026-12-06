@@ -3,6 +3,10 @@
 # Usage: scripts/shots [out_dir] [--place=name]        scripted ride shots (default out_dir: screenshots/)
 #        scripts/shots --tour [out_dir] [--only=a,b]   fixed cameras at real viewpoints + contact sheet
 #        scripts/shots --trees [out_dir]               every tree model at each level of detail + contact sheet
+#        scripts/shots --seam [out_dir]                ride data/tiletest across tile seams at speed: frame and
+#                                                      height traces, saddle views at each seam + contact sheet
+#   The seam ride shrinks the tile radius (--t_tile_load_m) so tiles load and unload during the ride on the
+#   3 x 3 fixture; the machine load (uptime) before and after goes in <out_dir>/load.txt.
 # The window stays on top: macOS stops drawing a covered window and the run would stall. Godot's
 # output goes to <out_dir>/run.log (piping it into a filter can hang the run); STATS lines are
 # echoed when it ends.
@@ -26,6 +30,21 @@ if [ "$1" = "--trees" ]; then
   rm -f "$out"/[0-9][0-9]_*.png
   godot --path . --resolution 1440x900 --always-on-top -- --trees="$out" >"$out/run.log" 2>&1
   grep -E "TREES saved|SCRIPT ERROR" "$out/run.log"
+  python3 scripts/contact_sheet.py "$out"
+  exit 0
+fi
+if [ "$1" = "--seam" ]; then
+  shift
+  out="screenshots/0b/seam"
+  [ -n "$1" ] && [ "${1#--}" = "$1" ] && { out="$1"; shift; }
+  mkdir -p "$out"
+  rm -f "$out"/*.png
+  uptime >"$out/load.txt"
+  godot --path . --resolution 1440x900 --fixed-fps 60 --disable-vsync --always-on-top -- --place=tiletest --seam="$out" \
+    --at=-1290,670 --to=-260,60 --t_tile_load_m=350 --t_tile_unload_margin_m=150 "$@" >"$out/run.log" 2>&1
+  uptime >>"$out/load.txt"
+  grep -E "SEAM|SCRIPT ERROR" "$out/run.log"
+  cat "$out/load.txt"
   python3 scripts/contact_sheet.py "$out"
   exit 0
 fi

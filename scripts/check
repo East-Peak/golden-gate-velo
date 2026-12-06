@@ -3,9 +3,12 @@
 # on the real Presidio loop. Any SCRIPT ERROR, parse or shader error in any log fails it.
 # The ride runs twice, steering like a stick and like a keyboard player; each has a wall-clock limit
 # (RIDE_LIMIT_S) and is skipped when an earlier stage failed.
-# Windowed checks (camera tour, web build) are separate: scripts/shots --tour, scripts/web-build.
+# Then the seam ride: data/tiletest crossed over five tile seams at speed with a shrunken tile radius, so
+# tiles load and unload on the way; it must finish without falling through, stepping, respawning or
+# leaving its path (the SeamDriver's checks).
+# Windowed checks (camera tour, web build, seam evidence) are separate: scripts/shots --tour|--seam, scripts/web-build.
 RIDE_LIMIT_S=${RIDE_LIMIT_S:-900}  # wall-clock seconds the scripted ride may take
-FLOOR=317   # raise this whenever tests are added; never lower it
+FLOOR=407   # raise this whenever tests are added; never lower it
 cd "$(dirname "$0")/.." || exit 1
 logs=$(mktemp -d)
 failed=0
@@ -62,6 +65,19 @@ ride() {
 }
 ride ride
 ride ride-keys --keys
+
+t0=$SECONDS
+if [ "$failed" -ne 0 ]; then stage SKIP "seam (an earlier stage failed)"
+else
+  mkdir -p "$logs/seam"
+  run_limited "$RIDE_LIMIT_S" "$logs/seam.log" godot --headless --path . --fixed-fps 60 -- --place=tiletest --seam="$logs/seam" \
+    --at=-1290,670 --to=-260,60 --t_tile_load_m=350 --t_tile_unload_margin_m=150; status=$?
+  errs=$(bad_lines "$logs/seam.log")
+  seam=$(clean "$logs/seam.log" | grep "^SEAM \(OK\|FAILED\)" | head -1)
+  if [ "$status" -eq 124 ]; then failed=1; stage FAIL "seam: killed after the ${RIDE_LIMIT_S}s wall-clock limit (log $logs/seam.log)"
+  elif [ "$status" -ne 0 ] || [ -n "$errs" ] || ! echo "$seam" | grep -q "^SEAM OK"; then failed=1; echo "$errs"; stage FAIL "seam (exit $status): $seam"
+  else stage ok "$seam"; fi
+fi
 
 if [ "$failed" -ne 0 ]; then echo "CHECK FAILED ($((SECONDS - start))s, logs in $logs)"; exit 1; fi
 echo "CHECK OK ($((SECONDS - start))s)"

@@ -43,3 +43,13 @@ func test_events_are_kept_in_order_for_the_csv() -> void:
 	tr.frame(0.016, 16.0)
 	assert_eq(tr.frames_csv().split("\n")[0], "t_s,frame_ms,event")
 	assert_true(tr.frames_csv().contains("load 1_2"))
+
+
+func test_frames_marked_as_not_counted_stay_in_the_csv_but_out_of_the_summary() -> void:
+	var tr := RideTrace.new()
+	for i in 10:
+		tr.frame(i / 60.0, 16.0)
+	tr.frame(0.2, 90.0, false)  # a screenshot's readback
+	assert_almost_eq(tr.frame_summary().worst_ms, 16.0, 0.001)
+	assert_eq(tr.frame_summary().frames, 10)
+	assert_true(tr.frames_csv().contains("90.000"))
