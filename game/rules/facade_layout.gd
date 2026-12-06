@@ -3,7 +3,10 @@ extends RefCounted
 ## Lays one street wall out from a facade description: the openings cut into the ground floor (garage
 ## doors, recessed entries, storefronts, a lobby), the bays that project from the floors above, and
 ## the window columns. u runs along the wall in meters from its start; heights are above the base.
-##   {openings: [{u0, u1, top, depth, kind}], bays: [{u0, u1}], columns, pitch}
+## A wall longer than LONG_WALL_M is broken into modules of varied width, each with its own window
+## rhythm, with a pier between them (and, along shops, varied storefronts and recessed entries).
+##   {openings: [{u0, u1, top, depth, kind}], bays: [{u0, u1}], columns, pitch,
+##    modules: [{u0, u1, pitch}], piers: [u]}
 
 const MIN_WALL_M := 2.5
 const GARAGE_W := 2.5
@@ -21,21 +24,90 @@ const STOREFRONT_DEPTH := 0.3
 const TRANSOM_M := 0.7           # wall over a storefront, below the second floor
 const LOBBY_PIER_M := 1.2
 const LOBBY_DEPTH := 0.6
+const LONG_WALL_M := 20.0
+const MODULE_MIN_M := 6.0
+const MODULE_MAX_M := 12.0
+const MODULE_PITCH_SPREAD := 0.12   # a module's window pitch is the description's within this share
+const SHOP_BAY_MIN_M := 4.5
+const SHOP_BAY_MAX_M := 7.5
+const SHOP_ENTRY_SHARE := 0.5       # this share of shop modules start with a recessed entry
 
 
 static func plan(wall_len: float, d: Dictionary) -> Dictionary:
 	var columns := maxi(1, roundi(wall_len / float(d.pitch)))
-	var out := {"openings": [], "bays": [], "columns": columns, "pitch": wall_len / columns}
+	var out := {"openings": [], "bays": [], "columns": columns, "pitch": wall_len / columns,
+		"modules": [{"u0": 0.0, "u1": wall_len, "pitch": wall_len / columns}], "piers": []}
 	if wall_len < MIN_WALL_M:
 		return out
+	var rng := RandomNumberGenerator.new()
+	rng.seed = int(d.get("seed", 0)) + int(wall_len * 100.0)
+	if wall_len > LONG_WALL_M and d.ground in ["storefront", "lobby"]:
+		_modules(out, wall_len, d, rng)
 	match d.ground:
 		"storefront":
-			_storefronts(out, wall_len, d)
+			if out.modules.size() > 1:
+				_shops(out, d, rng)
+			else:
+				_storefronts(out, wall_len, d)
 		"lobby":
 			out.openings.append({"u0": LOBBY_PIER_M, "u1": wall_len - LOBBY_PIER_M, "top": d.ground_h - 0.5, "depth": LOBBY_DEPTH, "kind": "lobby"})
 		_:
 			_lots(out, wall_len, d)
+			if wall_len > LONG_WALL_M:
+				_lot_modules(out, wall_len, d, rng)
 	return out
+
+
+## A long row of lots: each lot is a module with its own rhythm, piers on the lot lines.
+static func _lot_modules(out: Dictionary, wall_len: float, d: Dictionary, rng: RandomNumberGenerator) -> void:
+	var m := maxi(1, roundi(wall_len / float(d.module_w)))
+	var mw := wall_len / m
+	out.modules = []
+	out.piers = []
+	for k in m:
+		var target := float(d.pitch) * (1.0 + rng.randf_range(-MODULE_PITCH_SPREAD, MODULE_PITCH_SPREAD))
+		out.modules.append({"u0": k * mw, "u1": (k + 1) * mw, "pitch": mw / maxi(1, roundi(mw / target))})
+		if k > 0:
+			out.piers.append(k * mw)
+
+
+## Varied module widths filling the wall exactly, each with a pitch near the description's.
+static func _modules(out: Dictionary, wall_len: float, d: Dictionary, rng: RandomNumberGenerator) -> void:
+	var widths: Array[float] = []
+	var total := 0.0
+	while total < wall_len - MODULE_MIN_M * 0.5:
+		var w := rng.randf_range(MODULE_MIN_M, MODULE_MAX_M)
+		widths.append(w)
+		total += w
+	var scale := wall_len / total
+	var u := 0.0
+	out.modules = []
+	out.piers = []
+	for i in widths.size():
+		var w := widths[i] * scale
+		var target := float(d.pitch) * (1.0 + rng.randf_range(-MODULE_PITCH_SPREAD, MODULE_PITCH_SPREAD))
+		var cols := maxi(1, roundi(w / target))
+		out.modules.append({"u0": u, "u1": u + w, "pitch": w / cols})
+		u += w
+		if i < widths.size() - 1:
+			out.piers.append(u)
+
+
+## Shops along a long wall: per module, storefronts of that module's own width, some modules opening
+## with a recessed entry.
+static func _shops(out: Dictionary, d: Dictionary, rng: RandomNumberGenerator) -> void:
+	var top := minf(maxf(d.ground_h - TRANSOM_M, 2.4), d.ground_h)
+	for m: Dictionary in out.modules:
+		var s: float = m.u0 + STOREFRONT_PIER_M
+		var e: float = m.u1 - STOREFRONT_PIER_M
+		if rng.randf() < SHOP_ENTRY_SHARE:
+			out.openings.append(_op(s, ENTRY_W, minf(ENTRY_H, top), ENTRY_DEPTH, "entry"))
+			s += ENTRY_W + 2.0 * STOREFRONT_PIER_M
+		var n := maxi(1, roundi((e - s) / rng.randf_range(SHOP_BAY_MIN_M, SHOP_BAY_MAX_M)))
+		var w := (e - s) / n
+		for k in n:
+			out.openings.append({"u0": s + k * w + (STOREFRONT_PIER_M if k > 0 else 0.0), "u1": s + (k + 1) * w - (STOREFRONT_PIER_M if k < n - 1 else 0.0),
+				"top": top, "depth": STOREFRONT_DEPTH, "kind": "storefront"})
 
 
 static func _storefronts(out: Dictionary, wall_len: float, d: Dictionary) -> void:

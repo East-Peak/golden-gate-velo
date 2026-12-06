@@ -15,6 +15,7 @@ const CURB_M := 6.0           # the far curb's distance from the street's center
 const CURB_ACROSS_DEG := 62.0 # a curb view looks this far off the street's direction, across it
 const OBLIQUE_BACK_M := 95.0
 const OBLIQUE_UP_M := 55.0
+const SIDEWALK_STEP_M := 4.0
 const OBLIQUE_CLEAR_M := 30.0  # the overview camera stays this far above the place's tallest building
 
 var _ride: Node
@@ -43,6 +44,7 @@ func run() -> void:
 	_facades.name = "Facades"
 	w.add_child(_facades)
 	_facades.build(list, w.route, w.height_field, _ride.tuning.facade_detail_m)
+	w.add_child(_sidewalks(w, info))
 	w.buildings.visible = false
 	_plain = _plain_boxes(list, w.height_field)
 	w.add_child(_plain)
@@ -97,6 +99,31 @@ func _both(name: String) -> Dictionary:
 	_facades.visible = true
 	_plain.visible = false
 	return out
+
+
+## The block street's sidewalks (Sidewalk rule, SidewalkMesh), in both the dressed and plain pictures.
+func _sidewalks(w: WorldBuilder, info: Dictionary) -> MeshInstance3D:
+	var center := PackedVector2Array()
+	var dist := 0.0
+	while dist <= w.route.length():
+		var p := w.route.point_at(dist)
+		center.append(Vector2(p.x, p.z))
+		dist += SIDEWALK_STEP_M
+	var widths: Array[float] = []
+	for r: Dictionary in w.route.roads:
+		if str(r.get("name", "")) == str(info.street):
+			widths.append(float(r.width_m))
+	widths.sort()
+	var half := widths[widths.size() / 2] * 0.5 if not widths.is_empty() else 3.3
+	var lines := Sidewalk.building_lines(center, _facades.fronts, half)
+	var plan := Sidewalk.plan(center, half, lines, _facades.garages)
+	var hf := w.height_field
+	var mi := MeshInstance3D.new()
+	mi.name = "Sidewalks"
+	mi.mesh = SidewalkMesh.build(plan, center, func(q: Vector2) -> float: return w.visual_y(hf.height_at(q.x, q.y)))
+	mi.material_override = Look.vertex_color_material()
+	print("SIDEWALKS half_road=%.1f lines=%s sides=%d cuts=%s" % [half, lines, plan.sides.size(), plan.sides.map(func(sd: Dictionary) -> int: return sd.cuts.size())])
+	return mi
 
 
 ## BuildingGeometry's vertices are relative to the base, and the city's building shader adds only the

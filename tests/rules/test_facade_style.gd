@@ -136,3 +136,58 @@ func test_a_glass_tower_is_dressed_on_every_side_and_a_masonry_block_only_on_its
 	assert_true(FacadeStyle.all_sides(tower))
 	assert_false(FacadeStyle.all_sides(block))
 	assert_false(FacadeStyle.all_sides(flat))
+
+
+func _palace(over: Dictionary = {}) -> Dictionary:
+	var b := {"hood": "Financial District South", "year_built": 1909, "height_m": 37.0, "stories": 9, "units": 0, "use": "Commercial Hotel"}
+	b.merge(over, true)
+	return FacadeStyle.describe(_b(b), 60.0)
+
+
+func test_prewar_masonry_has_small_windows_in_wide_bays() -> void:
+	var d := _palace()
+	assert_between(float(d.win_w), 1.1, 1.3)
+	assert_between(float(d.pitch), 3.4, 4.0)
+	assert_lt(float(d.win_w) / float(d.pitch), 0.4, "wall area dominates")
+
+
+func test_masonry_gets_a_distinct_base_of_one_or_two_floors() -> void:
+	var d := _palace()
+	assert_true(d.base_floors in [1, 2])
+	var tall := _palace({"id": "201006.9", "height_m": 60.0, "stories": 15, "use": "Commercial Office"})
+	assert_eq(tall.base_floors, 2)
+	assert_eq(FacadeStyle.describe(_b({}), 8.0).base_floors, 0, "stucco flats have no masonry base")
+
+
+func test_downtown_masonry_is_dark_and_muted() -> void:
+	for i in 30:
+		var d := _palace({"id": "201006.%04d" % (i * 7), "use": "Commercial Office"})
+		var c: Color = d.wall
+		if d.material == "brick" or d.material == "stone":
+			assert_lt(c.v, 0.62, "SF masonry in shade is dark")
+			assert_lt(c.s, 0.40, "and not orange")
+
+
+func test_trim_stands_apart_from_the_wall() -> void:
+	for i in 60:
+		var d := FacadeStyle.describe(_b({"id": "201006.%04d" % (i * 13), "hood": "Outer Richmond" if i % 2 else "Marina"}), 8.0)
+		var w: Color = d.wall
+		var t: Color = d.trim
+		assert_gt(absf(w.r - t.r) + absf(w.g - t.g) + absf(w.b - t.b), 0.12)
+
+
+func test_residential_walls_span_more_than_cream() -> void:
+	var greenish := 0
+	var warm := 0
+	var gray := 0
+	for i in 120:
+		var c: Color = FacadeStyle.describe(_b({"id": "201006.%04d" % (i * 11), "hood": "Outer Richmond" if i % 2 else "Marina"}), 8.0).wall
+		if c.g > c.r + 0.02:
+			greenish += 1
+		elif c.r > c.b + 0.12 and c.s > 0.12:
+			warm += 1
+		elif c.s < 0.06:
+			gray += 1
+	assert_gt(greenish, 5)
+	assert_gt(warm, 10)
+	assert_gt(gray, 5)

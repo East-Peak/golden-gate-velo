@@ -1,4 +1,4 @@
-from ingest import facades
+from ingest import facades, trees
 
 
 def _row(parcel, year="1927", stories="3.0", units="2.0", use="Multi-Family Residential", lon=0.0, lat=0.0,
@@ -114,3 +114,26 @@ def test_a_view_follows_the_street_where_it_bends():
     v = facades.place_view(street, seg, {"name": "n", "photo": "p", "from": "a", "at_m": 5.0, "offset_m": 0.0, "hfov": 60.0})
     assert (v["x"], v["z"]) == (0.0, 5.0)
     assert 150.0 < v["heading_deg"] < 180.0
+
+
+def test_block_trees_are_the_listed_street_trees_only():
+    from ingest import geo
+    proj = geo.LocalProjection(37.78, -122.49)
+    lon, lat = proj.to_lonlat([10.0, 0.0, 30.0], [0.0, 0.0, 5.0])
+    rows = [
+        {"planttype": "Tree", "species": "Tristaniopsis laurina :: Swamp Myrtle", "mapdbh": "6",
+         "latitude": str(lat[0]), "longitude": str(lon[0]), "legalstatus": "DPW Maintained"},
+        {"planttype": "Tree", "species": "Metrosideros excelsa :: New Zealand Xmas Tree", "mapdbh": "12",
+         "latitude": str(lat[1]), "longitude": str(lon[1]), "legalstatus": "Permitted Site"},   # inside a building
+        {"planttype": "Landscaping", "species": "Ivy", "latitude": str(lat[2]), "longitude": str(lon[2])},
+        {"planttype": "Tree", "species": "Stump (use Grinder) ::", "mapdbh": "0", "latitude": str(lat[2]), "longitude": str(lon[2])},
+        {"planttype": "Tree", "species": "Paved Over ::", "mapdbh": "0", "latitude": str(lat[2]), "longitude": str(lon[2])},
+    ]
+    buildings = [{"footprint": [[-5, -5], [5, -5], [5, 5], [-5, 5]]}]
+    out = facades.block_trees(rows, proj, buildings)
+    assert out["columns"][:4] == ["x", "z", "height_m", "crown_m"]
+    assert len(out["trees"]) == 1
+    x, z, h, crown = out["trees"][0][:4]
+    assert abs(x - 10.0) < 0.05 and abs(z) < 0.05
+    assert (h, crown) == trees.small_tree_size(6.0)
+    assert out["sources"] == ["sf_street_tree"]

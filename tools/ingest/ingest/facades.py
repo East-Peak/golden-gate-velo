@@ -24,7 +24,7 @@ import requests
 import shapely
 from shapely.geometry import LineString, Point, Polygon
 
-from . import assemble, build, cover, dem, fetch, geo, osm
+from . import assemble, build, cover, dem, fetch, geo, osm, trees
 
 OUT = Path(__file__).resolve().parents[3] / "data" / "facades"
 CACHE = fetch.CACHE / "facades"
@@ -35,6 +35,7 @@ HALF_M = 210.0          # each place is a square this far either side of the blo
 FOCUS_REACH_M = 34.0    # buildings this close to the block's street segment are the block
 ROUND = 2
 SIMPLIFY_M = 1.0        # footprints traced around their bays are straightened to this tolerance
+NOT_A_TREE = ("stump", "paved over")   # inventory rows for sites, not trees (species.py lets them through)
 VIEW_AHEAD_M = 30.0     # a view looks along the street as it runs this far ahead
 PLACEHOLDER_YEAR = 1900  # the roll writes 1900 where the year is not known
 OVERPASS = fetch.OVERPASS + ["https://maps.mail.ru/osm/tools/overpass/api/interpreter"]
@@ -172,6 +173,19 @@ def crossing(roads: list[dict], street: str, cross: str) -> tuple[float, float]:
     return float(c.x), float(c.y)
 
 
+def block_trees(rows, proj, buildings) -> dict:
+    """The block's trees: exactly the street tree list's trees (DataSF, PDDL) outside any footprint, sized
+    from trunk diameter (no lidar here), in trees.json's compact form."""
+    roofs = [Polygon(b["footprint"]) for b in buildings]
+    names: list[str] = []
+    out = []
+    listed = [r for r in trees.street_records(rows, proj) if not r["species"].lower().startswith(NOT_A_TREE)]
+    for r in trees.outside_buildings(listed, roofs):
+        h, crown = trees.small_tree_size(r["dbh_in"])
+        out.append(trees._tree(r["x"], r["z"], h, crown, r["kind"], "sf_street_tree", r["species"], names))
+    return trees.to_json(out, names)
+
+
 def place_view(street, segment, v: dict) -> dict:
     """A photo's spot on the block (see BLOCKS): measured along the street's own line (street: [(x, z)])
     from one end of the block, looking along the street toward the other end as it runs there."""
@@ -274,6 +288,13 @@ def _ring(proj, shape) -> list | None:
     return osm.ensure_ccw(simplify_ring(pts)) if len(pts) >= 3 else None
 
 
+def fetch_street_trees(key: str, proj) -> list:
+    w, s, e, n = _bbox(proj)
+    return _cached_json(f"{key}_street_trees.json", fetch.STREET_TREES_URL, {
+        "$where": f"latitude between {s} and {n} and longitude between {w} and {e}",
+        "$select": "treeid,legalstatus,species,planttype,mapdbh,latitude,longitude", "$limit": 20000, "$order": "treeid"})
+
+
 def build_block(key: str, out_root: Path = OUT) -> dict:
     spec = BLOCKS[key]
     mid = spec["center"]
@@ -330,6 +351,8 @@ def build_block(key: str, out_root: Path = OUT) -> dict:
                  "license": "PDDL 1.0", "credit": "San Francisco Office of the Assessor-Recorder", "fetched": today},
                 {"name": "OpenStreetMap via Overpass", "license": "ODbL 1.0",
                  "credit": "(c) OpenStreetMap contributors", "fetched": today},
+                {"name": "DataSF Street Tree List (tkzw-k3nq)", "license": "PDDL 1.0",
+                 "credit": "San Francisco Public Works", "fetched": today},
                 {"name": "USGS 3DEP elevation (ImageServer)", "license": "public domain",
                  "credit": "U.S. Geological Survey", "fetched": today}]}
     out = out_root / key
@@ -344,6 +367,7 @@ def build_block(key: str, out_root: Path = OUT) -> dict:
     (out / "route.json").write_text(json.dumps(route, separators=(",", ":")))
     (out / "areas.json").write_text("[]")
     (out / "buildings.json").write_text(json.dumps(buildings, separators=(",", ":")))
+    (out / "trees.json").write_text(json.dumps(block_trees(fetch_street_trees(key, proj), proj, buildings), separators=(",", ":")))
     focus = [b for b in buildings if b["focus"]]
     return {"block": key, "buildings": len(buildings), "focus": len(focus),
             "focus_year": sum(b["year_built"] is not None for b in focus),

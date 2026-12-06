@@ -13,6 +13,7 @@ extends RefCounted
 ##   bay: "angled" | "square" | "none"; bay_w, bay_depth
 ##   cornice: "heavy" | "bracketed" | "tile_pent" | "parapet" | "none"; cornice_h, cornice_depth
 ##   material: "stucco" | "wood" | "brick" | "stone" | "terracotta" | "glass"; wall, trim, accent, glass (Color)
+##   base_floors: masonry's distinct base (0, 1 or 2 floors, painted in a darker stone); seed: for layout variety
 
 const RICHMOND_HOODS := ["Richmond", "Lake Street", "Sea Cliff", "Jordan Park", "Laurel Heights"]
 const MARINA_HOODS := ["Marina", "Cow Hollow"]
@@ -42,6 +43,10 @@ const STORIES_SLACK := 1  # a roll story count this close to the height's own co
 
 const LOT_M := 7.62  # San Francisco's 25 ft lot
 const NARROW_FOR_BAY_M := 4.0
+## Prewar masonry windows: [width, height, sill, pitch] (m). Small and deep-set in wide bays.
+const MASONRY_WINDOW := [1.2, 1.9, 0.9, 3.7]
+const TALL_BASE_FLOORS := 8      # a masonry block this many floors high gets a two-floor base
+const TRIM_APART := 0.12         # trim differs from its wall by at least this (sum of rgb differences)
 const WIDE_APARTMENT_M := 14.0
 const WIDE_APARTMENT_UNITS := 6
 const CURTAIN_FROM_YEAR := 1960
@@ -62,42 +67,46 @@ const CORNICES := {"heavy": [1.5, 1.0], "bracketed": [0.9, 0.55], "tile_pent": [
 ## Palettes, sRGB, from what these streets look like: [walls], [trims], [accents (garage and entry doors)].
 const PALETTES := {
 	"marina_stucco": [
-		[Color(0.95, 0.93, 0.87), Color(0.93, 0.89, 0.79), Color(0.96, 0.95, 0.92), Color(0.92, 0.85, 0.74),
-		 Color(0.89, 0.86, 0.80), Color(0.93, 0.84, 0.77), Color(0.86, 0.88, 0.84), Color(0.94, 0.91, 0.84)],
-		[Color(0.97, 0.96, 0.92), Color(0.86, 0.82, 0.72), Color(0.42, 0.40, 0.36)],
+		[Color(0.90, 0.86, 0.76), Color(0.88, 0.78, 0.72), Color(0.92, 0.82, 0.68), Color(0.92, 0.91, 0.87),
+		 Color(0.80, 0.76, 0.66), Color(0.72, 0.73, 0.71), Color(0.76, 0.81, 0.74), Color(0.62, 0.45, 0.37),
+		 Color(0.85, 0.71, 0.63), Color(0.84, 0.80, 0.70)],
+		[Color(0.95, 0.94, 0.90), Color(0.52, 0.36, 0.26), Color(0.30, 0.34, 0.30), Color(0.70, 0.66, 0.56),
+		 Color(0.36, 0.38, 0.42)],
 		[Color(0.93, 0.92, 0.88), Color(0.48, 0.33, 0.22), Color(0.27, 0.32, 0.28), Color(0.62, 0.58, 0.50)]],
 	"richmond_stucco": [
-		[Color(0.88, 0.84, 0.76), Color(0.82, 0.80, 0.74), Color(0.90, 0.88, 0.82), Color(0.80, 0.83, 0.80),
-		 Color(0.84, 0.86, 0.88), Color(0.91, 0.84, 0.75), Color(0.76, 0.74, 0.70), Color(0.93, 0.92, 0.88)],
-		[Color(0.96, 0.95, 0.91), Color(0.92, 0.90, 0.84), Color(0.55, 0.52, 0.48)],
+		[Color(0.86, 0.82, 0.66), Color(0.80, 0.80, 0.70), Color(0.70, 0.75, 0.66), Color(0.62, 0.66, 0.60),
+		 Color(0.70, 0.67, 0.55), Color(0.78, 0.72, 0.62), Color(0.68, 0.69, 0.70), Color(0.82, 0.74, 0.70),
+		 Color(0.90, 0.89, 0.84), Color(0.74, 0.70, 0.64)],
+		[Color(0.94, 0.93, 0.89), Color(0.55, 0.45, 0.35), Color(0.36, 0.38, 0.40), Color(0.80, 0.76, 0.66),
+		 Color(0.48, 0.52, 0.48)],
 		[Color(0.94, 0.93, 0.90), Color(0.52, 0.38, 0.26), Color(0.40, 0.42, 0.44), Color(0.72, 0.70, 0.66)]],
 	"midcentury_stucco": [
-		[Color(0.84, 0.89, 0.86), Color(0.92, 0.85, 0.82), Color(0.84, 0.87, 0.91), Color(0.93, 0.91, 0.84),
-		 Color(0.88, 0.88, 0.86), Color(0.90, 0.87, 0.78), Color(0.80, 0.84, 0.82), Color(0.95, 0.94, 0.91)],
-		[Color(0.97, 0.97, 0.95), Color(0.80, 0.80, 0.78)],
+		[Color(0.80, 0.85, 0.80), Color(0.88, 0.80, 0.76), Color(0.80, 0.83, 0.87), Color(0.90, 0.88, 0.80),
+		 Color(0.74, 0.74, 0.72), Color(0.84, 0.80, 0.70), Color(0.68, 0.72, 0.70), Color(0.93, 0.92, 0.89)],
+		[Color(0.96, 0.96, 0.94), Color(0.55, 0.55, 0.53), Color(0.40, 0.33, 0.27)],
 		[Color(0.95, 0.95, 0.93), Color(0.58, 0.60, 0.62), Color(0.45, 0.36, 0.28)]],
 	"edwardian_wood": [
-		[Color(0.90, 0.89, 0.85), Color(0.74, 0.78, 0.80), Color(0.78, 0.80, 0.72), Color(0.90, 0.86, 0.76),
-		 Color(0.70, 0.72, 0.74), Color(0.86, 0.82, 0.78)],
+		[Color(0.88, 0.87, 0.82), Color(0.70, 0.74, 0.76), Color(0.74, 0.76, 0.66), Color(0.86, 0.80, 0.68),
+		 Color(0.62, 0.64, 0.66), Color(0.80, 0.74, 0.70)],
 		[Color(0.96, 0.95, 0.92), Color(0.30, 0.32, 0.34)],
 		[Color(0.35, 0.25, 0.20), Color(0.95, 0.94, 0.90), Color(0.24, 0.30, 0.36)]],
 	"downtown_brick": [
-		[Color(0.55, 0.30, 0.22), Color(0.62, 0.38, 0.28), Color(0.50, 0.33, 0.27), Color(0.66, 0.46, 0.34)],
-		[Color(0.86, 0.82, 0.72), Color(0.80, 0.76, 0.68)],
-		[Color(0.20, 0.20, 0.20)]],
+		[Color(0.42, 0.33, 0.29), Color(0.48, 0.38, 0.33), Color(0.38, 0.32, 0.30), Color(0.45, 0.40, 0.36)],
+		[Color(0.66, 0.64, 0.60), Color(0.60, 0.58, 0.55)],
+		[Color(0.16, 0.16, 0.16)]],
 	"downtown_stone": [
-		[Color(0.82, 0.78, 0.70), Color(0.76, 0.74, 0.70), Color(0.86, 0.83, 0.76), Color(0.70, 0.67, 0.62)],
-		[Color(0.90, 0.88, 0.82), Color(0.66, 0.63, 0.58)],
-		[Color(0.18, 0.18, 0.18)]],
+		[Color(0.48, 0.46, 0.43), Color(0.42, 0.41, 0.40), Color(0.50, 0.48, 0.45), Color(0.36, 0.36, 0.37)],
+		[Color(0.74, 0.72, 0.68), Color(0.34, 0.34, 0.34)],
+		[Color(0.14, 0.14, 0.14)]],
 	"downtown_terracotta": [
-		[Color(0.90, 0.88, 0.82), Color(0.88, 0.84, 0.74), Color(0.92, 0.91, 0.87)],
-		[Color(0.95, 0.94, 0.90)],
-		[Color(0.18, 0.18, 0.18)]],
+		[Color(0.78, 0.74, 0.67), Color(0.74, 0.70, 0.62), Color(0.80, 0.78, 0.72)],
+		[Color(0.62, 0.60, 0.56), Color(0.92, 0.90, 0.85)],
+		[Color(0.16, 0.16, 0.16)]],
 	"downtown_modern": [
-		[Color(0.32, 0.34, 0.37), Color(0.45, 0.42, 0.40), Color(0.60, 0.58, 0.55), Color(0.36, 0.40, 0.45),
-		 Color(0.70, 0.62, 0.58)],
-		[Color(0.55, 0.56, 0.58), Color(0.22, 0.23, 0.25)],
-		[Color(0.15, 0.16, 0.18)]],
+		[Color(0.26, 0.28, 0.31), Color(0.38, 0.37, 0.36), Color(0.52, 0.51, 0.49), Color(0.30, 0.33, 0.37),
+		 Color(0.60, 0.56, 0.53)],
+		[Color(0.50, 0.51, 0.53), Color(0.18, 0.19, 0.21)],
+		[Color(0.13, 0.14, 0.16)]],
 	"city": [
 		[Color(0.82, 0.86, 0.87), Color(0.91, 0.83, 0.75), Color(0.86, 0.88, 0.80), Color(0.92, 0.89, 0.78),
 		 Color(0.87, 0.80, 0.82), Color(0.92, 0.92, 0.90)],
@@ -105,9 +114,9 @@ const PALETTES := {
 		[Color(0.94, 0.93, 0.90), Color(0.45, 0.35, 0.27)]],
 }
 ## Glass: [modern curtain wall tints], [punched and residential windows].
-const CURTAIN_GLASS := [Color(0.28, 0.36, 0.42), Color(0.36, 0.40, 0.40), Color(0.24, 0.28, 0.34), Color(0.40, 0.46, 0.50)]
-const WINDOW_GLASS := Color(0.17, 0.21, 0.26)
-const WALL_JITTER := 0.05  # brightness spread between neighbors painted from the same color
+const CURTAIN_GLASS := [Color(0.20, 0.24, 0.27), Color(0.24, 0.26, 0.27), Color(0.17, 0.19, 0.22), Color(0.28, 0.31, 0.33)]
+const WINDOW_GLASS := Color(0.12, 0.13, 0.14)
+const WALL_JITTER := 0.07  # brightness spread between neighbors painted from the same color
 
 
 static func family(hood: Variant) -> String:
@@ -141,6 +150,7 @@ static func describe(b: Dictionary, frontage_m: float) -> Dictionary:
 	var d := {}
 	var height := float(b.get("height_m", 8.0))
 	d.family = family(b.get("hood"))
+	d.seed = rng.randi() % 100000
 	d.year_from_data = b.get("year_built") != null
 	var year: int = int(b.year_built) if d.year_from_data else DEFAULT_YEAR[d.family]
 	if not d.year_from_data and d.family == "downtown" and height >= DOWNTOWN_TALL_M:
@@ -154,12 +164,30 @@ static func describe(b: Dictionary, frontage_m: float) -> Dictionary:
 	_windows(d, year, height)
 	_bay(d, rng, frontage_m)
 	_palette(d, rng, use.contains("Hotel"))
+	_masonry(d)
 	return d
 
 
 ## A curtain-wall tower is glazed on every side; masonry blocks and houses keep blank lot-line walls.
 static func all_sides(d: Dictionary) -> bool:
 	return d.windows == "curtain"
+
+
+static func _apart(a: Color, b: Color) -> bool:
+	return absf(a.r - b.r) + absf(a.g - b.g) + absf(a.b - b.b) > TRIM_APART
+
+
+## Prewar downtown masonry: small deep-set windows in wide bays over a one- or two-floor base.
+static func _masonry(d: Dictionary) -> void:
+	d.base_floors = 0
+	if d.material not in ["brick", "stone", "terracotta"]:
+		return
+	d.base_floors = 2 if d.floors >= TALL_BASE_FLOORS else 1
+	if d.windows == "punched":
+		d.win_w = MASONRY_WINDOW[0]
+		d.win_h = minf(MASONRY_WINDOW[1], d.floor_h - 1.2)
+		d.sill_h = MASONRY_WINDOW[2]
+		d.pitch = MASONRY_WINDOW[3]
 
 
 static func _cornice(d: Dictionary, rng: RandomNumberGenerator, year: int, height: float) -> void:
@@ -301,6 +329,14 @@ static func _palette(d: Dictionary, rng: RandomNumberGenerator, hotel: bool) -> 
 	var base: Color = p[0][rng.randi() % p[0].size()]
 	var v := 1.0 + WALL_JITTER * (rng.randf() * 2.0 - 1.0)
 	d.wall = Color(clampf(base.r * v, 0, 1), clampf(base.g * v, 0, 1), clampf(base.b * v, 0, 1))
-	d.trim = p[1][rng.randi() % p[1].size()]
+	var pick := rng.randi()
+	d.trim = p[1][pick % p[1].size()]
+	for k in p[1].size():   # trim stands apart from its wall: the next listed trim that does
+		var t: Color = p[1][(pick + k) % p[1].size()]
+		if _apart(t, d.wall):
+			d.trim = t
+			break
+	if not _apart(d.trim, d.wall):
+		d.trim = (d.trim as Color).darkened(0.3)
 	d.accent = p[2][rng.randi() % p[2].size()]
 	d.glass = CURTAIN_GLASS[rng.randi() % CURTAIN_GLASS.size()] if d.windows == "curtain" else WINDOW_GLASS

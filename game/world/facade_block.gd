@@ -14,6 +14,8 @@ const NOT_A_STREET := ["footway", "path", "cycleway", "steps", "track", "bridlew
 var stats := {"buildings": 0, "focus": 0, "near_tris": 0, "far_tris": 0, "focus_near_tris": 0, "focus_far_tris": 0,
 	"focus_year_data": 0, "focus_stories_data": 0, "meshes": 0, "build_ms": 0}
 var descriptions := {}  # building id -> its facade description (for the review numbers)
+var fronts := PackedVector2Array()  # the middle of every street wall (for the sidewalk's building line)
+var garages: Array = []             # every dressed garage door, [end, end] (for driveway cuts)
 
 
 func build(list: Array, route: Route, hf: HeightField, detail_view_m: float) -> void:
@@ -44,6 +46,8 @@ func build(list: Array, route: Route, hf: HeightField, detail_view_m: float) -> 
 		var frontage := 0.0
 		for i in street:
 			frontage = maxf(frontage, pts[i].distance_to(pts[(i + 1) % pts.size()]))
+		for i in street:
+			fronts.append((pts[i] + pts[(i + 1) % pts.size()]) * 0.5)
 		var d := FacadeStyle.describe(b, frontage)
 		descriptions[str(b.id)] = d
 		if FacadeStyle.all_sides(d):
@@ -68,6 +72,7 @@ func build(list: Array, route: Route, hf: HeightField, detail_view_m: float) -> 
 			stats.focus_year_data += 1 if d.year_from_data else 0
 			stats.focus_stories_data += 1 if d.stories_from_data else 0
 	for key: Vector2i in tiles:
+		garages.append_array(tiles[key][0].garages)
 		_add_mesh(tiles[key][0], 0.0, detail_view_m, "Near_%d_%d" % [key.x, key.y])
 		_add_mesh(tiles[key][1], detail_view_m, 0.0, "Far_%d_%d" % [key.x, key.y])
 		stats.near_tris += tiles[key][0].triangle_count()

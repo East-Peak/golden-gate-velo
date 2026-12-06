@@ -15,7 +15,9 @@ extends RefCounted
 ##   CUSTOM0  smooth normal for the outline hull; w = 1 keeps details out of the outline
 ##   CUSTOM1  (ground_h, floor_h, top of the last floor, style)
 ##   CUSTOM2  (window width as a share of the column, window height, sill height, column width)
-##   CUSTOM3  (trim rgb packed, glass rgb packed, material, 0)
+##   CUSTOM3  (trim rgb packed, glass rgb packed, material, top of the masonry base above the facade base or 0)
+##
+## `garages` collects every dressed garage door as [end, end] in the plane, for driveway cuts.
 
 const PARAPET_M := 0.45
 const ROOF_COLOR := Color(0.47, 0.46, 0.45)
@@ -27,6 +29,11 @@ const MATERIAL_CODE := {"stucco": 0.0, "wood": 1.0, "brick": 2.0, "stone": 3.0, 
 const STYLE := {"plain": 0.0, "double_hung": 1.0, "picture": 2.0, "punched": 3.0, "ribbon": 4.0, "curtain": 5.0,
 	"garage": 6.0, "entry": 7.0, "storefront": 8.0, "lobby": 9.0, "tile": 10.0}
 const OPENING_COLOR := {"storefront": Color(0.16, 0.17, 0.18), "lobby": Color(0.20, 0.21, 0.22)}
+const PIER_W := 0.55            # a pier between the modules of a long wall
+const PIER_DEPTH := 0.14
+const MODULE_TONE := 0.04       # modules of a long wall differ in tone by up to this share
+
+var garages: Array = []
 
 var verts := PackedVector3Array()
 var normals := PackedVector3Array()
@@ -55,7 +62,8 @@ func add(pts: PackedVector2Array, height: float, base_y: float, skirt: float, st
 		c += p
 	c /= pts.size()
 	_center = Vector3(c.x, height * 0.5, c.y)
-	_p3 = Vector4(_pack(d.trim), _pack(d.glass), MATERIAL_CODE.get(d.material, 0.0), 0.0)
+	var base_top: float = d.ground_h + (int(d.base_floors) - 1) * d.floor_h if int(d.base_floors) > 0 else 0.0
+	_p3 = Vector4(_pack(d.trim), _pack(d.glass), MATERIAL_CODE.get(d.material, 0.0), base_top)
 	var plain := (d.wall as Color) * 0.97
 	for i in pts.size():
 		var a := pts[i]
@@ -107,7 +115,15 @@ func _street_wall(a: Vector2, b: Vector2, n: Vector2, height: float, skirt: floa
 	if not detail:
 		_quad_on(a, b, n, 0.0, len, -skirt, height, 0.0, wall, false, wb, pitch)
 		return
-	_quad_on(a, b, n, 0.0, len, ground_top, height, 0.0, wall, false, wb, pitch)
+	var modules: Array = plan.modules
+	for k in modules.size():
+		var m: Dictionary = modules[k]
+		var tone := 1.0 + MODULE_TONE * (fmod(float(d.seed) * 0.37 + k * 0.61, 1.0) * 2.0 - 1.0) if modules.size() > 1 else 1.0
+		_style(d.windows, d, d.win_w / float(m.pitch), m.pitch)
+		_quad_on(a, b, n, m.u0, m.u1, ground_top, height, 0.0, wall * tone, false, wb, m.pitch, m.u0)
+	_style(d.windows, d, d.win_w / pitch, pitch)
+	for u: float in plan.piers:
+		_pier(a, t, n, u, wb, height - float(d.cornice_h) * 0.5, d)
 	var cursor := 0.0
 	for o: Dictionary in plan.openings:
 		_quad_on(a, b, n, cursor, o.u0, -skirt, ground_top, 0.0, wall, false, wb, pitch)
@@ -117,6 +133,8 @@ func _street_wall(a: Vector2, b: Vector2, n: Vector2, height: float, skirt: floa
 		_quad_on(a, b, n, o.u0, o.u1, yt, ground_top, 0.0, wall, false, wb, pitch)
 		_quad_on(a, b, n, o.u0, o.u1, -skirt, yb, 0.0, wall, false, wb, pitch)
 		_recess(a, t, n, o, yb, yt, wb, d)
+		if o.kind == "garage":
+			garages.append([a + t * float(o.u0), a + t * float(o.u1)])
 		_style(d.windows, d, d.win_w / pitch, pitch)
 		cursor = o.u1
 	_quad_on(a, b, n, cursor, len, -skirt, ground_top, 0.0, wall, false, wb, pitch)
@@ -234,14 +252,30 @@ func _roof(pts: PackedVector2Array, height: float, d: Dictionary) -> void:
 		_quad(_v(a, height), _v(b, height), _v(b, low), _v(a, low), Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, inner, -n, false)
 
 
-## A wall-plane quad on edge a->b between u0..u1 along it and y0..y1, pushed out by `out` meters.
-func _quad_on(a: Vector2, b: Vector2, n: Vector2, u0: float, u1: float, y0: float, y1: float, out: float, color: Color, detail: bool, wb: float, pitch: float = 1.0) -> void:
+## A wall-plane quad on edge a->b between u0..u1 along it and y0..y1, pushed out by `out` meters; its
+## window columns count from `origin` along the wall.
+func _quad_on(a: Vector2, b: Vector2, n: Vector2, u0: float, u1: float, y0: float, y1: float, out: float, color: Color, detail: bool, wb: float, pitch: float = 1.0, origin: float = 0.0) -> void:
 	if u1 - u0 < 0.01 or y1 - y0 < 0.01:
 		return
 	var t := (b - a).normalized()
 	var p := a + t * u0 + n * out
 	var q := a + t * u1 + n * out
-	_quad(_v(p, y1), _v(p, y0), _v(q, y0), _v(q, y1), Vector2(u0 / pitch, y1 - wb), Vector2(u0 / pitch, y0 - wb), Vector2(u1 / pitch, y0 - wb), Vector2(u1 / pitch, y1 - wb), color, n, detail)
+	var c0u := (u0 - origin) / pitch
+	var c1u := (u1 - origin) / pitch
+	_quad(_v(p, y1), _v(p, y0), _v(q, y0), _v(q, y1), Vector2(c0u, y1 - wb), Vector2(c0u, y0 - wb), Vector2(c1u, y0 - wb), Vector2(c1u, y1 - wb), color, n, detail)
+
+
+## A shallow pier (pilaster) at u along the wall, from the facade base to y1: front and two sides.
+func _pier(a: Vector2, t: Vector2, n: Vector2, u: float, wb: float, y1: float, d: Dictionary) -> void:
+	_style("plain", d, 0.0)
+	var color: Color = (d.wall as Color).lerp(d.trim, 0.35)
+	var p0 := a + t * (u - PIER_W * 0.5)
+	var p1 := a + t * (u + PIER_W * 0.5)
+	var o0 := p0 + n * PIER_DEPTH
+	var o1 := p1 + n * PIER_DEPTH
+	_quad(_v(o0, y1), _v(o0, wb), _v(o1, wb), _v(o1, y1), Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, color, n, true)
+	_quad(_v(p0, y1), _v(p0, wb), _v(o0, wb), _v(o0, y1), Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, color * 0.88, -t, true)
+	_quad(_v(p1, y1), _v(o1, y1), _v(o1, wb), _v(p1, wb), Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, color * 0.88, t, true)
 
 
 func _poly_h(ring: Array, y: float, color: Color, up: float) -> void:

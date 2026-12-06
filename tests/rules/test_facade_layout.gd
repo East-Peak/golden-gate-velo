@@ -63,3 +63,43 @@ func test_window_columns_divide_the_wall_evenly() -> void:
 func test_a_curtain_wall_has_no_bays() -> void:
 	var d := _d({"hood": "Financial District South", "year_built": 1985, "height_m": 120.0, "stories": 30, "use": "Commercial Office", "units": 0})
 	assert_eq(FacadeLayout.plan(40.0, d).bays.size(), 0)
+
+
+func _shop() -> Dictionary:
+	return _d({"hood": "Marina", "year_built": null, "height_m": 10.1, "stories": null, "use": "Commercial Retail", "units": 0, "frontage": 86.0})
+
+
+func test_a_long_wall_is_broken_into_modules_with_piers_between() -> void:
+	var p := FacadeLayout.plan(86.0, _shop())
+	assert_gt(p.modules.size(), 4)
+	assert_eq(p.piers.size(), p.modules.size() - 1)
+	var widths := {}
+	for m: Dictionary in p.modules:
+		assert_between(m.u1 - m.u0, 5.0, 16.0)
+		widths[snappedf(m.u1 - m.u0, 0.1)] = true
+	assert_gt(widths.size(), 1, "the rhythm changes along the wall")
+
+
+func test_a_long_storefront_wall_varies_its_storefronts_and_has_entries() -> void:
+	var p := FacadeLayout.plan(86.0, _shop())
+	var fronts := {}
+	for o: Dictionary in p.openings:
+		if o.kind == "storefront":
+			fronts[snappedf(o.u1 - o.u0, 0.1)] = true
+	assert_gt(fronts.size(), 2)
+	assert_gt(_kinds(p).count("entry"), 0)
+
+
+func test_a_short_wall_is_one_module_without_piers() -> void:
+	var p := FacadeLayout.plan(12.0, _shop())
+	assert_eq(p.modules.size(), 1)
+	assert_eq(p.piers.size(), 0)
+
+
+func test_modules_vary_their_window_rhythm_a_little() -> void:
+	var p := FacadeLayout.plan(86.0, _shop())
+	var pitches := {}
+	for m: Dictionary in p.modules:
+		pitches[snappedf(m.pitch, 0.01)] = true
+		assert_between(m.pitch, 0.8 * float(_shop().pitch), 1.25 * float(_shop().pitch))
+	assert_gt(pitches.size(), 1)

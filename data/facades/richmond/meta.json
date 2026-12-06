@@ -63,6 +63,12 @@
    "fetched": "2026-12-06"
   },
   {
+   "name": "DataSF Street Tree List (tkzw-k3nq)",
+   "license": "PDDL 1.0",
+   "credit": "San Francisco Public Works",
+   "fetched": "2026-12-06"
+  },
+  {
    "name": "USGS 3DEP elevation (ImageServer)",
    "license": "public domain",
    "credit": "U.S. Geological Survey",
