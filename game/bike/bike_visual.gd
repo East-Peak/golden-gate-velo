@@ -89,7 +89,7 @@ func pose(state: BikeState, pedaling: bool, sprinting: bool, grade: float, dt: f
 	for side in ["l", "r"]:  # level in the frame, then tilted with the clipped-in foot's ankling
 		var toe := deg_to_rad(rider.body.toe_down_deg(side))
 		_spin("pedal_" + side, Basis(Vector3.RIGHT, _visual_crank) * Basis(Vector3.RIGHT, -toe) * _pedal_lay[side])
-	rider.pose(contacts())
+	rider.pose(contacts(), dt == 0.0)
 
 
 ## Where the rider touches the bike, in this node's space: pedal_l/r (spindle centers, oriented

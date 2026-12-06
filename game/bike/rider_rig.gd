@@ -1,10 +1,16 @@
 class_name RiderRig
 extends Node3D
-## The rider: a rigged character (game/rider/assets/rider.glb, see data/SOURCES.md) in kit, posed
-## every tick by RiderBody from the bike's contact points. This node only moves bones: it sets the
-## trunk, neck and head rotations and the pelvis position directly, places the ankle, wrist and
-## pole targets for a TwoBoneIK3D (legs and arms), and hands foot and hand rotations to a
-## LimbAligner that runs after the IK. Rig space is the bike visual's local space.
+## The rider: a rigged character (game/rider/assets/rider.glb, see data/SOURCES.md) in kit. The
+## body is simulated and solved by RiderBody on physics ticks, from the bike's contact points, and
+## the skeleton is drawn every rendered frame at the same moment between ticks as the physics-
+## interpolated bike parts, so feet and hands stay on the pedals and bars at any frame rate:
+## - the ankle, wrist and pole targets of a TwoBoneIK3D (legs and arms) are nodes placed on ticks,
+##   which physics interpolation carries between them (the IK reads them interpolated, and runs
+##   every frame);
+## - the trunk, neck and head rotations, the pelvis position, and the foot and hand rotations and
+##   finger curls a LimbAligner applies after the IK are set each frame from the last two solves
+##   blended at the interpolation fraction (PoseBlend).
+## Rig space is the bike visual's local space.
 
 const MODEL := preload("res://game/rider/assets/rider.glb")
 const KIT := {
@@ -15,8 +21,6 @@ const KIT := {
 }
 const SIDE_BONES := ["thigh", "calf", "foot", "ball", "clavicle", "upperarm", "lowerarm", "hand", "index_01", "pinky_01"]
 const TRUNK := ["pelvis", "spine_01", "spine_02", "spine_03", "clavicle_l", "clavicle_r", "neck_01", "Head"]
-## Fingers wrapped around the bars: curl per knuckle (degrees), base to tip.
-const FINGER_CURL := {"index": [45.0, 60.0, 40.0], "middle": [50.0, 62.0, 40.0], "ring": [55.0, 62.0, 40.0], "pinky": [60.0, 60.0, 40.0], "thumb": [15.0, 25.0, 20.0]}
 const LIMBS := [["thigh", "calf", "foot", "ankle", "knee_pole"], ["upperarm", "lowerarm", "hand", "wrist", "elbow_pole"]]
 
 var body: RiderBody
@@ -26,6 +30,9 @@ var _aligner: LimbAligner
 var _targets := {}  # target name -> Node3D in rig space
 var _to_rig: Transform3D  # skeleton space to rig space
 var _rest_rig := {}  # bone name -> rest global basis in rig space
+var _curl_axes := {}  # finger bone index -> [rest local rotation, curl axis in the bone's axes, finger, joint]
+var _solved := {}  # this tick's solve
+var _solved_before := {}  # the previous tick's
 
 
 func _init(fit: RiderFit, tuning: Tuning) -> void:
@@ -34,9 +41,6 @@ func _init(fit: RiderFit, tuning: Tuning) -> void:
 	_model.rotation.y = PI  # the model faces +z; the bike faces -z
 	add_child(_model)
 	_skeleton = _model.find_children("*", "Skeleton3D")[0]
-	# The IK runs once per pose() rather than every rendered frame: the pose only changes when the
-	# bike poses the rider, and every IK pass re-skins the mesh.
-	_skeleton.modifier_callback_mode_process = Skeleton3D.MODIFIER_CALLBACK_MODE_PROCESS_MANUAL
 	var rest := {}
 	_to_rig = _skeleton_to_rig()
 	for bone in _rest_bone_names():
@@ -51,7 +55,7 @@ func _init(fit: RiderFit, tuning: Tuning) -> void:
 	_lengthen_arms()
 	_dress()
 	_add_ik()
-	_curl_fingers()
+	_find_curl_axes()
 
 
 ## Steps the body's springs and returns the roll the bike should add under the rider.
@@ -59,9 +63,26 @@ func advance(state: BikeState, pedaling: bool, sprinting: bool, grade: float, cr
 	return body.advance(state, pedaling, sprinting, grade, crank, dt)
 
 
-## Poses the skeleton on the bike's contact points (see RiderBody.solve).
-func pose(contacts: Dictionary) -> void:
-	var out := body.solve(contacts)
+## Solves the body on this tick's contact points (see RiderBody.solve) and moves the IK targets;
+## the rest of the skeleton follows in _process. snap (after a teleport) drops the previous tick so
+## nothing is blended across the jump.
+func pose(contacts: Dictionary, snap: bool = false) -> void:
+	_solved_before = _solved if not snap else {}
+	_solved = body.solve(contacts)
+	for key in _targets:
+		_targets[key].position = _solved[key]
+		if snap:
+			_targets[key].reset_physics_interpolation()
+
+
+func _process(_delta: float) -> void:
+	if _solved.is_empty():
+		return
+	var f := Engine.get_physics_interpolation_fraction() if is_physics_interpolated_and_enabled() else 1.0
+	_apply(PoseBlend.blend(_solved_before, _solved, f))
+
+
+func _apply(out: Dictionary) -> void:
 	var turn := _to_rig.basis.orthonormalized()
 	var from_rig := turn.inverse()
 	var globals := {}
@@ -75,11 +96,12 @@ func pose(contacts: Dictionary) -> void:
 	var pelvis := _skeleton.find_bone("pelvis")
 	var root_rest := _skeleton.get_bone_global_rest(_skeleton.get_bone_parent(pelvis))
 	_skeleton.set_bone_pose_position(pelvis, root_rest.affine_inverse() * (_to_rig.affine_inverse() * (out.pelvis as Vector3)))
-	for key in _targets:
-		_targets[key].position = out[key]
 	for bone in ["foot_l", "foot_r", "hand_l", "hand_r"]:
 		_aligner.targets[_skeleton.find_bone(bone)] = from_rig * (out[bone] as Basis) * (_rest_rig[bone] as Basis)
-	_skeleton.advance(0.0)
+	for i: int in _curl_axes:
+		var c: Array = _curl_axes[i]
+		var curl: float = deg_to_rad((out.fingers[c[2]] as Vector3)[c[3]])
+		_aligner.fixed[i] = (c[0] as Quaternion) * Quaternion(c[1], curl)
 
 
 func _rest_bone_names() -> Array:
@@ -115,19 +137,18 @@ func _lengthen_arms() -> void:
 			_skeleton.set_bone_pose_position(i, _skeleton.get_bone_rest(i).origin * RiderBody.ARM_LENGTH_SCALE)
 
 
-## Bends each finger joint toward the palm about the axis across it (rest pose: palms down).
-func _curl_fingers() -> void:
+## The axis each finger joint bends about toward the palm (across the finger; rest pose: palms down).
+func _find_curl_axes() -> void:
 	for side in ["_l", "_r"]:
-		for finger in FINGER_CURL:
+		for finger in RiderBody.FINGERS:
 			for k in 3:
 				var i := _skeleton.find_bone("%s_%02d%s" % [finger, k + 1, side])
 				var rest := _skeleton.get_bone_global_rest(i)
 				var child := _skeleton.get_bone_global_rest(_skeleton.find_bone("%s_%02d%s" % [finger, k + 2, side] if k < 2 else "%s_04_leaf%s" % [finger, side]))
 				var along := (child.origin - rest.origin).normalized()
 				var axis := along.cross(Vector3.DOWN).normalized()
-				var local_axis := rest.basis.inverse() * axis
-				var curl := deg_to_rad(FINGER_CURL[finger][k])
-				_aligner.fixed[i] = _skeleton.get_bone_rest(i).basis.get_rotation_quaternion() * Quaternion(local_axis.normalized(), curl)
+				var local_axis := (rest.basis.inverse() * axis).normalized()
+				_curl_axes[i] = [_skeleton.get_bone_rest(i).basis.get_rotation_quaternion(), local_axis, finger, k]
 
 
 func _dress() -> void:

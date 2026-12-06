@@ -45,11 +45,25 @@ const RIDE_EFFORT := 0.4
 const CLIMB_EFFORT_PER_GRADE := 6.0
 ## Hand directions (wrist to knuckles) and palm normals for the right hand on each grip, fit axes.
 const HAND_FRAME := {
-	"hood": [Vector3(1.0, -0.35, -0.15), Vector3(0.0, -0.35, -1.0)],
+	"hood": [Vector3(1.0, -0.35, -0.15), Vector3(0.0, -0.75, -0.65)],
 	"drop": [Vector3(0.95, -0.3, -0.05), Vector3(0.1, 0.15, -1.0)],
 	"tops": [Vector3(0.85, -0.2, -0.45), Vector3(0.0, -1.0, 0.0)],
 	"tuck": [Vector3(0.9, 0.0, -0.4), Vector3(0.0, -1.0, 0.0)],
 }
+const FINGERS := ["index", "middle", "ring", "pinky", "thumb"]
+## Curl of each finger's three joints (degrees, base to tip; 0 is straight along the hand) on each
+## grip. Hoods: the hand drapes over the hood, index and middle fingers lie forward on the brake
+## blade, ring and little finger wrap under, the thumb wraps round the inside. Drops: palm in the
+## hook, index and middle reach forward to the blade, the others wrap the bar. Tops and tuck: an
+## even, relaxed overhand wrap.
+const FINGER_POSE := {
+	"hood": {"index": Vector3(55, 25, 15), "middle": Vector3(60, 30, 15), "ring": Vector3(75, 80, 50), "pinky": Vector3(75, 80, 50), "thumb": Vector3(45, 45, 30)},
+	"drop": {"index": Vector3(45, 40, 25), "middle": Vector3(50, 40, 25), "ring": Vector3(75, 80, 50), "pinky": Vector3(75, 75, 50), "thumb": Vector3(45, 40, 30)},
+	"tops": {"index": Vector3(50, 60, 40), "middle": Vector3(50, 60, 40), "ring": Vector3(52, 60, 40), "pinky": Vector3(55, 60, 40), "thumb": Vector3(25, 30, 20)},
+	"tuck": {"index": Vector3(50, 60, 40), "middle": Vector3(50, 60, 40), "ring": Vector3(52, 60, 40), "pinky": Vector3(55, 60, 40), "thumb": Vector3(25, 30, 20)},
+}
+const BRAKE_FINGERS := ["index", "middle"]
+const BRAKE_SQUEEZE := Vector3(20, 25, 15)  # added to the brake fingers' curl at full braking
 
 var scale: float
 var thigh: float
@@ -97,15 +111,16 @@ func _init(fit: RiderFit, tuning: Tuning, rest: Dictionary) -> void:
 	ankle_height = _rest.foot_l.y - _rest.shoe_sole.y
 	for name in SEATED_POSES + STANDING_POSES:
 		_poses[name] = fit.pose(name)
-		_weights[name] = Spring.new(1.0 if name == pose_name else 0.0, tuning.body_pose_settle_s)
+		_weights[name] = Spring.new(1.0 if name == pose_name else 0.0, 0.0)
 	for side in SIDES:
-		_knee_out[side] = Spring.new(0.0, tuning.body_lean_settle_s)
-		_down[side] = Spring.new(0.0, tuning.foot_down_settle_s)
-	_shift = Spring.new(0.0, tuning.body_lean_settle_s)
-	_head_yaw = Spring.new(0.0, tuning.body_lean_settle_s)
-	_head_roll = Spring.new(0.0, tuning.body_lean_settle_s)
-	_brake = Spring.new(0.0, tuning.body_lean_settle_s)
-	_effort = Spring.new(COAST_EFFORT, tuning.body_pose_settle_s)
+		_knee_out[side] = Spring.new(0.0, 0.0)
+		_down[side] = Spring.new(0.0, 0.0)
+	_shift = Spring.new(0.0, 0.0)
+	_head_yaw = Spring.new(0.0, 0.0)
+	_head_roll = Spring.new(0.0, 0.0)
+	_brake = Spring.new(0.0, 0.0)
+	_effort = Spring.new(COAST_EFFORT, 0.0)
+	_refresh_settle()
 
 
 ## The bike's roll under a standing rider: away from the driving foot, most when that pedal is
@@ -118,6 +133,7 @@ static func rock_angle(crank: float, amplitude: float) -> float:
 ## should add under the rider (rocking when standing, tilted onto the foot that is down).
 ## crank is the right crank angle as drawn. dt = 0 snaps (after a teleport).
 func advance(state: BikeState, pedaling: bool, sprinting: bool, grade: float, crank: float, dt: float) -> float:
+	_refresh_settle()
 	_crank = crank
 	var decel := (_prev_speed - state.speed) / dt if dt > 0.0 else 0.0
 	_prev_speed = state.speed
@@ -150,7 +166,8 @@ func advance(state: BikeState, pedaling: bool, sprinting: bool, grade: float, cr
 ## Targets for the skeleton from the bike's contact points (rig-space transforms): pedal_l/r,
 ## grip_<kind>_<side>, saddle (the sit point; basis is the frame's) and upright (the bottom bracket
 ## without any roll). Returns positions (pelvis, hip_l/r, shoulder_l/r, ankle_l/r, wrist_l/r,
-## knee_pole_l/r, elbow_pole_l/r), rotations (foot_l/r, hand_l/r) and bones {name: rotation}.
+## knee_pole_l/r, elbow_pole_l/r), rotations (foot_l/r, hand_l/r), bones {name: rotation} and
+## fingers {finger: per-joint curl in degrees}, the same for both hands.
 func solve(contacts: Dictionary) -> Dictionary:
 	var w := _normalized_weights()
 	_tuck = w.aero_tuck
@@ -166,6 +183,7 @@ func solve(contacts: Dictionary) -> Dictionary:
 	var saddle: Transform3D = contacts.saddle
 	var upright: Transform3D = contacts.upright
 	var sit := _fit.contact("saddle_sit")
+	var grip_share := {}
 	for name in w:
 		var p: Dictionary = _poses[name]
 		var k: float = w[name]
@@ -176,6 +194,7 @@ func solve(contacts: Dictionary) -> Dictionary:
 		flex += k * deg_to_rad(p.elbow_flexion_deg + _t.elbow_relax_deg)
 		gaze += k * deg_to_rad(90.0 - p.torso_deg - p.neck_ext_deg)
 		var kind := _fit.grip_kind(name)
+		grip_share[kind] = grip_share.get(kind, 0.0) + k
 		for side in SIDES:
 			var grip: Transform3D = contacts["grip_%s_%s" % [kind, side]]
 			grips[side] += k * grip.origin
@@ -203,7 +222,21 @@ func solve(contacts: Dictionary) -> Dictionary:
 	for side in SIDES:
 		_solve_leg(out, side, contacts["pedal_" + side], ground[side])
 		_solve_arm(out, side, wrists[side])
+	out.fingers = _fingers(grip_share)
 	return out
+
+
+## Settle times come from Tuning every step, so a slider or a reset reaches the live rider; each
+## spring keeps its value and velocity.
+func _refresh_settle() -> void:
+	for name in _weights:
+		_weights[name].settle_s = _t.body_pose_settle_s
+	_effort.settle_s = _t.body_pose_settle_s
+	for side in SIDES:
+		_knee_out[side].settle_s = _t.body_lean_settle_s
+		_down[side].settle_s = _t.foot_down_settle_s
+	for spring: Spring in [_shift, _head_yaw, _head_roll, _brake]:
+		spring.settle_s = _t.body_lean_settle_s
 
 
 func _choose(state: BikeState, pedaling: bool, sprinting: bool, grade: float) -> String:
@@ -356,6 +389,20 @@ func _standing_hip(upright: Transform3D) -> Vector3:
 	var knee := deg_to_rad(_t.stand_knee_bdc_deg)
 	var reach := sqrt(thigh * thigh + shank * shank - 2.0 * thigh * shank * cos(knee))
 	return Vector3(0.0, ankle_y + reach, upright.origin.z - _t.stand_hip_ahead_m)
+
+
+## Finger curls for the hands on the grips these weights hold, each eased through the pose springs,
+## with the index and middle fingers squeezing the brake blade under braking.
+func _fingers(grip_share: Dictionary) -> Dictionary:
+	var out := {}
+	for finger in FINGERS:
+		var c := Vector3.ZERO
+		for kind in grip_share:
+			c += grip_share[kind] * (FINGER_POSE[kind][finger] as Vector3)
+		if finger in BRAKE_FINGERS:
+			c += BRAKE_SQUEEZE * _brake.value
+		out[finger] = c
+	return out
 
 
 ## Astride the top tube in front of the saddle, the standing leg nearly straight.
