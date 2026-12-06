@@ -1,0 +1,296 @@
+extends GutTest
+## RiderBody against the real character's rest skeleton (Quaternius Universal Base Characters,
+## measured from game/rider/assets/rider.glb and turned to face -Z) on the fit file's bike.
+
+const DT := 1.0 / 60.0
+const BB_Y := 0.268
+
+var fit: RiderFit
+var t: Tuning
+var body: RiderBody
+
+
+func before_each() -> void:
+	fit = RiderFit.load_default()
+	t = Tuning.new()
+	body = RiderBody.new(fit, t, rest())
+
+
+## Rest joint positions in rig space (x right, y up, -z forward), unscaled.
+static func rest() -> Dictionary:
+	var left := {
+		"thigh": Vector3(-0.1143, 0.9712, 0.036), "calf": Vector3(-0.1143, 0.5424, 0.0361),
+		"foot": Vector3(-0.1143, 0.0865, 0.0875), "ball": Vector3(-0.1143, 0.0152, -0.0547),
+		"clavicle": Vector3(-0.031, 1.495, -0.033), "upperarm": Vector3(-0.212, 1.4555, 0.0654),
+		"lowerarm": Vector3(-0.463, 1.4555, 0.073), "hand": Vector3(-0.7065, 1.4555, 0.0654),
+		"index_01": Vector3(-0.824, 1.448, 0.025), "pinky_01": Vector3(-0.805, 1.449, 0.1),
+	}
+	var r := {
+		"pelvis": Vector3(0, 0.9491, 0.043), "spine_01": Vector3(0, 1.072, 0.0069),
+		"spine_02": Vector3(0, 1.178, -0.004), "spine_03": Vector3(0, 1.3109, -0.0069),
+		"neck_01": Vector3(0, 1.52, 0.041), "Head": Vector3(0, 1.5998, 0.0174),
+	}
+	for name in left:
+		r[name + "_l"] = left[name]
+		r[name + "_r"] = left[name] * Vector3(-1, 1, 1)
+	return r
+
+
+## Contact points of the fit's bike, as BikeVisual reports them: the bottom bracket at (0, BB_Y, 0),
+## the bars turned by bar radians about the head tube (positive is a right turn), the bike rolled by rock radians about the ground.
+func contacts(crank: float, bar: float = 0.0, rock: float = 0.0) -> Dictionary:
+	var roll := Basis(Vector3(0, 0, 1), -rock)
+	var bb := Vector3(0, BB_Y, 0)
+	var at := func(fit_xyz: Vector3) -> Vector3: return roll * (bb + RiderFit.fp(fit_xyz))
+	var head_bottom := RiderFit.fp(Vector3(0.4241, 0.413, 0)) + bb
+	var head_axis := (RiderFit.fp(Vector3(0.384, 0.544, 0)) + bb - head_bottom).normalized()
+	var steer := Basis(head_axis, -bar)
+	var c := {
+		"saddle": Transform3D(roll, at.call(Vector3(fit.contact("saddle_sit").x, fit.contact("saddle_sit").y, 0))),
+		"upright": Transform3D(Basis(), bb),
+	}
+	for side in [-1.0, 1.0]:
+		var key := "r" if side > 0.0 else "l"
+		var a := crank if side > 0.0 else crank + PI
+		var spindle := Vector3(-fit.crank_length * sin(a), -fit.crank_length * cos(a), side * RiderFit.ANKLE_HALF_SPACING)
+		c["pedal_" + key] = Transform3D(roll, at.call(spindle))
+		for kind in RiderBody.GRIP_KINDS:
+			var g := fit.contact({"hood": "hood_grip", "drop": "drop_grip", "tops": "tops_grip", "tuck": "tops_grip"}[kind])
+			var p := bb + RiderFit.fp(Vector3(g.x, g.y, side * RiderFit.HAND_HALF_WIDTH[kind]))
+			c["grip_%s_%s" % [kind, key]] = Transform3D(roll * steer, roll * (steer * (p - head_bottom) + head_bottom))
+	return c
+
+
+func state(speed: float, lean: float = 0.0, yaw_rate: float = 0.0) -> BikeState:
+	var s := BikeState.new()
+	s.speed = speed
+	s.lean = lean
+	s.yaw_rate = yaw_rate
+	return s
+
+
+## Runs the body for seconds at a steady input and returns the last solve.
+func ride(seconds: float, s: BikeState, pedaling: bool = true, sprinting: bool = false, grade: float = 0.0, crank: float = 0.0, bar: float = 0.0) -> Dictionary:
+	var out := {}
+	for i in int(seconds / DT):
+		var roll := body.advance(s, pedaling, sprinting, grade, crank, DT)
+		out = body.solve(contacts(crank, bar, roll))
+	return out
+
+
+func knee_deg(out: Dictionary, side: String) -> float:
+	var d: float = (out["hip_" + side] as Vector3).distance_to(out["ankle_" + side])
+	var cos_knee := (body.thigh * body.thigh + body.shank * body.shank - d * d) / (2.0 * body.thigh * body.shank)
+	return rad_to_deg(acos(clampf(cos_knee, -1.0, 1.0)))
+
+
+func torso_deg(out: Dictionary) -> float:
+	var hip: Vector3 = (out.hip_l + out.hip_r) * 0.5
+	var sh: Vector3 = (out.shoulder_l + out.shoulder_r) * 0.5
+	return rad_to_deg(atan2(sh.y - hip.y, hip.z - sh.z))
+
+
+func test_the_character_is_scaled_to_the_fit_legs() -> void:
+	assert_almost_eq(body.thigh + body.shank, fit.thigh + fit.shank, 0.002)
+	assert_between(body.scale, 0.95, 1.05)
+
+
+func test_hips_sit_on_the_saddle_where_the_fit_puts_them() -> void:
+	var out := ride(2.0, state(9.0))
+	var hip: Vector3 = (out.hip_l + out.hip_r) * 0.5
+	var want := Vector3(0, BB_Y, 0) + RiderFit.fp(Vector3(fit.pose("hoods_cruise").hip.x, fit.pose("hoods_cruise").hip.y, 0))
+	assert_almost_eq(hip, want, Vector3.ONE * 0.005)
+
+
+func test_knee_is_open_but_never_locked_at_the_bottom_of_the_stroke() -> void:
+	var out := ride(2.0, state(9.0), true, false, 0.0, 0.0)
+	assert_between(knee_deg(out, "r"), 140.0, 150.0, "right pedal at the bottom")
+	out = ride(1.0, state(9.0), true, false, 0.0, PI)
+	assert_between(knee_deg(out, "l"), 140.0, 150.0, "left pedal at the bottom")
+
+
+func test_knee_is_not_over_bent_at_the_top_and_every_crank_angle_is_reachable() -> void:
+	ride(2.0, state(9.0))
+	for i in 24:
+		var crank := i * TAU / 24.0
+		body.advance(state(9.0), true, false, 0.0, crank, DT)
+		var out := body.solve(contacts(crank))
+		for side in ["l", "r"]:
+			assert_between(knee_deg(out, side), 65.0, 152.0, "crank step %d %s" % [i, side])
+
+
+func test_toe_points_down_at_the_bottom_and_up_at_the_top() -> void:
+	var out := ride(1.0, state(9.0), true, false, 0.0, 0.0)
+	var toe_bottom: Vector3 = out.foot_r * Vector3(0, 0, -1)
+	var toe_top: Vector3 = out.foot_l * Vector3(0, 0, -1)
+	assert_almost_eq(rad_to_deg(asin(-toe_bottom.y)), 15.0, 1.0)
+	assert_almost_eq(rad_to_deg(asin(-toe_top.y)), -5.0, 1.0)
+
+
+func test_hands_reach_the_bars_with_bent_elbows() -> void:
+	for pose_input in [[9.0, true, false, 0.0], [12.0, false, false, -0.06], [6.0, true, false, 0.07]]:
+		var out := ride(2.0, state(pose_input[0]), pose_input[1], pose_input[2], pose_input[3])
+		for side in ["l", "r"]:
+			var reach: float = (out["shoulder_" + side] as Vector3).distance_to(out["wrist_" + side])
+			assert_lt(reach, (body.upper_arm + body.forearm) * 0.995, "%s %s never locked" % [body.pose_name, side])
+			assert_gt(reach, (body.upper_arm + body.forearm) * 0.8, "%s %s not crumpled" % [body.pose_name, side])
+
+
+func test_a_racer_back_flatter_in_the_drops_and_flattest_in_a_tuck() -> void:
+	var hoods := torso_deg(ride(3.0, state(9.0)))
+	var tops := torso_deg(ride(3.0, state(6.0), true, false, 0.07))
+	var tuck := torso_deg(ride(3.0, state(16.0), false, false, -0.06))
+	assert_between(hoods, 28.0, 48.0, "hoods")
+	assert_gt(tops, hoods, "seated climbing sits up")
+	assert_lt(tuck, hoods - 5.0, "tuck is low")
+
+
+func test_pose_choice_stands_for_sprints_and_steep_climbs() -> void:
+	ride(0.1, state(12.0), true, true)
+	assert_eq(body.pose_name, "sprint_standing")
+	ride(0.1, state(4.0), true, false, t.stand_grade + 0.01)
+	assert_eq(body.pose_name, "out_of_saddle_climb")
+	ride(0.1, state(9.0))
+	assert_eq(body.pose_name, "hoods_cruise")
+
+
+func test_pose_changes_ease_in_and_never_snap() -> void:
+	var a := ride(2.0, state(9.0))
+	var b := ride(DT, state(12.0), true, true)
+	var hip_a: Vector3 = (a.hip_l + a.hip_r) * 0.5
+	var hip_b: Vector3 = (b.hip_l + b.hip_r) * 0.5
+	assert_lt(hip_a.distance_to(hip_b), 0.01, "one frame into a sprint the hips have barely moved")
+	var c := ride(2.0, state(12.0), true, true)
+	assert_gt(hip_a.distance_to((c.hip_l + c.hip_r) * 0.5), 0.1, "and later they are out of the saddle")
+
+
+func test_bike_rocks_under_a_standing_rider_in_time_with_the_stroke() -> void:
+	assert_almost_eq(RiderBody.rock_angle(0.0, 0.2), 0.0, 0.0001, "pedals vertical: bike upright")
+	assert_almost_eq(RiderBody.rock_angle(1.5 * PI, 0.2), -0.2, 0.0001, "right foot driving: bike leans left")
+	assert_almost_eq(RiderBody.rock_angle(0.5 * PI, 0.2), 0.2, 0.0001, "left foot driving: bike leans right")
+	ride(3.0, state(12.0), true, true)
+	var roll := body.advance(state(12.0), true, true, 0.0, 1.5 * PI, DT)
+	assert_almost_eq(roll, -deg_to_rad(t.sprint_rock_deg), 0.01)
+	ride(3.0, state(9.0))
+	assert_almost_eq(body.advance(state(9.0), true, false, 0.0, 1.5 * PI, DT), 0.0, 0.002, "seated: no rock")
+
+
+func test_standing_rider_stays_upright_while_the_bike_rocks() -> void:
+	var out := ride(3.0, state(12.0), true, true, 0.0, 1.5 * PI)
+	var roll := body.advance(state(12.0), true, true, 0.0, 1.5 * PI, DT)
+	out = body.solve(contacts(1.5 * PI, 0.0, roll))
+	var hip: Vector3 = (out.hip_l + out.hip_r) * 0.5
+	var saddle_x: float = contacts(1.5 * PI, 0.0, roll).saddle.origin.x
+	assert_lt(absf(hip.x), absf(saddle_x) * 0.5, "hips stay near the middle while the saddle swings out")
+
+
+func test_inside_knee_comes_out_more_the_harder_the_turn() -> void:
+	var opening := func(lean: float, side: String) -> float:
+		var out := ride(1.5, state(10.0, lean, lean * 1.5), false)
+		var hip: Vector3 = out["hip_" + side]
+		var pole: Vector3 = out["knee_pole_" + side]
+		return (pole.x - hip.x) * (1.0 if side == "r" else -1.0)
+	var upright: float = opening.call(0.0, "r")
+	var mild: float = opening.call(0.15, "r")
+	var hard: float = opening.call(0.5, "r")
+	assert_gt(mild, upright + 0.02, "a little lean opens the inside knee")
+	assert_gt(hard, mild + 0.05, "a hard lean opens it much more")
+	assert_almost_eq(opening.call(0.5, "l"), opening.call(0.0, "l"), 0.02, "the outside knee stays in")
+	assert_gt(opening.call(-0.5, "l"), mild, "turning left opens the left knee")
+
+
+func test_knee_out_eases_through_a_flick_without_popping() -> void:
+	ride(1.5, state(10.0, -0.45, -0.7), false)
+	var last := body.solve(contacts(0.0))
+	var worst := 0.0
+	for i in 90:
+		var lean := lerpf(-0.45, 0.45, clampf(i / 20.0, 0.0, 1.0))
+		var roll := body.advance(state(10.0, lean, lean * 1.5), false, false, 0.0, 0.0, DT)
+		var out := body.solve(contacts(0.0, 0.0, roll))
+		for key in ["knee_pole_l", "knee_pole_r", "ankle_l", "wrist_r", "pelvis"]:
+			worst = maxf(worst, (out[key] as Vector3).distance_to(last[key]))
+		last = out
+	assert_lt(worst, 0.03, "no target jumps more than 3 cm in a frame")
+
+
+func test_head_turns_into_the_corner_and_stays_more_level_than_the_bike() -> void:
+	var out := ride(1.5, state(10.0, 0.4, 0.6), false)
+	var face: Vector3 = out.bones.Head * Vector3(0, 0, -1)
+	assert_gt(face.x, 0.05, "looking right into a right-hand corner")
+	var right: Vector3 = out.bones.Head * Vector3.RIGHT
+	assert_gt(right.y, 0.1, "head rolls back against the lean, toward level")
+	assert_lt(right.y, sin(0.4), "but not past level")
+
+
+func test_eyes_look_up_the_road_whatever_the_back_does() -> void:
+	for pose_input in [[9.0, true, false], [16.0, false, false], [12.0, true, true]]:
+		var out := ride(2.0, state(pose_input[0]), pose_input[1], pose_input[2])
+		var face: Vector3 = out.bones.Head * Vector3(0, 0, -1)
+		var below_deg := rad_to_deg(asin(-face.y))
+		assert_between(below_deg, 0.0, 25.0, "%s: eyes up the road" % body.pose_name)
+
+
+func test_hands_follow_the_bars_as_they_turn() -> void:
+	var straight := ride(1.0, state(3.0), true, false, 0.0, 0.0, 0.0)
+	var turned := ride(1.0, state(3.0), true, false, 0.0, 0.0, 0.3)
+	assert_gt((turned.wrist_r as Vector3).z, (straight.wrist_r as Vector3).z + 0.03, "right hand comes back in a right turn")
+	assert_lt((turned.wrist_l as Vector3).z, (straight.wrist_l as Vector3).z - 0.03, "left hand goes forward")
+
+
+func test_hard_braking_puts_the_weight_back() -> void:
+	var cruise := ride(1.0, state(12.0), false)
+	var out := {}
+	var s := state(12.0)
+	for i in 30:
+		s.speed -= t.brake_full_decel_ms2 * DT
+		body.advance(s, false, false, 0.0, 0.0, DT)
+		out = body.solve(contacts(0.0))
+	assert_gt((out.pelvis as Vector3).z, (cruise.pelvis as Vector3).z + 0.02, "hips slide back")
+
+
+func test_breathing_is_bigger_when_working_hard() -> void:
+	var swing := func(sprinting: bool, pedaling: bool) -> float:
+		ride(2.0, state(10.0), pedaling, sprinting)
+		var lo := INF
+		var hi := -INF
+		for i in 240:
+			body.advance(state(10.0), pedaling, sprinting, 0.0, 0.0, DT)
+			var out := body.solve(contacts(0.0))
+			var chest: Vector3 = out.bones.spine_03 * Vector3.UP
+			var angle := atan2(-chest.z, chest.y)
+			lo = minf(lo, angle)
+			hi = maxf(hi, angle)
+		return hi - lo
+	var easy: float = swing.call(false, false)
+	var hard: float = swing.call(true, true)
+	assert_gt(easy, deg_to_rad(0.5), "a little breathing when coasting")
+	assert_gt(hard, easy * 2.0, "much more in a sprint")
+
+
+func test_stopped_rider_puts_the_left_foot_on_the_ground() -> void:
+	ride(1.0, state(5.0))
+	var first := ride(DT, state(0.0), false)
+	assert_gt((first.ankle_l as Vector3).y, 0.2, "the foot does not teleport down")
+	var out := ride(2.0, state(0.0), false, false, 0.0, RiderBody.READY_CRANK)
+	assert_true(body.feet_down)
+	assert_almost_eq((out.ankle_l as Vector3).y, body.ankle_height, 0.01, "left foot on the ground")
+	assert_lt((out.ankle_l as Vector3).x, -0.18, "beside the bike")
+	var pedal: Vector3 = contacts(RiderBody.READY_CRANK).pedal_r.origin
+	assert_lt((out.ankle_r as Vector3).distance_to(pedal), 0.2, "right foot stays on its pedal")
+	assert_lt(body.thigh + body.shank, (out.hip_l as Vector3).distance_to(out.ankle_l) + 0.08, "standing leg nearly straight")
+	assert_gt(body.thigh + body.shank, (out.hip_l as Vector3).distance_to(out.ankle_l), "but reachable")
+
+
+func test_walking_backward_both_feet_down_and_alternating() -> void:
+	ride(1.0, state(0.0), false)
+	var out := ride(1.0, state(-0.8), false)
+	assert_true(body.walking)
+	var z_gap := []
+	for i in 120:
+		body.advance(state(-0.8), false, false, 0.0, 0.0, DT)
+		out = body.solve(contacts(0.0))
+		assert_lt((out.ankle_l as Vector3).y, body.ankle_height + t.walk_step_height_m + 0.01)
+		assert_lt((out.ankle_r as Vector3).y, body.ankle_height + t.walk_step_height_m + 0.01)
+		z_gap.append((out.ankle_l as Vector3).z - (out.ankle_r as Vector3).z)
+	assert_gt(z_gap.max(), 0.15, "left foot leads at times")
+	assert_lt(z_gap.min(), -0.15, "right foot leads at others")

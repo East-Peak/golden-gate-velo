@@ -22,3 +22,12 @@ raw responses are cached (gitignored) in `tools/ingest/cache/`.
   route data are published, that database must be offered under ODbL. A game that merely displays a rendering
   ("produced work") needs the attribution but not share-alike for the game itself. Keep the OSM-derived files in `data/`,
   separate from code and art, so the share-alike boundary stays clean. Revisit before any public release.
+
+## Assets
+
+| File | Title | Author | URL | License | Date | Changes |
+|---|---|---|---|---|---|---|
+| `game/rider/assets/rider.glb` | Universal Base Characters, Standard (free) pack: `Superhero_Male_FullBody.gltf` | Quaternius | https://quaternius.com/packs/universalbasecharacters.html (downloaded from https://quaternius.itch.io/universal-base-characters) | CC0 1.0 (pack page and `License_Standard.txt` in the zip) | 2026-12-05 | Built by `tools/rider/build_rider_glb.py` (Blender 5.3): eyes, eyebrows, textures, UVs and vertex colors dropped; arms, chest and neck slimmed; hem lines cut and the body split into kit material slots (jersey, bibs, skin, sock, shoe, glove); toes smoothed into a shoe; a shrink-wrapped helmet and wraparound glasses added, skinned to the head; normals welded smooth |
+
+The free Standard pack has only the Superhero proportions; the Regular proportions are in the paid Source pack. Same
+skeleton, so a Regular body would drop in by rerunning the build script on it.

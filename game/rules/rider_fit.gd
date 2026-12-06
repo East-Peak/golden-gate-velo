@@ -88,19 +88,30 @@ func diameter(part: String) -> float:
 	return base * scale
 
 
-## Pose parameters: {hip, torso_deg, wrist, grip, elbow_hint, neck_ext_deg, hand_half_width}.
+## Fit coordinates (x forward, y up, z right) to Godot rig-local (right = +X, forward = -Z).
+static func fp(v: Vector3) -> Vector3:
+	return Vector3(v.z, v.y, -v.x)
+
+
+## Which part of the bars a pose holds: hood, drop or tops ("tuck" is the tops by the stem).
+func grip_kind(name: String) -> String:
+	if name == "aero_tuck":
+		return "tuck"
+	for kind in ["drop", "tops", "hood"]:
+		if String(raw.poses[name].grip).begins_with(kind):
+			return kind
+	return "hood"
+
+
+## Pose parameters: {hip, torso_deg, wrist, grip, elbow_hint, neck_ext_deg, hand_half_width, elbow_flexion_deg}.
 func pose(name: String) -> Dictionary:
 	var p: Dictionary = raw.poses[name]
-	var grip_kind := "hood"
-	for kind in ["drop", "tops", "hood"]:
-		if String(p.grip).begins_with(kind):
-			grip_kind = kind
-			break
-	var grip_key: String = {"hood": "hood_grip", "drop": "drop_grip", "tops": "tops_grip"}[grip_kind]
+	var width_key := grip_kind(name)
+	var kind := "tops" if width_key == "tuck" else width_key
+	var grip_key: String = {"hood": "hood_grip", "drop": "drop_grip", "tops": "tops_grip"}[kind]
 	var wrist := _v2(p.wrist_xy)
 	var shoulder := _v2(p.shoulder_xy)
 	var elbow := _v2(p.elbow_xy)
-	var width_key := "tuck" if name == "aero_tuck" else grip_kind
 	var neck_ext := 25.0
 	var m := RegEx.create_from_string("(\\d+) deg").search(String(p.head_neck))
 	if m:
@@ -109,6 +120,7 @@ func pose(name: String) -> Dictionary:
 		"hip": _v2(p.hip_xy), "torso_deg": p.torso_deg_from_horizontal, "wrist": wrist,
 		"grip": contact(grip_key), "elbow_hint": elbow - (shoulder + wrist) * 0.5,
 		"neck_ext_deg": neck_ext, "hand_half_width": HAND_HALF_WIDTH[width_key],
+		"elbow_flexion_deg": float(p.elbow_flexion_deg),
 	}
 
 

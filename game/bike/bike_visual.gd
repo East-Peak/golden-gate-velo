@@ -3,7 +3,9 @@ extends Node3D
 ## A WorldTour road bike drawn from data/rider/fit.json, true size, with the rider on it. Local
 ## space: forward is -Z, up is +Y, the origin is on the ground midway between the wheels. All the
 ## geometry comes from the fit file (frame joints, tube sizes, wheels, cockpit); nothing is a
-## literal here except colors.
+## literal here except colors. The rider holds on through named contact points (pedal spindles,
+## grips, saddle), reported by contacts() in this node's space; the bike can rock under a standing
+## rider about its ground line (the _rock pivot).
 
 const FRAME := Color(0.17, 0.19, 0.23)
 const FRAME_ACCENT := Color(0.78, 0.12, 0.14)
@@ -20,6 +22,7 @@ const PEDAL_CRANK_RATE := 12.0
 var fit: RiderFit
 var rider: RiderRig
 var _tuning: Tuning
+var _rock: Node3D  # pivot on the ground line: the bike rolls here under the rider
 var _frame: Node3D  # the fit's bottom bracket origin, placed so wheels touch the ground
 var _steer: Node3D
 var _crank: Node3D
@@ -28,25 +31,27 @@ var _front_wheel: Node3D
 var _head_bottom: Vector3
 var _head_axis: Vector3
 var _visual_crank: float = 0.0
-var _pose_name := "hoods_cruise"
-var debug := {}  # review override: {pose, crank, lean}; empty in play
+var _markers := {}  # contact name -> Node3D on the bike part it belongs to
+var debug := {}  # review override of what the rider does: {speed, crank, lean}; empty in play
 
 
 func _init(fit_: RiderFit, tuning: Tuning) -> void:
 	fit = fit_
 	_tuning = tuning
 	var wheels: Dictionary = fit.raw.bike.wheels
+	_rock = Node3D.new()
+	add_child(_rock)
 	_frame = Node3D.new()
 	_frame.position = Vector3(0.0, wheels.bb_height_above_ground, _midpoint_z())
-	add_child(_frame)
-	_head_bottom = RiderRig.fp(Vector3(fit.joint("head_tube_bottom").x, fit.joint("head_tube_bottom").y, 0.0))
-	var top := RiderRig.fp(Vector3(fit.joint("head_tube_top").x, fit.joint("head_tube_top").y, 0.0))
+	_rock.add_child(_frame)
+	_head_bottom = RiderFit.fp(Vector3(fit.joint("head_tube_bottom").x, fit.joint("head_tube_bottom").y, 0.0))
+	var top := RiderFit.fp(Vector3(fit.joint("head_tube_top").x, fit.joint("head_tube_top").y, 0.0))
 	_head_axis = (top - _head_bottom).normalized()
 	_build_frame()
 	_build_cockpit_and_fork()
 	_build_drivetrain()
-	rider = RiderRig.new(fit)
-	rider.position = _frame.position
+	_add_markers()
+	rider = RiderRig.new(fit, tuning)
 	add_child(rider)
 	_add_contact_shadow()
 
@@ -56,20 +61,67 @@ func pose(state: BikeState, pedaling: bool, sprinting: bool, grade: float, dt: f
 	_rear_wheel.rotation.x = -state.wheel
 	_front_wheel.rotation.x = -state.wheel
 	var bar_angle := -state.steer * MAX_BAR_ANGLE / (1.0 + state.speed * 0.5)
-	var steer_basis := Basis(_head_axis, bar_angle)
-	_steer.transform = Transform3D(steer_basis, _head_bottom)
-	var lean := state.lean
-	_pose_name = RiderFit.choose_pose(_tuning, state.speed, sprinting, pedaling, grade, lean)
-	var target := state.crank if pedaling else RiderFit.coast_crank(_pose_name, lean, _visual_crank)
+	_steer.transform = Transform3D(Basis(_head_axis, bar_angle), _head_bottom)
+	var target := state.crank
 	if not debug.is_empty():
-		_pose_name = debug.pose
-		lean = debug.lean
+		state = state.duplicate()
+		state.speed = debug.speed
+		state.lean = debug.lean
 		pedaling = false
 		target = debug.crank
+	elif rider.body.feet_down:
+		target = _visual_crank if rider.body.walking else RiderBody.READY_CRANK
+	elif not pedaling:
+		var coast_pose := RiderFit.choose_pose(_tuning, state.speed, sprinting, pedaling, grade, state.lean)
+		target = RiderFit.coast_crank(coast_pose, state.lean, _visual_crank)
 	var rate := PEDAL_CRANK_RATE if pedaling else COAST_CRANK_RATE
 	_visual_crank = target if dt == 0.0 else lerp_angle(_visual_crank, target, clampf(dt * rate, 0.0, 1.0))
 	_crank.rotation.x = -_visual_crank
-	rider.pose(_pose_name, _visual_crank, lean, steer_basis, _head_bottom, _tuning.pose_blend_s, dt)
+	_rock.rotation.z = -rider.advance(state, pedaling, sprinting, grade, _visual_crank, dt)
+	rider.pose(contacts())
+
+
+## Where the rider touches the bike, in this node's space: pedal_l/r (spindle centers, oriented
+## with the frame), grip_<hood|drop|tops|tuck>_<l|r> (palm on the bars, turning with them),
+## saddle (the sit point) and upright (the bottom bracket as if the bike did not rock).
+func contacts() -> Dictionary:
+	var out := {"upright": Transform3D(Basis(), _frame.position)}
+	for key in _markers:
+		out[key] = _in_visual(_markers[key])
+	var frame_basis := _in_visual(_frame).basis
+	for key in ["pedal_l", "pedal_r", "saddle"]:
+		out[key] = Transform3D(frame_basis, (out[key] as Transform3D).origin)
+	return out
+
+
+func _in_visual(node: Node3D) -> Transform3D:
+	var m := Transform3D()
+	var n: Node3D = node
+	while n != self:
+		m = n.transform * m
+		n = n.get_parent()
+	return m
+
+
+func _add_markers() -> void:
+	var length: float = fit.crank_length
+	for side in [-1.0, 1.0]:
+		var key := "r" if side > 0.0 else "l"
+		_add_marker(_crank, "pedal_" + key, Vector3(side * RiderFit.ANKLE_HALF_SPACING, -length * side, 0.0))
+		for kind in RiderBody.GRIP_KINDS:
+			var grip := fit.contact({"hood": "hood_grip", "drop": "drop_grip", "tops": "tops_grip", "tuck": "tops_grip"}[kind])
+			var at := RiderFit.fp(Vector3(grip.x, grip.y, side * RiderFit.HAND_HALF_WIDTH[kind])) - _head_bottom
+			_add_marker(_steer, "grip_%s_%s" % [kind, key], at)
+	var sit := fit.contact("saddle_sit")
+	_add_marker(_frame, "saddle", RiderFit.fp(Vector3(sit.x, sit.y, 0.0)))
+
+
+func _add_marker(parent: Node3D, key: String, at: Vector3) -> void:
+	var m := Node3D.new()
+	m.name = key
+	m.position = at
+	parent.add_child(m)
+	_markers[key] = m
 
 
 func _midpoint_z() -> float:
@@ -80,11 +132,11 @@ func _midpoint_z() -> float:
 
 func _pt(name: String, z: float = 0.0) -> Vector3:
 	var j := fit.joint(name)
-	return RiderRig.fp(Vector3(j.x, j.y, z))
+	return RiderFit.fp(Vector3(j.x, j.y, z))
 
 
 func _xy(v: Vector2, z: float = 0.0) -> Vector3:
-	return RiderRig.fp(Vector3(v.x, v.y, z))
+	return RiderFit.fp(Vector3(v.x, v.y, z))
 
 
 func _tube_size(name: String) -> Vector2:
