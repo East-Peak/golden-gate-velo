@@ -129,3 +129,16 @@ def test_a_building_never_stands_below_the_bay_surface():
     bs = [{"id": "a", "base_y": -5.0}, {"id": "b", "base_y": -1.2}, {"id": "c", "base_y": 3.0}, {"id": "d", "base_y": -1.07}]
     n = tiles.settle_on_bay(bs)
     assert [b["base_y"] for b in bs] == [-1.07, -1.07, 3.0, -1.07] and n == 2
+
+
+def test_a_building_is_assigned_from_the_footprint_as_stored_not_before_rounding():
+    s = scheme()
+    edge = 768.0
+    # the tile edge is x = -232: unrounded the representative point is in tile 0; stored to 0.1 m it reads -232.0
+    b = {"id": "e", "kind": "yes", "base_y": 1.0, "height_m": 5.0,
+         "footprint": [(-232.04, 10.0), (-232.01, 10.0), (-232.01, 20.0), (-232.04, 20.0)]}
+    stored = tiles.encode_buildings([b])["buildings"][0][7]
+    from shapely.geometry import Polygon
+    rp = Polygon(list(zip(stored[0::2], stored[1::2]))).representative_point()
+    where = tiles.assign_buildings(s, [b])
+    assert list(where) == [s.tile_of(rp.x, rp.y)], (where.keys(), rp)

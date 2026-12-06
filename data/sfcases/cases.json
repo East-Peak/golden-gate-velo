@@ -94,8 +94,8 @@
     "z": 1116.5
    },
    "end": {
-    "x": 5143.2,
-    "z": 769.6
+    "x": 5143.6,
+    "z": 772.2
    },
    "road_ids": [
     "28841121",
@@ -104,7 +104,7 @@
     "8921866",
     "417099350"
    ],
-   "length_m": 357.4,
+   "length_m": 354.8,
    "tiles": [
     [
      13,
@@ -139,9 +139,9 @@
      "road": "417099350"
     },
     {
-     "x": 5143.2,
-     "z": 769.6,
-     "y_max": 47.06,
+     "x": 5143.6,
+     "z": 772.2,
+     "y_max": 47.24,
      "source": "3DEP lidar 2023 ground above the tunnel minus 3 m: the riding surface must be at or below this",
      "road": "417099350"
     }
