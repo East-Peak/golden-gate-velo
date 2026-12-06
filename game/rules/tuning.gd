@@ -124,9 +124,9 @@ const MIN_BLEND_GAP_MS := 0.5  # the low-speed steering blend always spans at le
 @export_range(0.2, 2.0, 0.05) var view_close_look_height_m: float = 0.9
 @export_range(0.0, 20.0, 0.5) var view_close_fov_add_deg: float = 4.0
 ## How far ahead of the bike's middle the bars camera sits, how high, and the height it aims at 8 m out.
-@export_range(0.0, 1.0, 0.01) var view_bars_ahead_m: float = 0.4
-@export_range(0.8, 2.0, 0.01) var view_bars_height_m: float = 1.2
-@export_range(0.0, 2.0, 0.05) var view_bars_look_height_m: float = 0.6
+@export_range(0.0, 1.0, 0.01) var view_bars_ahead_m: float = 0.33
+@export_range(0.8, 2.0, 0.01) var view_bars_height_m: float = 1.06
+@export_range(0.0, 2.0, 0.05) var view_bars_look_height_m: float = 0.4
 @export_range(0.0, 30.0, 0.5) var view_bars_fov_add_deg: float = 12.0
 
 @export_group("Look")

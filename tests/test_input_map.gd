@@ -82,23 +82,18 @@ func test_no_key_or_button_asks_for_two_things() -> void:
 				seen[id] = action
 
 
+func _pull(axis: JoyAxis, value: float) -> void:
+	var e := InputEventJoypadMotion.new()
+	e.axis = axis
+	e.axis_value = value
+	Input.parse_input_event(e)
+	Input.flush_buffered_events()
+
+
 func test_triggers_are_analog() -> void:
-	var half := InputEventJoypadMotion.new()
-	half.axis = JOY_AXIS_TRIGGER_RIGHT
-	half.axis_value = 0.6
-	Input.parse_input_event(half)
-	Input.flush_buffered_events()
-	var pedal := Input.get_action_strength("pedal")
-	assert_between(pedal, 0.3, 0.7, "a partly pulled right trigger is a partial pedal, not all or nothing")
-	half.axis_value = 0.0
-	Input.parse_input_event(half)
-	Input.flush_buffered_events()
-	var brake := InputEventJoypadMotion.new()
-	brake.axis = JOY_AXIS_TRIGGER_LEFT
-	brake.axis_value = 0.9
-	Input.parse_input_event(brake)
-	Input.flush_buffered_events()
+	_pull(JOY_AXIS_TRIGGER_RIGHT, 0.6)
+	assert_between(Input.get_action_strength("pedal"), 0.3, 0.7, "a partly pulled right trigger is a partial pedal, not all or nothing")
+	_pull(JOY_AXIS_TRIGGER_RIGHT, 0.0)
+	_pull(JOY_AXIS_TRIGGER_LEFT, 0.9)
 	assert_between(Input.get_action_strength("brake"), 0.5, 1.0, "left trigger brakes by how far it is pulled")
-	brake.axis_value = 0.0
-	Input.parse_input_event(brake)
-	Input.flush_buffered_events()
+	_pull(JOY_AXIS_TRIGGER_LEFT, 0.0)
