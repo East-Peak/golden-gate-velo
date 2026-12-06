@@ -59,3 +59,15 @@ func test_where_the_ground_at_a_mouth_stands_above_the_floor_the_step_is_measure
 	assert_almost_eq(steps.y, 0.3, 0.0001, "at the end")
 	assert_eq(TunnelRoof.mouth_steps(_road(), _ground(9.0)), Vector2.ZERO, "ground below the floor is no step up")
 	assert_eq(TunnelRoof.mouth_steps(_road(), null), Vector2.ZERO)
+
+
+## Stockton Tunnel's south portal: the ramp is cut down to the floor along the road, but the hill
+## stands 7 m up at the walls. A sill to the hill's height closed the open mouth with a wall.
+func test_a_mouth_cut_down_to_the_floor_down_the_middle_has_no_sill() -> void:
+	var h := PackedFloat32Array()
+	for r in 101:
+		for c in 101:
+			var z := -200.0 + r * 4.0
+			h.append(10.0 if absf(z) < 2.0 else 17.0)  # a cut 4 m wide along the road, the hill each side
+	var hf := HeightField.from_arrays(101, 101, 4.0, -200.0, -200.0, h)
+	assert_eq(TunnelRoof.mouth_steps(_road(), hf), Vector2.ZERO)
