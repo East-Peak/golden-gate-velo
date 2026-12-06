@@ -183,3 +183,29 @@ func test_a_deck_that_has_gone_from_the_route_drops_the_rider_to_the_ground() ->
 func test_on_the_ground_the_surface_kind_is_what_covers_it() -> void:
 	var r := Route.from_data([], {}, [{"kind": "sand", "polygon": [[-600, 200], [-400, 200], [-400, 400], [-600, 400]]}], Rect2(-1000, -1000, 2000, 2000))
 	assert_eq(RoadSurface.new().update(r, _flat(), -500.0, 300.0, 0.0).kind, Surface.Kind.SAND)
+
+
+## A deck that turns back on itself: (0,0) -> (100,0) -> (100,100) -> (50,100). Near its start the
+## bike is not "past" its far end, though it lies on the far end's outward side.
+func test_a_structure_that_doubles_back_is_boarded_near_its_start() -> void:
+	var r := Route.from_data([], {}, [], Rect2(-1000, -1000, 2000, 2000))
+	r.add_road(_road("west", [[-200, 0, 0], [0, 0, 0]], [[1, 1]]))
+	r.add_road(_road("hook", [[0, 0, 0], [100, 0, 0], [100, 0, 100], [50, 0, 100]], [[0, 1], [3, 2]], {"level": "bridge"}))
+	r.add_road(_road("back", [[50, 0, 100], [-100, 0, 100]], [[0, 2]]))
+	var out := _ride(r, _flat(), RoadSurface.new(), Vector2(-30, 1), Vector2(60, 1))
+	assert_eq(out[0], ["", "hook"])
+
+
+func test_past_an_end_is_judged_on_the_nearest_segment() -> void:
+	var hook := _road("hook", [[0, 0, 0], [100, 0, 0], [100, 0, 100], [50, 0, 100]], [], {"level": "bridge"})
+	assert_false(RoadSurface.past_end(hook, 3, Vector2(5, 1)), "beside the start, not past the far end")
+	assert_true(RoadSurface.past_end(hook, 3, Vector2(45, 101)), "beyond the far end")
+	assert_true(RoadSurface.past_end(hook, 0, Vector2(-2, 0)), "before the start")
+
+
+func test_a_rider_can_be_placed_on_a_structure_by_its_id() -> void:
+	var surf := RoadSurface.new()
+	surf.reset("deck")
+	var hit := surf.update(_route(), _flat(), 150.0, 1.0, PI / 2.0)
+	assert_eq(hit.road_id, "deck")
+	assert_almost_eq(hit.y, 20.0, 0.001)

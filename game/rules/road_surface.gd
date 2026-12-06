@@ -30,8 +30,9 @@ class Hit:
 var road_id := ""
 
 
-func reset() -> void:
-	road_id = ""
+## Back on the ground, or on the bridge or tunnel road `id` (a start inside a structure).
+func reset(id: String = "") -> void:
+	road_id = id
 
 
 ## Advances the choice of surface for the bike at (x, z) heading `heading`, and reports it.
@@ -103,13 +104,24 @@ static func _end_at(road: Dictionary, node: int) -> int:
 	return -1
 
 
-## Whether p lies past the road's end at point index `end`, along the road's own line there.
+## Whether p lies past the road's end at point index `end`: judged on the road's segment nearest p
+## (a road that turns back on itself has no single "beyond" for either end).
 static func past_end(road: Dictionary, end: int, p: Vector2) -> bool:
+	return past_end_m(road, end, p) > 0.0
+
+
+## Signed meters p lies past the end at point index `end` (negative short of it), along that end's
+## segment, when that segment is the road's nearest to p; -INF when another segment is nearer.
+static func past_end_m(road: Dictionary, end: int, p: Vector2) -> float:
+	var near := project(road, p)
+	var last: int = road.points.size() - 1
+	if not near.has("segment") or near.segment != (0 if end == 0 else last - 1):
+		return -INF
 	var pts: Array = road.points
 	var inner := 1 if end == 0 else end - 1
 	var at := Vector2(pts[end][0], pts[end][2])
-	var out := at - Vector2(pts[inner][0], pts[inner][2])
-	return (p - at).dot(out) > 0.0
+	var out := (at - Vector2(pts[inner][0], pts[inner][2])).normalized()
+	return (p - at).dot(out)
 
 
 static func _is_ground(road: Dictionary) -> bool:

@@ -61,3 +61,11 @@ func test_thin_ground_over_the_bore_is_kept_and_the_ceiling_goes_under_it() -> v
 func test_no_tunnels_means_nothing_to_cut() -> void:
 	assert_true(TunnelCut.new([], 5.0, 3.0).is_empty())
 	assert_false(_cut().is_empty())
+
+
+## A bore that turns back on itself: (0,0) -> (100,0) -> (100,100) -> (50,100).
+func test_a_bore_that_doubles_back_is_cut_near_its_first_mouth() -> void:
+	var c := TunnelCut.new([{"id": "h", "level": "tunnel", "width_m": 8.0, "points": [[0, 10, 0], [100, 10, 0], [100, 10, 100], [50, 10, 100]]}], 5.0, 3.0)
+	assert_lt(c.margin(10.0, 1.0, 12.0), 0.0, "inside the bore near its first mouth")
+	assert_gt(c.margin(45.0, 100.0, 12.0), 0.0, "past its far mouth")
+	assert_true(TunnelCut.inside({"id": "h", "level": "tunnel", "width_m": 8.0, "points": [[0, 10, 0], [100, 10, 0], [100, 10, 100], [50, 10, 100]]}, Vector2(10.0, 1.0)))
