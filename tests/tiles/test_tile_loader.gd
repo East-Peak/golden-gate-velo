@@ -31,6 +31,34 @@ func test_a_missing_tile_is_not_ok() -> void:
 	assert_false(_tile(Vector2i(0, 0)).ok)
 
 
+## Tile (5, 2) copied to user://, with one file left out or replaced by text that is not its format.
+func _broken(file: String, replace_with: String = "") -> Dictionary:
+	_tile(Vector2i(5, 2))  # reads the grid
+	var dir := "user://broken_tile"
+	var folder := dir.path_join(TileGrid.folder(Vector2i(5, 2)))
+	DirAccess.make_dir_recursive_absolute(folder)
+	for f in ["height.bin", "cover.bin", "roads.json", "buildings.json", "trees.json"]:
+		DirAccess.remove_absolute(folder.path_join(f))
+		if f != file:
+			DirAccess.copy_absolute(DIR.path_join(TileGrid.folder(Vector2i(5, 2))).path_join(f), folder.path_join(f))
+		elif replace_with != "":
+			FileAccess.open(folder.path_join(f), FileAccess.WRITE).store_string(replace_with)
+	return TileLoader.read(dir, _grid, Vector2i(5, 2), 5.0, 3.0)
+
+
+func test_a_tile_without_its_roads_or_with_unreadable_roads_is_not_ok() -> void:
+	assert_false(_broken("roads.json").ok, "no roads.json: its decks, bores and joins would be missing")
+	assert_false(_broken("roads.json", "{not json").ok)
+	assert_false(_broken("roads.json", "{}").ok, "roads.json must be a list")
+
+
+func test_a_tile_without_its_cover_buildings_or_trees_is_not_ok() -> void:
+	assert_false(_broken("cover.bin", "short").ok)
+	assert_false(_broken("buildings.json").ok)
+	assert_false(_broken("trees.json").ok)
+	assert_true(_broken("none").ok, "the copy itself reads")
+
+
 func test_bridges_and_tunnels_get_plain_structures() -> void:
 	assert_gt(_tile(Vector2i(5, 2)).structures.size(), 0)
 

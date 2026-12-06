@@ -105,3 +105,72 @@ func test_riding_back_and_forth_over_a_seam_keeps_both_tiles() -> void:
 		await _streamer.load_now(Vector2(x, 500.0))
 	assert_eq(_streamer.stats.unloaded, 0)
 	assert_lte(_streamer.stats.loaded - loaded, 1, "at most the far side's tile, once")
+
+
+func test_a_jump_reports_that_its_destination_is_ready() -> void:
+	assert_true(await _streamer.load_now(WEST))
+
+
+## The bike's tick can move the streaming focus back to where it was after a jump began: the jump
+## still loads its own destination.
+func test_a_jump_loads_its_destination_even_if_the_focus_is_moved_away_meanwhile() -> void:
+	var done := [false, false]
+	var jump := func() -> void:
+		done[1] = await _streamer.load_now(EAST)
+		done[0] = true
+	jump.call()
+	_streamer.focus = WEST
+	for i in 600:
+		if done[0]:
+			break
+		await get_tree().process_frame
+	assert_true(done[0], "the jump finished")
+	assert_true(done[1] and _streamer.is_ready(_grid.tile_of(EAST.x, EAST.y)))
+
+
+## A place whose tile (4, 3) has no roads.json (and whose other tiles have no files at all).
+func test_a_jump_to_a_tile_that_fails_reports_it_and_does_not_wait_for_ever() -> void:
+	var dir := "user://broken_place"
+	var folder := dir.path_join(TileGrid.folder(Vector2i(4, 3)))
+	DirAccess.make_dir_recursive_absolute(folder)
+	DirAccess.copy_absolute(DIR + "/meta.json", dir + "/meta.json")
+	for f in ["height.bin", "cover.bin", "buildings.json", "trees.json"]:
+		DirAccess.copy_absolute(DIR.path_join(TileGrid.folder(Vector2i(4, 3))).path_join(f), folder.path_join(f))
+	DirAccess.remove_absolute(folder.path_join("roads.json"))
+	var broken := TileStreamer.new()
+	_root.add_child(broken)
+	broken.set_process(false)
+	var tuning := Tuning.new()
+	tuning.tile_load_m = 150.0
+	broken.setup(dir, _grid, TiledHeightField.create(_grid), Route.from_data([], {}, [], _grid.bounds()), null, tuning, Node3D.new(), Node3D.new(), ImageTexture.new())
+	assert_false(await broken.load_now(WEST))
+	assert_eq(broken.book.state(Vector2i(4, 3)), TileBook.State.FAILED)
+
+
+## A test hook: a tile held back is not loaded (the rider is stopped at its edge) until released.
+func test_a_held_back_tile_loads_only_once_released() -> void:
+	var t := _grid.tile_of(WEST.x, WEST.y)
+	_streamer.hold_back(t)
+	assert_false(await _streamer.load_now(WEST), "the destination is held back")
+	assert_eq(_streamer.book.state(t), TileBook.State.NONE)
+	_streamer.release(t)
+	assert_true(await _streamer.load_now(WEST))
+
+
+## Off the road, a streamed tile's ground is what its cover.bin says (water here), and once the tile
+## goes it is no longer known.
+func test_a_ready_tile_gives_its_ground_cover_and_takes_it_when_it_goes() -> void:
+	await _streamer.load_now(WEST)
+	var t := Vector2i(4, 3)
+	var codes := FileAccess.get_file_as_bytes(DIR.path_join(TileGrid.folder(t)).path_join("cover.bin"))
+	var o := _grid.origin(t)
+	var water := Vector2.INF
+	for i in range(0, codes.size(), 97):
+		var p := o + Vector2(i % 513, i / 513) * 1.5
+		if codes[i] == GroundMask.Cover.WATER and _route.nearest_road(p.x, p.y, 20.0) == null:
+			water = p
+			break
+	assert_ne(water, Vector2.INF, "the fixture tile has open water")
+	assert_eq(_route.surface_at(water.x, water.y), Surface.Kind.WATER)
+	await _streamer.load_now(EAST)
+	assert_eq(_route.surface_at(water.x, water.y), Surface.Kind.GRASS)

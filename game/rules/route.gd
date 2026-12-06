@@ -26,6 +26,7 @@ var _slots: Array = []  # owner number -> road, or null once removed
 var _free_slots: Array[int] = []
 var _owner_of := {}  # road id -> owner number
 var _node_roads := {}  # node id -> road ids that pass through it
+var cover: TiledCover  # a tiled place's ground cover (the areas are empty there); null otherwise
 var _start := Vector3.ZERO
 var _start_heading := 0.0
 
@@ -223,12 +224,12 @@ func surface_at(x: float, z: float) -> Surface.Kind:
 	var hit := road_edge_hit(x, z)
 	if hit != null and hit.dist <= hit.half_width:
 		return Surface.Kind.PAVED
-	return _areas.kind_at(x, z)
+	return area_kind_at(x, z)
 
 
-## Ground type from areas only, ignoring roads (what the terrain color is painted from).
+## Ground type from areas (or a tiled place's cover) only, ignoring roads.
 func area_kind_at(x: float, z: float) -> Surface.Kind:
-	return _areas.kind_at(x, z)
+	return cover.kind_at(x, z) if cover != null else _areas.kind_at(x, z)
 
 
 static func _read_json(path: String) -> Variant:

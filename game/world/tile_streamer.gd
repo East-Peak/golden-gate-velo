@@ -7,7 +7,8 @@ extends Node
 ## dozen colliders, a few roads, one tree layer per piece). Everything a tile makes stays hidden
 ## until its last piece, when its ground and roads join the world and its far view hides, all at
 ## once (TileBook READY). Dropped tiles are taken apart a few nodes per frame. The road under the
-## rider is held (TileRoads) so it never vanishes beneath the bike.
+## rider is held (TileRoads) so it never vanishes beneath the bike. A ready tile's ground cover
+## (TiledCover) is what the bike's off-road surface and the respawn's water check read.
 
 signal tile_event(text: String)
 
@@ -27,6 +28,7 @@ var focus := Vector2.ZERO
 var focus_velocity := Vector2.ZERO
 var stats := {"loaded": 0, "unloaded": 0, "failed": 0, "worst_piece_us": 0}
 var last_pump_us := 0  # main-thread time the last frame's streaming took (pieces and teardown)
+var held_back := {}  # test hook: tiles that are not loaded until released (a load that arrives late)
 
 var _dir: String
 var _tuning: Tuning
@@ -47,6 +49,8 @@ func setup(dir: String, grid_: TileGrid, hf_: TiledHeightField, route_: Route, f
 	grid = grid_
 	hf = hf_
 	route = route_
+	if route.cover == null:
+		route.cover = TiledCover.new(grid)
 	far = far_
 	_tuning = tuning
 	_stretched = stretched
@@ -85,7 +89,7 @@ func pump(budget_us: int) -> void:
 	for t in plan.to_unload(grid, focus, focus_velocity, book.tiles()):
 		_unload(t)
 	for t in plan.wanted(grid, focus, focus_velocity):
-		if book.state(t) == TileBook.State.NONE and book.loading_count() < MAX_LOADS:
+		if book.state(t) == TileBook.State.NONE and book.loading_count() < MAX_LOADS and not held_back.has(t):
 			_start_load(t)
 	_take_arrivals()
 	while not _builds.is_empty() and Time.get_ticks_usec() - t0 < budget_us:
@@ -97,16 +101,29 @@ func pump(budget_us: int) -> void:
 	last_pump_us = Time.get_ticks_usec() - t0
 
 
-## Loads everything wanted around p before returning (a jump: start, respawn, drop). The bike waits.
-func load_now(p: Vector2) -> void:
-	focus = p
-	focus_velocity = Vector2.ZERO
+## Loads everything wanted around p before returning (a jump: start, respawn, drop); the bike
+## waits. The focus stays on p meanwhile, whatever else moves it. True if the tile under p is ready;
+## false if it failed, is held back or is not a tile of the place (the caller picks another place).
+func load_now(p: Vector2) -> bool:
+	var dest := grid.tile_of(p.x, p.y)
 	while true:
+		focus = p
+		focus_velocity = Vector2.ZERO
 		pump(50000)
 		var wanted := _plan().wanted(grid, p, Vector2.ZERO)
-		if wanted.all(func(t: Vector2i) -> bool: return book.is_ready(t) or book.state(t) == TileBook.State.FAILED):
-			return
+		if wanted.all(func(t: Vector2i) -> bool: return book.is_ready(t) or book.state(t) == TileBook.State.FAILED or held_back.has(t)):
+			return book.is_ready(dest)
 		await get_tree().process_frame
+	return false
+
+
+## Test hook: tile t is not loaded until release(t), so the rider meets a tile that is not ready.
+func hold_back(t: Vector2i) -> void:
+	held_back[t] = true
+
+
+func release(t: Vector2i) -> void:
+	held_back.erase(t)
 
 
 ## The rider is on road id ("" for the ground); a road no tile holds any more goes once left.
@@ -280,6 +297,7 @@ func _add_roads(t: Vector2i, n: int) -> void:
 func _commit(t: Vector2i, d: Dictionary) -> void:
 	_add_roads(t, _tiles[t].fresh.size())
 	hf.add_tile(t, d.heights)
+	route.cover.add_tile(t, d.cover)
 	_tiles[t].committed = true
 	_tiles[t].ground.visible = true
 	_tiles[t].things.visible = true
@@ -302,6 +320,7 @@ func _unload(t: Vector2i) -> void:
 			route.remove_road(id)
 		if tile.committed:
 			hf.remove_tile(t)
+			route.cover.remove_tile(t)
 		for node: Node3D in [tile.ground, tile.things]:
 			node.visible = false
 			_teardown.push_front(node)  # each root goes last, once its pieces are gone

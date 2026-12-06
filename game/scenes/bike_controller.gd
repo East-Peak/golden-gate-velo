@@ -36,6 +36,7 @@ var _pitch: float = 0.0
 var _body_shape: CollisionShape3D
 var _surface := RoadSurface.new()
 var surface_hit: RoadSurface.Hit  # the surface under the bike, as of the last placement
+var edge_stop_ticks := 0  # ticks EdgeStop held the speed down short of ground that was not ready
 
 
 func setup(tuning: Tuning, world: WorldBuilder, rider_variant: String = "road_racer") -> void:
@@ -61,6 +62,8 @@ func _physics_process(dt: float) -> void:
 	if not enabled:
 		return
 	_handle_teleport_actions()
+	if not enabled:
+		return  # a jump is waiting for its destination to load; this tick must not move the focus back
 	previous_state = state
 	var stick := Input.get_action_raw_strength("steer_right") - Input.get_action_raw_strength("steer_left")
 	var steer := BikeInput.shape_stick(stick, _tuning)
@@ -98,26 +101,29 @@ func _input(event: InputEvent) -> void:
 
 
 ## Back to the road: the first of RespawnPlan's candidates (nearest road, then along it, then the
-## route start) whose spot is clear of buildings; the route start if none is.
+## route start) whose spot is clear of buildings, else the route start; on a tiled place, the first
+## of those whose ground loads (the bike stays where it is if none does).
 func respawn() -> void:
 	var cands := RespawnPlan.candidates(_route, _hf, state.x, state.z, state.heading)
-	var pick: Dictionary = cands[-1]
-	for c in cands:
-		if _clear_of_buildings(c.x, c.z):
-			pick = c
-			break
-	await _load_destination(pick.x, pick.z)
-	place_at(pick.x, pick.z, pick.heading)
+	var clear := cands.filter(func(c: Dictionary) -> bool: return _clear_of_buildings(c.x, c.z))
+	if clear.is_empty() or clear[-1] != cands[-1]:
+		clear.append(cands[-1])
+	for c in clear:
+		if await _load_destination(c.x, c.z):
+			place_at(c.x, c.z, c.heading)
+			return
 
 
-## A jump on a tiled place waits, bike held, until the ground around the destination is ready.
-func _load_destination(x: float, z: float) -> void:
+## A jump on a tiled place waits, bike held, until the ground around the destination is ready;
+## false if that ground failed to load (the caller must not put the bike there).
+func _load_destination(x: float, z: float) -> bool:
 	if _world.streamer == null or _world.ground_ready(x, z):
-		return
+		return true
 	var was := enabled
 	enabled = false
-	await _world.streamer.load_now(Vector2(x, z))
+	var ok := await _world.streamer.load_now(Vector2(x, z))
 	enabled = was
+	return ok
 
 
 ## Put the rider down on a road point, moved over to the right-hand lane where the road has one.
@@ -125,15 +131,16 @@ func place_in_lane(x: float, z: float, heading: float) -> void:
 	var hit := _route.nearest_road(x, z)
 	var half_width := hit.half_width if hit != null else 0.0
 	var p := Lane.right_lane_point(x, z, heading, half_width)
-	await _load_destination(p.x, p.y)
-	place_at(p.x, p.y, heading)
+	if await _load_destination(p.x, p.y):
+		place_at(p.x, p.y, heading)
 
 
-func place_at(x: float, z: float, heading: float) -> void:
+## Puts the bike at (x, z) on the ground, or on the bridge or tunnel road road_id.
+func place_at(x: float, z: float, heading: float, road_id: String = "") -> void:
 	state = BikeState.at(x, z, heading)
 	previous_state = state
 	rider.power_w = 0.0
-	_surface.reset()
+	_surface.reset(road_id)
 	_place_on_ground(0.0)
 	reset_physics_interpolation()
 	respawned.emit()
@@ -181,6 +188,7 @@ func _stop_short_of_unloaded_ground(next: BikeState) -> void:
 	var d := EdgeStop.distance_to_unready(_world.streamer.grid, _world.streamer.is_ready, state.x, state.z, state.heading, reach)
 	var cap := EdgeStop.speed_cap(d, _tuning.brake_decel_ms2)
 	if next.speed > cap:
+		edge_stop_ticks += 1
 		var share := cap / next.speed
 		next.x = state.x + (next.x - state.x) * share
 		next.z = state.z + (next.z - state.z) * share
