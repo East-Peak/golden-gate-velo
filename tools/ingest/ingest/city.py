@@ -324,8 +324,10 @@ def stage_assemble(out: Path = OUT, partial: bool = False) -> dict:
     for b in buildings:
         if b["id"] in roofs:
             b["height_m"] = roofs[b["id"]]
+    settled = tiles.settle_on_bay(buildings)
     roads = _load("roads.json")
     stats = json.loads((WORK / "world_stats.json").read_text())
+    stats["buildings_raised_from_bay_floor"] = settled
     today = dt.date.today().isoformat()
     proj = cityplan.proj()
     meta_extra = {

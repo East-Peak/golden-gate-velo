@@ -123,3 +123,9 @@ def test_write_place_records_format_and_present_tiles(tmp_path):
     assert (tmp_path / "tiles" / "0_0" / "cover.bin").stat().st_size == 513 * 513
     assert not (tmp_path / "tiles" / "1_0").exists()
     assert (tmp_path / "far" / "height.bin").exists()
+
+
+def test_a_building_never_stands_below_the_bay_surface():
+    bs = [{"id": "a", "base_y": -5.0}, {"id": "b", "base_y": -1.2}, {"id": "c", "base_y": 3.0}, {"id": "d", "base_y": -1.07}]
+    n = tiles.settle_on_bay(bs)
+    assert [b["base_y"] for b in bs] == [-1.07, -1.07, 3.0, -1.07] and n == 2

@@ -16,7 +16,24 @@ import numpy as np
 from . import cases, cityplan, lidarcheck, placeview, tiles
 
 # name, description, waypoints (lon, lat). The ride is the shortest one over rideable roads through them.
-CASES: list[dict] = []
+CASES: list[dict] = [
+    {"name": "golden_gate_approach", "xz": [(-821, -991), (-990, -1250)],
+     "description": "From the Presidio cycleway onto the Golden Gate Bridge east sidewalk, up the south approach to the deck."},
+    {"name": "stockton_tunnel", "xz": [(5190, 1110), (5150, 770)],
+     "description": "North on Stockton Street into and through the Stockton Tunnel (a tunnel road under Bush Street)."},
+    {"name": "bush_over_stockton", "xz": [(5042, 1034), (5392, 978)],
+     "description": "East on Bush Street over the top of the Stockton Tunnel: the surface above the bore, not the tunnel."},
+    {"name": "division_under_central_freeway", "xz": [(4857, 3347), (5081, 3360)],
+     "description": "Division Street passing under the Central Freeway (a ground road under a bridge)."},
+    {"name": "filbert_steep", "xz": [(4262, -95), (3972, -49)],
+     "description": "Filbert Street over its steepest block (about 17 percent in the DEM)."},
+    {"name": "climb_green_street", "xz": [(4594, 64), (4722, 44)],
+     "description": "Green Street, a long climb of about 15 percent that the default rider can ride up."},
+    {"name": "corner_corbett", "xz": [(1760, 4540), (1950, 5000)],
+     "description": "Corbett Avenue through the point where four tiles meet (within a few meters of the corner)."},
+    {"name": "market_diagonal", "xz": [(1980, 4331), (3480, 3345)],
+     "description": "Market Street, a diagonal ride across several tile seams and near a four-tile corner."},
+]
 REQUIRED = ("name", "description", "start", "end", "road_ids", "length_m", "tiles", "checkpoints")
 
 
@@ -54,7 +71,8 @@ def load_roads(root: Path, tl) -> dict:
 
 def route_case(root: Path, spec: dict) -> dict:
     proj = cityplan.proj()
-    wps = [tuple(map(float, proj.to_local(lon, lat))) for lon, lat in spec["waypoints"]]
+    wps = [tuple(map(float, w)) for w in spec["xz"]] if "xz" in spec else \
+        [tuple(float(v[0]) for v in proj.to_local([lon], [lat])) for lon, lat in spec["waypoints"]]
     r = placeview.Reader(root)
     xs, zs = [w[0] for w in wps], [w[1] for w in wps]
     pad = 600.0
@@ -118,7 +136,9 @@ def build(src: Path, dst: Path) -> list:
                 "end": dict(zip(("x", "z"), map(lambda v: round(float(v), 1), (ride["points"][-1][0], ride["points"][-1][2])))),
                 "road_ids": ride["road_ids"], "length_m": round(ride["length_m"], 1),
                 "tiles": [list(x) for x in sorted(t)], "checkpoints": cps}
-        case.update({k: v for k, v in spec.items() if k not in ("waypoints", "name", "description")})
+        dist, at = cases.nearest_corner(scheme, ride["points"])
+        case["nearest_tile_corner"] = {"distance_m": round(float(dist), 1), "x": round(float(at[0]), 1), "z": round(float(at[1]), 1)}
+        case.update({k: v for k, v in spec.items() if k not in ("waypoints", "xz", "name", "description")})
         validate_case(case)
         done.append(case)
         tl |= t
