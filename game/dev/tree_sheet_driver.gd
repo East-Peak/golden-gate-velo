@@ -131,7 +131,7 @@ func _plant(kind: int, v: int, lod: int, p: Vector2, yaw: float, s := 1.0, stret
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_colors = true
 	var far := lod == TreeLodPlan.Lod.FAR
-	mm.mesh = TreeModels.far_mesh() if far else TreeModels.variant_mesh(kind, v, lod)
+	mm.mesh = TreeModels.far_mesh_for(kind, v) if far else TreeModels.variant_mesh(kind, v, lod)
 	mm.instance_count = 1
 	var scale := TreeModels.instance_scale(kind, v, size.y, size.x)
 	if far:

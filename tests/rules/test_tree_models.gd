@@ -11,6 +11,7 @@ func _all_meshes() -> Array[ArrayMesh]:
 		for v in TreeModels.VARIANTS[kind].size():
 			for lod in [NEAR, MID]:
 				out.append(TreeModels.variant_mesh(kind, v, lod))
+			out.append(TreeModels.far_mesh_for(kind, v))
 	return out
 
 
@@ -146,3 +147,15 @@ func test_far_scale_for_a_measured_tree() -> void:
 	assert_almost_eq(s.y * box.end.y, 36.0, 0.5)
 	var size := TreeModels.nominal_size(K.PINE, TreeModels.DEFAULT_VARIANT[K.PINE])
 	assert_eq(TreeModels.far_scale(K.PINE, 1.1), TreeModels.far_scale_for(K.PINE, size.y * 1.1, size.x * 1.1))
+
+
+## Each far crown starts where its variant's foliage does, so far stands of tall bare stems are
+## not a wall of crowns down to the ground and young trees' crowns do not float.
+func test_each_variant_has_a_far_crown_from_its_own_crown_base() -> void:
+	for kind in TreeModels.Kind.values():
+		for v in TreeModels.VARIANTS[kind].size():
+			var box := TreeModels.far_mesh_for(kind, v).get_aabb()
+			assert_almost_eq(box.position.y, TreeModels.crown_base(kind, v), 0.03, "kind %d variant %d" % [kind, v])
+			assert_almost_eq(box.end.y, 1.0, 0.001)
+			assert_almost_eq(maxf(box.size.x, box.size.z), 1.0, 0.001)
+		assert_same(TreeModels.far_mesh_for(kind), TreeModels.far_mesh_for(kind, TreeModels.DEFAULT_VARIANT[kind]))

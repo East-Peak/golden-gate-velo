@@ -10,6 +10,8 @@ extends RefCounted
 ## Front faces wind clockwise seen from outside, as everywhere in this project.
 
 const CROWN_BLEND := 0.55  # how far foliage normals lean toward the crown's ellipsoid
+const MID_MIN_DEPTH := 0.3  # a merged lump is at least this deep for its width
+const MID_SHADE := 0.86  # merged lumps catch more sun than the masses they replace
 
 var verts := PackedVector3Array()
 var normals := PackedVector3Array()
@@ -23,6 +25,11 @@ var lumps: Array[Dictionary] = []
 var stems: Array[Dictionary] = []
 var _crown_c := Vector3(0, 1, 0)
 var _crown_r := Vector3.ONE
+var _mottle := RandomNumberGenerator.new()  # bark color noise, fixed so models are repeatable
+
+
+func _init() -> void:
+	_mottle.seed = 3
 
 
 ## The crown's overall ellipsoid: foliage normals and shading are taken relative to it.
@@ -31,8 +38,9 @@ func set_crown(center: Vector3, radii: Vector3) -> void:
 	_crown_r = radii
 
 
-## A tapered tube through `path`, open at both ends, colored per point. `stem` keeps it, as one
-## straight piece, in the mid model.
+## A tapered tube through `path`, open at both ends, colored per point and mottled a little per
+## vertex so a big trunk is not one flat color. `stem` keeps it, as one straight piece, in the mid
+## model.
 func tube(path: PackedVector3Array, radii: PackedFloat32Array, sides: int, colors: PackedColorArray, stem := false) -> void:
 	var base := verts.size()
 	var n := path.size()
@@ -50,7 +58,7 @@ func tube(path: PackedVector3Array, radii: PackedFloat32Array, sides: int, color
 			verts.append(path[i] + dir * radii[i])
 			normals.append(dir)
 			smooth.append(dir)
-			_color(colors[i], 0.0)
+			_color(colors[i] * _mottle.randf_range(0.9, 1.07), 0.0)
 	for i in n - 1:
 		for s in sides:
 			var a0 := base + i * sides + s
@@ -61,9 +69,10 @@ func tube(path: PackedVector3Array, radii: PackedFloat32Array, sides: int, color
 
 
 ## A foliage lump: an ellipsoid of `rings` latitude rings of `segs` vertices between two poles
-## (2 * segs * rings triangles), each vertex pushed in or out by up to `jitter`. Darker underneath
-## and toward the crown's core, lighter on top and outside.
-func lump(center: Vector3, radii: Vector3, segs: int, rings: int, low: Color, high: Color, rng: RandomNumberGenerator, jitter: float, record := true) -> void:
+## (2 * segs * rings triangles), each vertex pushed in or out by up to `jitter`, turned by `turn`.
+## Darker underneath and toward the crown's core, lighter on top and outside, and mottled vertex
+## by vertex: leaf-scale detail is in the shading, not in the geometry.
+func lump(center: Vector3, radii: Vector3, segs: int, rings: int, low: Color, high: Color, rng: RandomNumberGenerator, jitter: float, record := true, turn := Basis.IDENTITY) -> void:
 	if record:
 		mass(center, radii, low, high)
 	var base := verts.size()
@@ -78,15 +87,15 @@ func lump(center: Vector3, radii: Vector3, segs: int, rings: int, low: Color, hi
 	var bottom := _crown_c.y - _crown_r.y
 	for d in dirs:
 		var k := 1.0 + (rng.randf() - 0.5) * 2.0 * jitter
-		var p := center + d * radii * k
-		var own := (d / radii).normalized()
+		var p := center + turn * (d * radii * k)
+		var own := (turn * (d / radii)).normalized()
 		var crown := ((p - _crown_c) / (_crown_r * _crown_r)).normalized()
 		verts.append(p)
 		normals.append(own.lerp(crown, CROWN_BLEND).normalized())
 		smooth.append(own)
 		var h := clampf((p.y - bottom) / (2.0 * _crown_r.y), 0.0, 1.0)
-		var t := clampf(0.3 + 0.3 * d.y + 0.25 * h + 0.2 * own.dot(crown), 0.0, 1.0)
-		var c := low.lerp(high, t * t * (3.0 - 2.0 * t)) * (0.95 + 0.1 * rng.randf())
+		var t := clampf(0.3 + 0.3 * own.y + 0.25 * h + 0.2 * own.dot(crown), 0.0, 1.0)
+		var c := low.lerp(high, t * t * (3.0 - 2.0 * t)) * rng.randf_range(0.88, 1.1)
 		_color(c, 1.0)
 	var top := base
 	var bot := base + dirs.size() - 1
@@ -142,8 +151,7 @@ func to_mesh() -> ArrayMesh:
 
 
 ## The cheap stand-in: the stems as straight `sides`-sided tubes and the lumps merged into `groups`
-## lumps (nearby lumps, tiers kept apart), each spanning its members' bounds and a shade darker
-## (one big surface catches more sun than the many pieces it replaces).
+## lumps (nearby masses, tiers kept apart), each spanning its members' bounds, a shade darker.
 func merged(groups: int, sides: int, segs: int, rings: int) -> TreeMeshBuilder:
 	var out := TreeMeshBuilder.new()
 	out.set_crown(_crown_c, _crown_r)
@@ -156,14 +164,18 @@ func merged(groups: int, sides: int, segs: int, rings: int) -> TreeMeshBuilder:
 		var hi := -lo
 		var low := Color(0, 0, 0)
 		var high := Color(0, 0, 0)
+		var volume := 0.0
 		for m: Dictionary in members:
 			lo = lo.min(m.c - m.r)
 			hi = hi.max(m.c + m.r)
 			low += m.low / members.size()
 			high += m.high / members.size()
+			volume += m.r.x * m.r.y * m.r.z
 		var half := (hi - lo) * 0.5
-		var center := (lo + hi) * 0.5
-		out.lump(center, Vector3(half.x * 0.88, half.y, half.z * 0.88), segs, rings, low * 0.88, high * 0.88, rng, 0.25)
+		half.y = maxf(half.y, MID_MIN_DEPTH * maxf(half.x, half.z))  # lumps, not discs
+		# a loose group (gum clumps far apart) gets a narrower lump: about its members' volume
+		var k := clampf(sqrt(volume / (half.x * half.y * half.z)), 0.55, 0.9)
+		out.lump((lo + hi) * 0.5, Vector3(half.x * k, half.y, half.z * k), segs, rings, low * MID_SHADE, high * MID_SHADE, rng, 0.18)
 	return out
 
 
