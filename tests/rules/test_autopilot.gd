@@ -205,3 +205,40 @@ func test_it_holds_its_line_through_a_hairpin_with_no_radius() -> void:
 	gut.p("hairpin: worst distance from the line %.2f m" % worst)
 	assert_gt(s.z, 30.0, "came out of the hairpin heading south-east")
 	assert_lt(worst, 3.3, "inside the 6.6 m path")
+
+
+## The Presidio lap at 6123 m as ridden: north-east, a corner with no radius onto a 3.3 m one-way
+## street (way 535325240) heading east, and 13 m on another onto a street heading south, downhill.
+## On keys the rider cut inside both corners, 1.9 m from the line of a street 1.65 m half wide.
+func _narrow_corners() -> Route:
+	var xz := [[365.6, 673.4], [368.2, 676.9], [370.8, 680.4], [373.4, 683.9], [375.9, 687.4], [378.5, 690.9], [381.1, 694.4],
+		[383.7, 697.9], [386.3, 701.4], [388.8, 704.9], [390.8, 707.6], [392.8, 710.4], [394.7, 713.2], [398.3, 713.2],
+		[401.9, 713.1], [404.9, 711.7], [407.9, 710.3], [407.5, 706.6], [407.1, 702.9], [406.8, 699.1], [406.4, 695.6],
+		[406.1, 692.1], [405.7, 688.6], [405.4, 685.2], [405.4, 681.3], [405.3, 677.4], [405.3, 673.5]]
+	var pts: Array = xz.map(func(p: Array) -> Array: return [p[0], 0.0, p[1]])
+	var cum: Array = [0.0]
+	for i in range(1, pts.size()):
+		cum.append(cum[-1] + Vector2(pts[i][0] - pts[i - 1][0], pts[i][2] - pts[i - 1][2]).length())
+	var road := {"id": "r", "name": "r", "kind": "tertiary", "width_m": 3.3, "surface": "asphalt", "points": pts}
+	return Route.from_data([road], {"points": pts, "cum_dist": cum}, [], Rect2(200, 500, 400, 400))
+
+
+func test_on_keys_it_keeps_to_a_narrow_street_through_two_close_corners() -> void:
+	var r := _narrow_corners()
+	var s := BikeState.at(378.5, 690.9, atan2(2.6, -3.5), 30.0 / 3.6)
+	var progress := -1.0
+	var held := 0.0
+	var worst := 0.0
+	var dt := 1.0 / 60.0
+	var corner_from := 45.0  # route meters: from just before the first corner
+	var corner_to := 65.0  # to the end of the 3.3 m street
+	for i in 60 * 12:
+		var d := Autopilot.decide(s, r, t, progress, dt)
+		progress = d.progress
+		held = Autopilot.as_keys(d.steer, held)
+		s = BikeModel.step(s, BikeInput.make(t.steady_watts * d.pedal, d.brake, held, BikeInput.Device.KEYS), BikeGround.make(-0.15), t, dt)
+		if progress > corner_from and progress < corner_to:
+			worst = maxf(worst, r.nearest_road(s.x, s.z).dist)
+	gut.p("narrow corners on keys: worst distance from the line %.2f m" % worst)
+	assert_lt(s.z, 685.0, "came out heading south")
+	assert_lt(worst, 1.65 + 0.3, "on the 3.3 m street (its half width and the body's)")
