@@ -9,7 +9,9 @@ from mathutils import Vector
 SLOTS = ["jersey", "bibs", "skin", "sock", "shoe", "glove", "helmet", "lens", "sole", "vent"]
 SOCK_SHARE = 0.4  # sock cuff: this share of the way from ankle to knee (UCI allows up to half)
 SHORTS_ABOVE_KNEE = 0.12  # bib shorts hem, meters above the knee joint
-JERSEY_ABOVE_HIP = 0.01  # jersey hem, meters above the hip joints
+JERSEY_ABOVE_HIP = 0.01  # jersey hem at the front, meters above the hip joints...
+JERSEY_FRONT_Y = -0.08  # (the front of the belly, rest pose)
+JERSEY_DROP = 0.18  # ... and lower toward the back by this much per meter
 SLEEVE_ABOVE_ELBOW = 0.06  # sleeve end, meters short of the elbow along the arm
 GLOVE_PAST_WRIST = 0.004  # the glove's cuff starts just past the wrist joint...
 GLOVE_PAST_KNUCKLES = 0.012  # ...and ends this far up the fingers, fingerless
@@ -38,6 +40,12 @@ def seams(arm) -> dict:
         "trunk_below": b["upperarm_l"].z - 0.15,
         "neck": b["neck_01"] + Vector((0, 0, COLLAR_ABOVE_NECK)),
     }
+
+
+def jersey_hem(s: dict):
+    """The jersey's hem: level with the hip joints at the front, dropping toward the back (a race
+    jersey's longer tail, which covers the top of the bibs when the rider bends over the bars)."""
+    return Vector((0, JERSEY_FRONT_Y, s["jersey"])), Vector((0, JERSEY_DROP, 1)).normalized()
 
 
 def collar_planes(s: dict):
@@ -73,8 +81,9 @@ def cut_and_paint(body, arm) -> None:
         bmesh.ops.bisect_plane(bm, geom=list(verts) + list(edges) + geom, plane_co=co, plane_no=no)
 
     trunk = lambda c: abs(c.x) < s["arm_from"] and c.z < s["trunk_below"]
-    for z in (s["sock"], s["shorts"], s["jersey"]):
+    for z in (s["sock"], s["shorts"]):
         cut(Vector((0, 0, z)), Vector((0, 0, 1)), trunk)
+    cut(*jersey_hem(s), trunk)
     for side in (1, -1):
         arm_side = lambda c, k=side: c.x * k > s["arm_from"] and c.z > s["arm_above"]
         for x in (s["sleeve"], s["glove"], s["glove_end"]):
@@ -102,6 +111,7 @@ def region(c: Vector, head_w: float, s: dict) -> str:
         return "sock"
     if c.z < s["shorts"]:
         return "skin"
-    if c.z < s["jersey"]:
+    co, no = jersey_hem(s)
+    if (c - co).dot(no) < 0.0:
         return "bibs"
     return "skin" if head_w > 0.5 or in_collar(c, s) else "jersey"
