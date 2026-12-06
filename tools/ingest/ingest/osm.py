@@ -19,7 +19,8 @@ BUILDING_HEIGHT = {"house": 7, "detached": 7, "residential": 8, "garage": 3, "ga
 DEFAULT_BUILDING_HEIGHT = 8
 LEVEL_M = 3.2
 HARD_SURFACES = {"asphalt", "concrete", "acrylic", "tartan", "paved", "paving_stones"}
-# Ground cover only: a park, golf course, marina or residential area says nothing about what covers the ground.
+# Ground cover only: a park, golf course, marina or residential area says nothing about what covers the ground
+# (a park that tags surface=grass does).
 AREA_KINDS = [
     ("natural", {"water"}, "water"),
     ("amenity", {"parking"}, "parking"), ("area:highway", None, "paved"), ("place", {"square"}, "paved"),
@@ -92,6 +93,8 @@ def building_height(tags: dict) -> float:
 def area_kind(tags: dict) -> str | None:
     if tags.get("leisure") in ("pitch", "track") and tags.get("surface") in HARD_SURFACES:
         return "paved"
+    if tags.get("leisure") == "park" and tags.get("surface") == "grass":
+        return "lawn"
     for key, values, kind in AREA_KINDS:
         if key in tags and (values is None or tags[key] in values):
             return kind

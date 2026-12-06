@@ -2,7 +2,7 @@
  "origin_lat": 37.799499999999995,
  "origin_lon": -122.466,
  "grid": {
-  "cols": 1235,
+  "cols": 1646,
   "rows": 927,
   "spacing_m": 3.0,
   "x0": -1851.0,
@@ -22,14 +22,41 @@
    "license": "ODbL 1.0",
    "credit": "(c) OpenStreetMap contributors",
    "fetched": "2026-12-05",
-   "osm_base": "2026-12-05T17:01:06Z"
+   "osm_base": "2026-12-06T00:35:11Z"
+  },
+  {
+   "name": "USGS 3DEP lidar point cloud CA_SanFrancisco_1_B23 (Entwine, AWS usgs-lidar-public)",
+   "license": "public domain",
+   "credit": "U.S. Geological Survey",
+   "fetched": "2026-12-05"
+  },
+  {
+   "name": "San Francisco Street Tree List (DataSF tkzw-k3nq)",
+   "license": "PDDL 1.0",
+   "credit": "San Francisco Public Works",
+   "fetched": "2026-12-05"
+  },
+  {
+   "name": "San Mateo County and San Francisco Fine Scale Vegetation Map (2018)",
+   "license": "CC BY 4.0",
+   "credit": "Golden Gate National Parks Conservancy, National Park Service, Tukman Geospatial, Aerial Information Systems (CDFW BIOS ds3021)",
+   "fetched": "2026-12-05"
+  },
+  {
+   "name": "USDA NAIP via USGS USGSNAIPPlus ImageServer (reference and cover classification only)",
+   "license": "public domain",
+   "credit": "USDA Farm Service Agency, U.S. Geological Survey",
+   "fetched": "2026-12-05"
   }
  ],
  "notes": [
   "x east, z south (north is -z), y up; row 0 of height.bin is the north edge, col 0 the west edge.",
   "heights below -5.0 m (bay floor) are clamped to -5.0 m.",
   "'water' areas are derived from DEM cells at or below 0.3 m (not OSM coastline).",
-  "bridge and tunnel ways, motorways and trunk roads are not included."
+  "bridge and tunnel ways, motorways and trunk roads are not included.",
+  "the origin and grid corner are those of the first box (east edge -122.445); the box now reaches -122.431 and the grid only gained columns.",
+  "trees.json: every tree from data (lidar tops, inventory street trees); kind 'by shape' is labeled in its source.",
+  "cover.bin: one byte per grid node, 0 plain (no data) 1 lawn 2 grass 3 scrub 4 forest floor 5 sand 6 paved 7 wetland 8 bare 9 water."
  ],
  "generated": "2026-12-05"
 }

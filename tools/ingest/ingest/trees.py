@@ -3,8 +3,6 @@ by nearby street-tree or OSM records or by the vegetation-map stand, plus street
 city inventory that the 2023 lidar did not see (planted since, or too small)."""
 from __future__ import annotations
 
-import json
-
 import numpy as np
 import shapely
 from scipy import ndimage
@@ -19,7 +17,6 @@ NDVI_VEG = 0.12            # a canopy cell must be this green in NAIP (within MI
 MISREG_CELLS = 2           # tolerance for NAIP-to-lidar offset and crown lean
 WATER_M = 0.3
 MATCH_M = 3.5              # a record within this of a lidar top names that tree's species
-STREET_SKIP = ("private", )
 
 
 def grid_1m(grid) -> geo.Grid:
@@ -65,11 +62,6 @@ def stand_lookup(veg_geojson: dict, proj):
     return polys, kinds
 
 
-def covered_by_stand_map(polys, xs, zs) -> np.ndarray:
-    union = shapely.union_all(polys)
-    return shapely.contains_xy(union, xs, zs)
-
-
 def street_records(rows, proj) -> list[dict]:
     out = []
     for r in rows:
@@ -97,6 +89,15 @@ def osm_records(osm_trees) -> list[dict]:
     return out
 
 
+def outside_buildings(records, roofs) -> list[dict]:
+    """Records not more than a meter inside any footprint (an inventory point in a roof is misplaced)."""
+    if not records or not roofs:
+        return list(records)
+    inner = shapely.STRtree([r.buffer(-1.0) for r in roofs])
+    hit = set(inner.query(shapely.points([(r["x"], r["z"]) for r in records]), predicate="within")[0].tolist())
+    return [r for i, r in enumerate(records) if i not in hit]
+
+
 def small_tree_size(dbh_in: float) -> tuple[float, float]:
     """Height and crown of a street tree the lidar did not see, from its trunk diameter (inches):
     a simple allometric estimate, capped low because a tree the lidar missed is a small or new one."""
@@ -117,7 +118,8 @@ def build(grid, proj, buildings, osm_trees, veg_geojson, street_rows, ndvi_1m):
         hit_t, hit_p = tree_idx.query(shapely.points(xs, zs), predicate="within")
         for ti, pi in zip(hit_t, hit_p):
             stand[ti] = (stand_kinds[pi], True)
-    street = street_records(street_rows, proj)
+    footprints = [Polygon(b["footprint"]).buffer(0) for b in buildings]
+    street = outside_buildings(street_records(street_rows, proj), footprints)
     mapped = osm_records(osm_trees)
     records = [dict(r, source="sf_street_tree") for r in street] + [dict(r, source="osm_tree") for r in mapped]
     species_names: list[str] = []
@@ -168,7 +170,3 @@ def to_json(trees, names) -> dict:
             "columns": ["x", "z", "height_m", "crown_m", "kind", "source", "species"],
             "trees": [[t["x"], t["z"], t["height_m"], t["crown_m"], kinds.index(t["kind"]), sources.index(t["source"]),
                        t["species"]] for t in trees]}
-
-
-def load_json(path):
-    return json.loads(path.read_text())

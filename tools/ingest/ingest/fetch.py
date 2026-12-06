@@ -107,7 +107,12 @@ def fetch_naip(workers: int = 2) -> Path:
                     params = dict(bbox=",".join(str(v) for v in qb), bboxSR=3857, imageSR=3857,
                                   size=f"{px},{px}", format="tiff", pixelType="U8",
                                   bandIds="0,1,2,3", interpolation="RSP_BilinearInterpolation", f="image")
-                    r = _get(NAIP_URL, params, tries=6)
+                    try:
+                        r = _get(NAIP_URL, params, tries=4)
+                    except RuntimeError:
+                        # open bay with no imagery answers 504 every time; build.py fails if land is left blank
+                        print("NAIP quarter left blank (no imagery served):", qb, flush=True)
+                        continue
                     if not r.content.startswith((b"II", b"MM")):
                         raise RuntimeError(f"NAIP tile {qb}: not a TIFF")
                     arr = tifffile.imread(io.BytesIO(r.content))

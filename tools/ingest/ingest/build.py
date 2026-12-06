@@ -127,6 +127,10 @@ def write_all(out: Path = OUT):
     g1 = trees_mod.grid_1m(grid)
     X1, Z1 = g1.cell_xz()
     bands = mosaic.sample(proj, X1, Z1)
+    land = grid.sample(raw, X1, Z1) > WATER_LEVEL_M
+    blank = land & (bands.max(axis=-1) == 0)
+    if blank.mean() > 0.001:
+        raise RuntimeError(f"NAIP left {blank.sum()} m2 of land blank: refetch the tiles")
     ndvi_1m = naip.ndvi(bands)
     veg = json.loads(fetch.fetch_vegetation().read_text())
     street_rows = json.loads(fetch.fetch_street_trees().read_text())

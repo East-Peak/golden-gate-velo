@@ -26,14 +26,12 @@ func test_reads_every_tree_with_its_measured_size_kind_and_source() -> void:
 	assert_eq(t.species_name(0), "")
 
 
-func test_instance_scale_maps_the_model_to_the_real_tree() -> void:
-	# the model is 10 m wide and 20 m tall; the real tree 15 m wide and 30 m tall
-	var s := TreeList.instance_scale(30.0, 15.0, Vector2(10.0, 20.0))
-	assert_almost_eq(s.x, 1.5, 0.0001, "crown width / the model's crown width")
-	assert_almost_eq(s.y, 1.5, 0.0001, "height / the model's height")
-	var squat := TreeList.instance_scale(10.0, 16.0, Vector2(8.0, 20.0))
-	assert_almost_eq(squat.x, 2.0, 0.0001)
-	assert_almost_eq(squat.y, 0.5, 0.0001)
+func test_data_kinds_map_to_tree_models_and_a_missing_model_falls_back_to_the_street_tree() -> void:
+	assert_eq(Forest.model_kind("cypress"), TreeModels.Kind.CYPRESS)
+	assert_eq(Forest.model_kind("eucalyptus"), TreeModels.Kind.EUCALYPTUS)
+	assert_eq(Forest.model_kind("street"), TreeModels.Kind.STREET)
+	var oak := Forest.model_kind("oak")
+	assert_true(oak == TreeModels.Kind.STREET or TreeModels.Kind.has("OAK"), "oak until there is an oak model")
 
 
 func test_a_missing_file_is_an_empty_list() -> void:

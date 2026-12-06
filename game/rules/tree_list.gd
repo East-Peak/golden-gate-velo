@@ -2,9 +2,7 @@ class_name TreeList
 extends RefCounted
 ## The real trees of a place (data/<place>/trees.json, made by the ingest from lidar and tree
 ## inventories): position, measured height and crown width, model kind, source and species.
-## Nothing here invents a tree. instance_scale() is the contract with the tree models: a model of
-## nominal size (crown width, height) is stretched across by crown / nominal crown and up by
-## height / nominal height.
+## Nothing here invents a tree; Forest draws each one at its measured size.
 
 var x := PackedFloat32Array()
 var z := PackedFloat32Array()
@@ -64,8 +62,3 @@ func source_name(i: int) -> String:
 
 func species_name(i: int) -> String:
 	return "" if _species[i] < 0 else _species_names[_species[i]]
-
-
-## Instance scale (across, up) that turns a model of `nominal` (crown width, height) into this tree.
-static func instance_scale(tree_height_m: float, tree_crown_m: float, nominal: Vector2) -> Vector2:
-	return Vector2(tree_crown_m / nominal.x, tree_height_m / nominal.y)

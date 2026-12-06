@@ -39,6 +39,15 @@ def test_low_vegetation_is_not_a_tree():
     assert canopy.detect_trees(chm) == []
 
 
+def test_a_pole_or_mast_is_not_a_tree():
+    # a light pole over a lawn: one tall cell (and maybe a neighbor) with nothing around it
+    chm = _cone((40, 40), 20, 30, 12.0, 4)
+    chm[20, 8] = 19.8
+    chm[21, 8] = 17.0
+    trees = canopy.detect_trees(chm)
+    assert len(trees) == 1 and trees[0]["col"] == 30
+
+
 def test_a_bumpy_crown_counts_once():
     chm = _cone((60, 60), 30, 30, 25.0, 8)
     chm[28, 33] += 0.4    # a lumpy branch near the top of a big crown

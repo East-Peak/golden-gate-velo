@@ -90,6 +90,8 @@ def test_skip_building_parts_and_underground():
     ({"leisure": "track", "surface": "tartan"}, "paved"),
     # a park, a golf course or a marina says nothing about the ground cover
     ({"leisure": "park"}, None), ({"leisure": "golf_course"}, None), ({"leisure": "marina"}, None),
+    # ...unless it says its surface: Marina Green is a park tagged surface=grass
+    ({"leisure": "park", "surface": "grass"}, "lawn"),
     ({"landuse": "residential"}, None), ({"man_made": "pier"}, None),
     ({"building": "yes"}, None), ({"natural": "cliff"}, None),
 ])

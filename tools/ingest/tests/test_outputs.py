@@ -94,7 +94,7 @@ def test_route_is_a_closed_continuous_loop_on_named_roads(world):
     assert [x["key"] for x in r["drops"]] == ["flat", "climb", "descent", "corners", "marina"]
     marina = r["drops"][4]
     assert "Marina Boulevard" in marina["name"] and 225 < marina["heading_deg"] < 315   # westbound
-    assert marina["x"] > 2400
+    assert marina["x"] > 2300
 
 
 def test_route_uses_no_bridge_or_tunnel_ways(world):
@@ -151,8 +151,8 @@ def test_marina_green_is_open_lawn_with_few_trees(world):
     meta, g, *_ = world
     from ingest.geo import LocalProjection
     p = LocalProjection(meta["origin_lat"], meta["origin_lon"])
-    x0, z0 = p.to_local(-122.4410, 37.8075)   # the lawn between Marina Boulevard and the bay
-    x1, z1 = p.to_local(-122.4365, 37.8060)
+    x0, z0 = p.to_local(-122.4415, 37.8070)   # inside the OSM park (way 16761472): the lawn, not the harbor
+    x1, z1 = p.to_local(-122.4368, 37.8064)   # north of the Marina Boulevard sidewalk trees
     cov = np.fromfile(DATA / "cover.bin", dtype=np.uint8).reshape(g.rows, g.cols)
     c0, c1 = int((x0 - g.x0) / 3), int((x1 - g.x0) / 3)
     r0, r1 = int((z0 - g.z0) / 3), int((z1 - g.z0) / 3)

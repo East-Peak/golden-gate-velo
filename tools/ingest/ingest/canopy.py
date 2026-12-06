@@ -15,6 +15,7 @@ MIN_TREE_M = 3.0         # a top lower than this is a shrub, not a tree
 MAX_TREE_M = 65.0        # taller returns are birds, wires or noise
 CROWN_FLOOR_M = 2.0      # canopy lower than this is not part of any crown
 MIN_CROWN_M = 2.0
+SPIKE_SHARE = 0.5        # a top whose smoothed canopy is under this share of its height is one thin spike
 
 
 def rasterize_max(ix, iz, v, shape) -> np.ndarray:
@@ -81,6 +82,8 @@ def detect_trees(chm: np.ndarray, cell_m: float = 1.0) -> list[dict]:
         h = float(np.nanmax(chm[max(r - 1, 0):r + 2, max(c - 1, 0):c + 2]))
         if not np.isfinite(h) or h < MIN_TREE_M:
             h = float(s[r, c])
+        if s[r, c] < SPIKE_SHARE * h:
+            continue   # a spike with no crown around it: a pole, mast or wire, not a tree
         crown = max(2.0 * float(np.sqrt(area[k] / np.pi)), MIN_CROWN_M)
         out.append({"row": r, "col": c, "height_m": min(h, MAX_TREE_M),
                     "crown_m": min(crown, 1.2 * h + 4.0)})
