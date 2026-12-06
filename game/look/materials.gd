@@ -120,11 +120,12 @@ static func marking_material() -> Material:
 	return _cache["marking"]
 
 
-static func terrain_material(ground: Texture2D, groves: Texture2D, roads: Texture2D, noise: Texture2D, ground_rect: Vector4, road_rect: Vector4) -> Material:
+## cover_a, cover_b: GroundMask.images() ([lawn, grass, scrub, wood], [sand, paved, wetland, bare]).
+static func terrain_material(cover_a: Texture2D, cover_b: Texture2D, roads: Texture2D, noise: Texture2D, ground_rect: Vector4, road_rect: Vector4) -> Material:
 	var m := ShaderMaterial.new()
 	m.shader = shader("terrain")
-	m.set_shader_parameter("ground_tex", ground)
-	m.set_shader_parameter("grove_tex", groves)
+	m.set_shader_parameter("cover_a", cover_a)
+	m.set_shader_parameter("cover_b", cover_b)
 	m.set_shader_parameter("road_tex", roads)
 	m.set_shader_parameter("noise_tex", noise)
 	m.set_shader_parameter("ground_rect", ground_rect)

@@ -29,7 +29,9 @@ def test_sizes_match_meta_and_heights_are_sane(world):
     assert not np.isnan(h).any()
     assert -5.0 <= h.min() and 100 < h.max() < 135
     assert meta["height_min"] == pytest.approx(float(h.min())) and meta["height_max"] == pytest.approx(float(h.max()))
-    assert abs(g.x0 + g.x1) < 1e-6 and abs(g.z0 + g.z1) < 1e-6      # centered on the origin
+    assert (g.x0, g.z0, g.rows) == (-1851.0, -1389.0, 927)          # the first box's corner: nothing moved
+    assert meta["origin_lat"] == 37.799499999999995 and meta["origin_lon"] == -122.466
+    assert g.x1 > 3000                                               # reaches Marina Green
 
 
 def test_north_is_up_in_the_grid(world):
@@ -68,8 +70,10 @@ def test_buildings_wind_ccw_and_have_heights(world):
 
 def test_areas_have_known_kinds(world):
     kinds = collections.Counter(a["kind"] for a in world[5])
-    assert set(kinds) <= {"wood", "grass", "sand", "water", "parking"}
-    assert kinds["water"] >= 1 and kinds["wood"] >= 1
+    assert set(kinds) <= set(osm.AREA_PAINT_ORDER)
+    assert kinds["water"] >= 1 and kinds["lawn"] >= 1 and kinds["wetland"] >= 1
+    order = [osm.AREA_PAINT_ORDER.index(a["kind"]) for a in world[5]]
+    assert order == sorted(order)                                    # listed in paint order
 
 
 def test_route_is_a_closed_continuous_loop_on_named_roads(world):
@@ -87,7 +91,10 @@ def test_route_is_a_closed_continuous_loop_on_named_roads(world):
     for street, minimum in {"Mason Street": 1000, "Lincoln Boulevard": 2000,
                             "Washington Boulevard": 1000, "Arguello Boulevard": 500}.items():
         assert length[street] >= minimum, (street, length[street])
-    assert {x["key"] for x in r["drops"]} == {"flat", "climb", "descent", "corners"}
+    assert [x["key"] for x in r["drops"]] == ["flat", "climb", "descent", "corners", "marina"]
+    marina = r["drops"][4]
+    assert "Marina Boulevard" in marina["name"] and 225 < marina["heading_deg"] < 315   # westbound
+    assert marina["x"] > 2400
 
 
 def test_route_uses_no_bridge_or_tunnel_ways(world):
@@ -113,3 +120,54 @@ def test_max_grade_under_20_percent(world):
     grade = routing.max_grade(np.array(r["cum_dist"]), p[:, 1], 20.0)
     print(f"\nmax 20 m route grade: {grade:.1%}; total climb {r['climb_m']:.0f} m; length {r['length_m']:.0f} m")
     assert grade < 0.20
+
+
+def _trees():
+    t = json.loads((DATA / "trees.json").read_text())
+    return t, np.array(t["trees"], float)
+
+
+def test_every_tree_comes_from_a_source_with_a_real_size(world):
+    t, rows = _trees()
+    assert set(t["sources"]) <= {"lidar+sf_street_tree", "lidar+osm_tree", "lidar+vegmap", "lidar+shape", "sf_street_tree"}
+    assert len(rows) > 5000
+    h, crown = rows[:, 2], rows[:, 3]
+    assert h.min() >= 3.0 and h.max() < 66.0
+    assert crown.min() >= 1.0 and np.median(crown) < 15.0
+
+
+def test_no_tree_stands_in_a_building_or_the_bay(world):
+    _, g, h, roads, buildings, *_ = world
+    from shapely import STRtree, points
+    from shapely.geometry import Polygon
+    _, rows = _trees()
+    polys = [Polygon(b["footprint"]).buffer(-1.0) for b in buildings]
+    hits = STRtree(polys).query(points(rows[:, 0], rows[:, 1]), predicate="within")
+    assert len(hits[0]) < 0.002 * len(rows)
+    assert (g.sample(h, rows[:, 0], rows[:, 1]) > 0.0).mean() > 0.995
+
+
+def test_marina_green_is_open_lawn_with_few_trees(world):
+    meta, g, *_ = world
+    from ingest.geo import LocalProjection
+    p = LocalProjection(meta["origin_lat"], meta["origin_lon"])
+    x0, z0 = p.to_local(-122.4410, 37.8075)   # the lawn between Marina Boulevard and the bay
+    x1, z1 = p.to_local(-122.4365, 37.8060)
+    cov = np.fromfile(DATA / "cover.bin", dtype=np.uint8).reshape(g.rows, g.cols)
+    c0, c1 = int((x0 - g.x0) / 3), int((x1 - g.x0) / 3)
+    r0, r1 = int((z0 - g.z0) / 3), int((z1 - g.z0) / 3)
+    patch = cov[r0:r1, c0:c1]
+    assert (patch == 1).mean() > 0.6, np.bincount(patch.ravel(), minlength=10)
+    _, rows = _trees()
+    inside = (rows[:, 0] > x0) & (rows[:, 0] < x1) & (rows[:, 1] > z0) & (rows[:, 1] < z1)
+    area_ha = (x1 - x0) * (z1 - z0) / 1e4
+    assert inside.sum() < 3 * area_ha
+
+
+def test_cover_has_one_byte_per_node_and_leaves_unknown_ground_plain(world):
+    _, g, *_ = world
+    cov = np.fromfile(DATA / "cover.bin", dtype=np.uint8)
+    assert cov.size == g.rows * g.cols and cov.max() <= 9
+    counts = np.bincount(cov, minlength=10) / cov.size
+    print("\ncover shares (plain lawn grass scrub wood sand paved wetland bare water):", np.round(counts, 3))
+    assert counts[4] > 0.05 and counts[1] > 0.02 and counts[5] > 0.003

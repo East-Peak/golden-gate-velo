@@ -26,22 +26,28 @@ def test_north_is_negative_z_and_east_is_positive_x():
     assert x > 80 and abs(z) < 1e-3
 
 
-def test_box_size_is_about_3p7_by_2p8_km():
-    lat0, lon0 = geo.box_center()
-    p = geo.LocalProjection(lat0, lon0)
+def test_box_reaches_marina_green_and_is_about_4p9_by_2p8_km():
+    assert geo.EAST <= -122.431
+    p = geo.LocalProjection(*geo.box_center())
     g = geo.grid_for_box(p)
-    assert 3600 < (g.cols - 1) * g.spacing_m < 3800
+    assert 4800 < (g.cols - 1) * g.spacing_m < 5000
     assert 2700 < (g.rows - 1) * g.spacing_m < 2900
 
 
-def test_grid_covers_box_and_is_centered():
+def test_origin_and_grid_corner_stay_where_the_first_build_put_them():
+    # the box grew east; nothing already placed may move, so the grid only gains columns
     lat0, lon0 = geo.box_center()
-    p = geo.LocalProjection(lat0, lon0)
+    assert lat0 == 37.799499999999995 and lon0 == -122.466
+    g = geo.grid_for_box(geo.LocalProjection(lat0, lon0))
+    assert (g.x0, g.z0, g.rows) == (-1851.0, -1389.0, 927)
+
+
+def test_grid_covers_box():
+    p = geo.LocalProjection(*geo.box_center())
     g = geo.grid_for_box(p)
-    x, z = p.to_local([geo.WEST, geo.EAST], [geo.SOUTH, geo.NORTH])
+    x, z = p.to_local([geo.WEST, geo.EAST, geo.WEST, geo.EAST], [geo.SOUTH, geo.NORTH, geo.NORTH, geo.SOUTH])
     assert g.x0 <= x.min() and g.x1 >= x.max()
-    assert g.z0 <= -abs(z).max() and g.z1 >= abs(z).max()
-    assert abs(g.x0 + g.x1) < 1e-9 and abs(g.z0 + g.z1) < 1e-9
+    assert g.z0 <= z.min() and g.z1 >= z.max()
 
 
 def test_grid_orientation_row0_is_north_edge_col0_is_west_edge():

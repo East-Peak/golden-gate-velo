@@ -129,3 +129,16 @@ def test_extreme_picks_the_end_of_a_street_by_compass_direction():
     north = route.resolve(g, ("extreme", "West St", "north"), None)
     assert g.nodes[east]["xz"] == (200.0, 0.0)
     assert g.nodes[north]["xz"] == (0.0, 0.0)
+
+
+def test_street_drop_sits_on_the_named_street_nearest_the_spot_heading_the_asked_way():
+    roads = with_ids(square_town())
+    for r in roads:
+        r["points"] = [[x, 1.5, z] for x, z in r["xz"]]
+    d = route.street_drop(roads, "North St", (120.0, -10.0), "west", "marina", "Marina Green")
+    assert d["key"] == "marina" and d["name"] == "Marina Green (North St)"
+    assert abs(d["z"]) < 1e-6 and 100.0 <= d["x"] <= 140.0
+    assert d["heading_deg"] == pytest.approx(270.0)
+    assert d["y"] == pytest.approx(1.5)
+    east = route.street_drop(roads, "North St", (120.0, -10.0), "east", "k", "n")
+    assert east["heading_deg"] == pytest.approx(90.0)

@@ -13,7 +13,7 @@ static func from_area_kind(kind: String) -> Kind:
 			return Kind.WOOD
 		"water":
 			return Kind.WATER
-		"parking":
+		"parking", "paved":
 			return Kind.PAVED
 		_:
 			return Kind.GRASS

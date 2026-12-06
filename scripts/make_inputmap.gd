@@ -35,6 +35,7 @@ func _init() -> void:
 		"drop_2": [_key(KEY_2)],
 		"drop_3": [_key(KEY_3)],
 		"drop_4": [_key(KEY_4)],
+		"drop_5": [_key(KEY_5)],
 	}
 	for action in map:
 		ProjectSettings.set_setting("input/" + action, {"deadzone": 0.2, "events": map[action]})

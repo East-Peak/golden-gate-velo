@@ -18,12 +18,23 @@ BUILDING_HEIGHT = {"house": 7, "detached": 7, "residential": 8, "garage": 3, "ga
                    "roof": 4, "carport": 3, "hut": 3, "cabin": 4, "church": 12, "warehouse": 8}
 DEFAULT_BUILDING_HEIGHT = 8
 LEVEL_M = 3.2
+HARD_SURFACES = {"asphalt", "concrete", "acrylic", "tartan", "paved", "paving_stones"}
+# Ground cover only: a park, golf course, marina or residential area says nothing about what covers the ground.
 AREA_KINDS = [
+    ("natural", {"water"}, "water"),
+    ("amenity", {"parking"}, "parking"), ("area:highway", None, "paved"), ("place", {"square"}, "paved"),
+    ("natural", {"beach", "sand", "shingle"}, "sand"), ("golf", {"bunker"}, "sand"),
+    ("natural", {"bare_rock"}, "bare"),
+    ("natural", {"wetland"}, "wetland"),
     ("natural", {"wood"}, "wood"), ("landuse", {"forest"}, "wood"),
-    ("landuse", {"grass"}, "grass"), ("leisure", {"park", "pitch", "golf_course"}, "grass"),
-    ("natural", {"grassland", "scrub"}, "grass"), ("natural", {"beach", "sand"}, "sand"),
-    ("natural", {"water"}, "water"), ("amenity", {"parking"}, "parking"),
+    ("natural", {"scrub", "heath", "shrubbery"}, "scrub"),
+    ("natural", {"grassland"}, "grass"), ("landuse", {"meadow"}, "grass"), ("golf", {"rough"}, "grass"),
+    ("landuse", {"grass", "cemetery", "village_green", "recreation_ground"}, "lawn"),
+    ("leisure", {"pitch", "garden", "dog_park", "common"}, "lawn"),
+    ("golf", {"fairway", "green", "tee", "driving_range"}, "lawn"),
 ]
+# Painted in this order, later over earlier: the general cover first, the specific on top.
+AREA_PAINT_ORDER = ["grass", "scrub", "wood", "lawn", "wetland", "sand", "bare", "paved", "parking", "water"]
 
 
 def _is_bridge_or_tunnel(tags) -> bool:
@@ -79,8 +90,10 @@ def building_height(tags: dict) -> float:
 
 
 def area_kind(tags: dict) -> str | None:
+    if tags.get("leisure") in ("pitch", "track") and tags.get("surface") in HARD_SURFACES:
+        return "paved"
     for key, values, kind in AREA_KINDS:
-        if tags.get(key) in values:
+        if key in tags and (values is None or tags[key] in values):
             return kind
     return None
 
@@ -112,6 +125,7 @@ class Parsed:
     roads: list = field(default_factory=list)
     buildings: list = field(default_factory=list)
     areas: list = field(default_factory=list)
+    trees: list = field(default_factory=list)   # mapped single trees: id, x, z and any species tags
 
 
 def _local(proj, geom):
@@ -156,6 +170,12 @@ def parse(data: dict, proj) -> Parsed:
     out = Parsed()
     for el in data["elements"]:
         tags = el.get("tags", {})
+        if el["type"] == "node":
+            if tags.get("natural") == "tree":
+                (x,), (z,) = proj.to_local([el["lon"]], [el["lat"]])
+                out.trees.append({"id": el["id"], "x": float(x), "z": float(z),
+                                  **{k: tags[k] for k in ("species", "genus", "leaf_type", "height") if k in tags}})
+            continue
         if el["type"] == "way" and "highway" in tags:
             if is_rideable(tags) and len(el.get("geometry", [])) >= 2:
                 out.roads.append({

@@ -1,12 +1,13 @@
-// Ground, painted from data: the area raster (woods, sand, lawn, parking), slope (exposed earth
-// and rock on steep ground), world-space noise so meadows are mottled, and the baked road raster
-// (asphalt with a lighter worn edge, paths) so roads are part of the ground and cannot z-fight.
+// Ground, painted from data only: the cover raster (GroundMask: lawn, wild grass, scrub, forest
+// floor, sand, paving, marsh, bare ground) and the baked road raster (asphalt with a lighter worn
+// edge, paths) so roads are part of the ground and cannot z-fight. Where no source says what covers
+// the ground it stays one plain neutral tone, never decorated. Fine world-space grain only.
 shader_type spatial;
 render_mode specular_disabled;
 #include "res://game/shaders/look_common.gdshaderinc"
 
-uniform sampler2D ground_tex : filter_linear, repeat_disable;  // R wood, G sand, B parking, A lawn
-uniform sampler2D grove_tex : filter_linear, repeat_disable;  // implied woodland, same grid
+uniform sampler2D cover_a : filter_linear, repeat_disable;  // R lawn, G grass, B scrub, A forest floor
+uniform sampler2D cover_b : filter_linear, repeat_disable;  // R sand, G paved, B wetland, A bare
 uniform sampler2D road_tex : filter_linear, repeat_disable;    // R edge distance, G class
 uniform sampler2D noise_tex : filter_linear, repeat_enable;
 uniform vec4 ground_rect;  // x0, z0, width, height in meters
@@ -14,12 +15,10 @@ uniform vec4 road_rect;
 uniform float road_range = 6.0;
 
 varying vec3 v_pos;
-varying vec3 v_nrm;
 varying float v_apron;
 
 void vertex() {
 	v_pos = VERTEX;
-	v_nrm = NORMAL;
 	v_apron = 1.0 - COLOR.r;  // chunks have no color array (white); the apron paints black
 }
 
@@ -43,35 +42,34 @@ void fragment() {
 	float n4 = tn(p + 7.0, 1.7);
 	vec2 gu = (p - ground_rect.xy) / ground_rect.zw;
 	float ragged = (n2 - 0.5) * 0.30 + (n4 - 0.5) * 0.14;
-	vec4 g = texture(ground_tex, gu);
-	g = vec4(crisp(g.r, ragged), crisp(g.g, ragged), crisp(g.b, ragged * 0.4), crisp(g.a, ragged * 0.5));
-	float slope = 1.0 - clamp(normalize(v_nrm).y, 0.0, 1.0);
+	vec4 a = texture(cover_a, gu);
+	vec4 b = texture(cover_b, gu);
+	a = vec4(crisp(a.r, ragged * 0.5), crisp(a.g, ragged), crisp(a.b, ragged), crisp(a.a, ragged));
+	b = vec4(crisp(b.r, ragged), crisp(b.g, ragged * 0.4), crisp(b.b, ragged), crisp(b.a, ragged));
 	float h = v_pos.y;
+	float grain = 0.95 + 0.1 * n4;
 
-	// meadow: dry California gold-green, mottled at three scales
-	vec3 meadow = mix(to_linear(vec3(0.43, 0.50, 0.24)), to_linear(vec3(0.34, 0.45, 0.21)), smoothstep(0.35, 0.65, n1));
-	meadow = mix(meadow, to_linear(vec3(0.66, 0.60, 0.34)), smoothstep(0.55, 0.85, n2 * 0.6 + n1 * 0.5) * 0.7);
-	meadow *= 0.88 + 0.24 * n3;
-	vec3 lawn = mix(to_linear(vec3(0.30, 0.50, 0.20)), to_linear(vec3(0.36, 0.56, 0.24)), n3) * (0.94 + 0.12 * n4);
-	vec3 wood = mix(to_linear(vec3(0.20, 0.30, 0.15)), to_linear(vec3(0.30, 0.38, 0.18)), n2) * (0.85 + 0.3 * n4);
-	vec3 sand = mix(to_linear(vec3(0.84, 0.76, 0.56)), to_linear(vec3(0.90, 0.83, 0.66)), n3) * (0.94 + 0.1 * n4);
-	vec3 earth = mix(to_linear(vec3(0.55, 0.45, 0.32)), to_linear(vec3(0.46, 0.40, 0.33)), n2) * (0.9 + 0.2 * n3);
-	vec3 asphalt_lot = to_linear(vec3(0.27, 0.27, 0.29)) * (0.92 + 0.14 * n3);
+	vec3 plain = to_linear(vec3(0.55, 0.53, 0.47));  // no data: one neutral tone
+	vec3 lawn = mix(to_linear(vec3(0.30, 0.50, 0.20)), to_linear(vec3(0.35, 0.55, 0.23)), n3) * grain;
+	vec3 grass = mix(to_linear(vec3(0.56, 0.53, 0.33)), to_linear(vec3(0.48, 0.50, 0.29)), n2) * grain;
+	vec3 scrub = mix(to_linear(vec3(0.30, 0.37, 0.20)), to_linear(vec3(0.36, 0.40, 0.22)), n3) * (0.88 + 0.24 * n4);
+	vec3 floor_ = mix(to_linear(vec3(0.25, 0.27, 0.17)), to_linear(vec3(0.31, 0.29, 0.20)), n2) * grain;
+	vec3 sand = mix(to_linear(vec3(0.84, 0.76, 0.56)), to_linear(vec3(0.90, 0.83, 0.66)), n3) * grain;
+	vec3 paved = to_linear(vec3(0.33, 0.33, 0.34)) * (0.94 + 0.1 * n3);
+	vec3 marsh = mix(to_linear(vec3(0.38, 0.43, 0.30)), to_linear(vec3(0.45, 0.42, 0.30)), n2) * grain;
+	vec3 bare = mix(to_linear(vec3(0.58, 0.50, 0.38)), to_linear(vec3(0.52, 0.47, 0.40)), n2) * grain;
 
-	float city = clamp(step(1330.0, p.x) + step(880.0, p.y) + step(p.x, -1600.0) * step(900.0, p.y), 0.0, 1.0);
-	float grove = crisp(texture(grove_tex, gu).r, ragged) * (1.0 - g.g) * (1.0 - g.b) * (1.0 - g.a) * (1.0 - city) * step(2.0, h);
-	float wood_amt = max(g.r, grove);
-	vec3 col = meadow;
-	col = mix(col, lawn, g.a);
-	col = mix(col, wood, wood_amt);
-	col = mix(col, sand, g.g);
-	col = mix(col, asphalt_lot, g.b);
-	// bluffs and cut banks: steep ground shows earth, very steep shows cold rock
-	float steep = smoothstep(0.22, 0.42, slope + (n2 - 0.5) * 0.08);
-	col = mix(col, earth, steep * (1.0 - g.g * 0.6));
-	col = mix(col, to_linear(vec3(0.42, 0.40, 0.38)), smoothstep(0.50, 0.68, slope));
-	// wet sand and the dark waterline
-	col *= 1.0 - 0.35 * (1.0 - smoothstep(0.1, 1.4, h)) * (g.g + steep);
+	vec3 col = plain;
+	col = mix(col, lawn, a.r);
+	col = mix(col, grass, a.g);
+	col = mix(col, scrub, a.b);
+	col = mix(col, floor_, a.a);
+	col = mix(col, sand, b.r);
+	col = mix(col, paved, b.g);
+	col = mix(col, marsh, b.b);
+	col = mix(col, bare, b.a);
+	// wet sand at the waterline
+	col *= 1.0 - 0.3 * (1.0 - smoothstep(0.1, 1.4, h)) * b.r;
 
 	// roads from the baked raster
 	vec2 ru = (p - road_rect.xy) / road_rect.zw;

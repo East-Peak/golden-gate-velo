@@ -173,6 +173,32 @@ def build_route(grid, heights, roads, plan: Plan) -> dict:
             "streets": street}
 
 
+COMPASS = {"north": 0.0, "east": 90.0, "south": 180.0, "west": 270.0}
+
+
+def street_drop(roads, street: str, near_xz, facing: str, key: str, label: str) -> dict:
+    """A drop point off the loop: the point of `street` nearest `near_xz`, heading along the street
+    in the direction closest to `facing` (a compass word)."""
+    best = None
+    for r in roads:
+        if r["name"] != street:
+            continue
+        pts = np.asarray(r["points"], float)
+        for i in range(len(pts) - 1):
+            d = math.dist((pts[i, 0], pts[i, 2]), near_xz)
+            if best is None or d < best[0]:
+                best = (d, pts, i)
+    if best is None:
+        raise LookupError(f"no street named {street}")
+    _, pts, i = best
+    h = heading_deg(pts[i + 1, 0] - pts[i, 0], pts[i + 1, 2] - pts[i, 2])
+    want = COMPASS[facing]
+    if abs((h - want + 180) % 360 - 180) > 90:
+        h = (h + 180) % 360
+    return {"key": key, "name": f"{label} ({street})", "x": round(float(pts[i, 0]), 2),
+            "y": round(float(pts[i, 1]), 2), "z": round(float(pts[i, 2]), 2), "heading_deg": round(h, 1)}
+
+
 PRESIDIO_PLAN = Plan(
     start=("junction", "Mason Street", "Halleck Street"),
     legs=[

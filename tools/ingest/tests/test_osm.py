@@ -69,15 +69,51 @@ def test_skip_building_parts_and_underground():
 
 @pytest.mark.parametrize("tags,kind", [
     ({"natural": "wood"}, "wood"), ({"landuse": "forest"}, "wood"),
-    ({"landuse": "grass"}, "grass"), ({"leisure": "park"}, "grass"),
-    ({"leisure": "pitch"}, "grass"), ({"leisure": "golf_course"}, "grass"),
-    ({"natural": "grassland"}, "grass"), ({"natural": "scrub"}, "grass"),
-    ({"natural": "beach"}, "sand"), ({"natural": "sand"}, "sand"),
-    ({"natural": "water"}, "water"), ({"amenity": "parking"}, "parking"),
+    # mown and maintained grass
+    ({"landuse": "grass"}, "lawn"), ({"leisure": "pitch"}, "lawn"), ({"leisure": "pitch", "surface": "grass"}, "lawn"),
+    ({"leisure": "garden"}, "lawn"), ({"leisure": "dog_park"}, "lawn"), ({"leisure": "common"}, "lawn"),
+    ({"landuse": "cemetery"}, "lawn"), ({"landuse": "village_green"}, "lawn"),
+    ({"landuse": "recreation_ground"}, "lawn"),
+    ({"golf": "fairway"}, "lawn"), ({"golf": "green"}, "lawn"), ({"golf": "tee"}, "lawn"),
+    ({"golf": "driving_range"}, "lawn"),
+    # wild grass and scrub
+    ({"natural": "grassland"}, "grass"), ({"landuse": "meadow"}, "grass"), ({"golf": "rough"}, "grass"),
+    ({"natural": "scrub"}, "scrub"), ({"natural": "heath"}, "scrub"), ({"natural": "shrubbery"}, "scrub"),
+    ({"natural": "beach"}, "sand"), ({"natural": "sand"}, "sand"), ({"golf": "bunker"}, "sand"),
+    ({"natural": "shingle"}, "sand"),
+    ({"natural": "wetland", "wetland": "marsh"}, "wetland"), ({"natural": "wetland", "wetland": "tidalflat"}, "wetland"),
+    ({"natural": "bare_rock"}, "bare"),
+    ({"natural": "water"}, "water"),
+    ({"amenity": "parking"}, "parking"), ({"area:highway": "traffic_island"}, "paved"),
+    ({"place": "square"}, "paved"),
+    ({"leisure": "pitch", "surface": "asphalt"}, "paved"), ({"leisure": "pitch", "surface": "acrylic"}, "paved"),
+    ({"leisure": "track", "surface": "tartan"}, "paved"),
+    # a park, a golf course or a marina says nothing about the ground cover
+    ({"leisure": "park"}, None), ({"leisure": "golf_course"}, None), ({"leisure": "marina"}, None),
+    ({"landuse": "residential"}, None), ({"man_made": "pier"}, None),
     ({"building": "yes"}, None), ({"natural": "cliff"}, None),
 ])
 def test_area_kind(tags, kind):
     assert osm.area_kind(tags) == kind
+
+
+def test_area_paint_order_puts_specific_cover_over_general():
+    order = osm.AREA_PAINT_ORDER
+    assert order.index("grass") < order.index("scrub") < order.index("wood") < order.index("lawn")
+    assert order.index("lawn") < order.index("sand") < order.index("parking")
+    assert set(order) == {"grass", "scrub", "wood", "lawn", "wetland", "sand", "bare", "paved", "parking", "water"}
+
+
+def test_parse_keeps_mapped_trees_with_their_species():
+    proj = LocalProjection(37.8, -122.46)
+    data = {"elements": [
+        {"type": "node", "id": 7, "lat": 37.8, "lon": -122.46, "tags": {"natural": "tree", "species": "Phoenix canariensis"}},
+        {"type": "node", "id": 8, "lat": 37.8, "lon": -122.459, "tags": {"natural": "tree", "leaf_type": "needleleaved"}},
+    ]}
+    p = osm.parse(data, proj)
+    assert [t["id"] for t in p.trees] == [7, 8]
+    assert p.trees[0]["species"] == "Phoenix canariensis" and p.trees[1]["leaf_type"] == "needleleaved"
+    assert abs(p.trees[0]["x"]) < 1e-6 and p.trees[1]["x"] > 80
 
 
 def test_ring_is_ccw_seen_from_above_in_local_xz():

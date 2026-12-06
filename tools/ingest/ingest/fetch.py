@@ -6,6 +6,7 @@ import json
 import time
 from pathlib import Path
 
+import numpy as np
 import requests
 
 from .geo import EAST, NORTH, SOUTH, WEST
@@ -63,11 +64,104 @@ def fetch_dem() -> Path:
     return index
 
 
+NAIP_URL = "https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPPlus/ImageServer/exportImage"
+NAIP_PIXEL = 0.75      # EPSG:3857 units (about 0.6 m on the ground here: NAIP's own resolution)
+NAIP_TILE_PX = 2000
+
+
+def box_3857():
+    from pyproj import Transformer
+    t = Transformer.from_crs("EPSG:4326", "EPSG:3857", always_xy=True)
+    x0, y0 = t.transform(WEST, SOUTH)
+    x1, y1 = t.transform(EAST, NORTH)
+    return x0, y0, x1, y1
+
+
+def fetch_naip(workers: int = 2) -> Path:
+    """USDA NAIP 4-band (R, G, B, NIR) GeoTIFF tiles in EPSG:3857 covering the box. Reference imagery for
+    checking and classifying ground cover; it is never shipped."""
+    from concurrent.futures import ThreadPoolExecutor
+    CACHE.mkdir(exist_ok=True)
+    x0, y0, x1, y1 = box_3857()
+    step = NAIP_TILE_PX * NAIP_PIXEL
+    x0, y0 = (x0 // step) * step, (y0 // step) * step
+    jobs = []
+    y = y0
+    while y < y1:
+        x = x0
+        while x < x1:
+            jobs.append((x, y, x + step, y + step))
+            x += step
+        y += step
+
+    def one(b):
+        path = CACHE / f"naip_{int(b[0])}_{int(b[1])}.tif"
+        if not path.exists():
+            # the server times out on cold 2000 px requests: ask for four 1000 px quarters
+            import tifffile
+            half, px = step / 2, NAIP_TILE_PX // 2
+            img = np.zeros((NAIP_TILE_PX, NAIP_TILE_PX, 4), np.uint8)
+            for qy in range(2):
+                for qx in range(2):
+                    qb = (b[0] + qx * half, b[1] + qy * half, b[0] + (qx + 1) * half, b[1] + (qy + 1) * half)
+                    params = dict(bbox=",".join(str(v) for v in qb), bboxSR=3857, imageSR=3857,
+                                  size=f"{px},{px}", format="tiff", pixelType="U8",
+                                  bandIds="0,1,2,3", interpolation="RSP_BilinearInterpolation", f="image")
+                    r = _get(NAIP_URL, params, tries=6)
+                    if not r.content.startswith((b"II", b"MM")):
+                        raise RuntimeError(f"NAIP tile {qb}: not a TIFF")
+                    arr = tifffile.imread(io.BytesIO(r.content))
+                    if arr.shape[0] == 4:
+                        arr = np.moveaxis(arr, 0, -1)
+                    img[(1 - qy) * px:(2 - qy) * px, qx * px:(qx + 1) * px] = arr[..., :4]   # north is up
+            tifffile.imwrite(path, img)
+        return [list(b), path.name]
+
+    with ThreadPoolExecutor(workers) as ex:
+        tiles = list(ex.map(one, jobs))
+    index = CACHE / "naip_tiles.json"
+    index.write_text(json.dumps({"pixel": NAIP_PIXEL, "tiles": tiles}))
+    return index
+
+
+VEG_URL = ("https://services1.arcgis.com/fBc8EJBxQRMcHlei/arcgis/rest/services/"
+           "GOGA_San_Mateo_County_and_San_Francisco_Fine_Scale_Vegetation/FeatureServer/0/query")
+STREET_TREES_URL = "https://data.sf.gov/resource/tkzw-k3nq.json"
+
+
+def fetch_vegetation() -> Path:
+    """Fine-scale vegetation map polygons (2018) over the box, GeoJSON in WGS84."""
+    CACHE.mkdir(exist_ok=True)
+    path = CACHE / "vegetation.geojson"
+    if not path.exists():
+        params = dict(where="1=1", geometry=f"{WEST},{SOUTH},{EAST},{NORTH}", geometryType="esriGeometryEnvelope",
+                      inSR=4326, spatialRel="esriSpatialRelIntersects", outSR=4326, geometryPrecision=6,
+                      outFields="MAP_CLASS_,LIFEFORM_1,STAND_HT_M", f="geojson")
+        r = _get(VEG_URL, params)
+        if '"features"' not in r.text[:2000] and '"features"' not in r.text:
+            raise RuntimeError("vegetation map: no features in the response")
+        path.write_text(r.text)
+    return path
+
+
+def fetch_street_trees() -> Path:
+    """San Francisco Public Works street tree inventory rows inside the box (DataSF, PDDL)."""
+    CACHE.mkdir(exist_ok=True)
+    path = CACHE / "street_trees.json"
+    if not path.exists():
+        params = {"$where": f"latitude between {SOUTH} and {NORTH} and longitude between {WEST} and {EAST}",
+                  "$select": "treeid,legalstatus,species,siteinfo,planttype,mapdbh,latitude,longitude,data_as_of",
+                  "$limit": 50000, "$order": "treeid"}
+        rows = _get(STREET_TREES_URL, params).json()
+        path.write_text(json.dumps(rows))
+    return path
+
+
 def _get(url, params, tries=4):
     last = None
     for i in range(tries):
         try:
-            r = requests.get(url, params=params, headers={"User-Agent": UA}, timeout=180)
+            r = requests.get(url, params=params, headers={"User-Agent": UA}, timeout=300)
             if r.status_code == 200:
                 return r
             last = f"HTTP {r.status_code}"
@@ -81,25 +175,32 @@ OVERPASS_QUERY = """[out:json][timeout:180][bbox:{s},{w},{n},{e}];
 (
   way["highway"];
   way["building"];
-  way["natural"~"^(wood|grassland|scrub|beach|sand|water|coastline)$"];
-  way["landuse"~"^(forest|grass)$"];
-  way["leisure"~"^(park|pitch|golf_course)$"];
+  way["natural"];
+  way["landuse"];
+  way["leisure"];
+  way["golf"];
   way["amenity"="parking"];
+  way["area:highway"];
+  way["place"="square"];
+  way["man_made"~"^(pier|breakwater)$"];
+  node["natural"="tree"];
   relation["building"]["type"="multipolygon"];
-  relation["natural"~"^(wood|grassland|scrub|beach|sand|water)$"]["type"="multipolygon"];
-  relation["landuse"~"^(forest|grass)$"]["type"="multipolygon"];
-  relation["leisure"~"^(park|pitch|golf_course)$"]["type"="multipolygon"];
+  relation["natural"]["type"="multipolygon"];
+  relation["landuse"]["type"="multipolygon"];
+  relation["leisure"]["type"="multipolygon"];
+  relation["amenity"="parking"]["type"="multipolygon"];
 );
 out geom;
 """
 
 
 def fetch_osm() -> Path:
+    import hashlib
     CACHE.mkdir(exist_ok=True)
-    path = CACHE / "overpass.json"
+    q = OVERPASS_QUERY.format(s=SOUTH, w=WEST, n=NORTH, e=EAST)
+    path = CACHE / f"overpass_{hashlib.sha1(q.encode()).hexdigest()[:10]}.json"
     if path.exists():
         return path
-    q = OVERPASS_QUERY.format(s=SOUTH, w=WEST, n=NORTH, e=EAST)
     last = None
     for rnd in range(4):
         for url in OVERPASS:
@@ -119,3 +220,6 @@ def fetch_osm() -> Path:
 if __name__ == "__main__":
     print(fetch_osm())
     print(fetch_dem())
+    print(fetch_vegetation())
+    print(fetch_street_trees())
+    print(fetch_naip())

@@ -13,6 +13,8 @@ dependencies = [
   "imagecodecs",
   "requests",
   "matplotlib",
+  "laspy[lazrs]>=2.7.0",
+  "pillow>=13.0.0",
 ]
 
 [dependency-groups]

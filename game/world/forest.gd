@@ -1,49 +1,56 @@
 class_name Forest
 extends Node3D
-## The trees: Monterey cypress, pine and blue gum in the wood areas, sparse specimen trees and
-## shrubs on grass, rows along some streets. Scattered deterministically, none near a road or
-## inside a building. Drawn with MultiMesh at three levels of detail (TreeLodPlan): per 125 m tile
+## The trees: exactly the real ones in the place's trees.json (TreeList: lidar-measured tops and
+## inventory street trees), each at its own position, height and crown width. None is added,
+## moved or thinned. Drawn with MultiMesh at three levels of detail (TreeLodPlan): per 125 m tile
 ## and kind a full outlined model near and a cheap one in the middle distance, and per 250 m tile
-## one shared far crown for every kind. Lifted with the exaggeration in the shader, never stretched.
+## one shared far crown for every kind. Each instance is scaled from its model's own size to the
+## real tree (TreeList.instance_scale): across by crown / model crown width, up by height / model
+## height. Lifted with the exaggeration in the shader, never stretched.
 
-const WOOD_SPACING_M := 6.6
-const WOOD_FILL := 0.9
-const GRASS_SPACING_M := 18.0
-const ROAD_CLEAR_M := 4.0
-const STREET_ROW_EVERY_M := 15.0
-const STREET_KINDS := ["residential", "tertiary", "living_street", "unclassified"]
-const SEED := 4242
-const SIZE_MIN := 0.85
-const SIZE_SPREAD := 0.3
-const CANOPY_HEADROOM_M := 36.0  # tallest tree, for culling boxes
 ## Tiles this close to the start are meshed before the ride begins; the others after, within a frame budget.
 const FIRST_RADIUS_M := 700.0
 const FRAME_BUDGET_US := 6000
 const MAX_EXAGGERATION := 1.5  # top of the terrain_exaggeration slider
+const SINK_M := 0.25  # trunks start a little below the ground so slopes never show a gap
 
 var count := 0
 var _hf: HeightField
+var _trees: TreeList
 var _queue: Array[Dictionary] = []  # tile layers not yet meshed, nearest the start first
+static var _nominal := {}
+
+
+## The game model for a data kind name; a kind the models do not have yet falls back to the street tree.
+static func model_kind(name: String) -> int:
+	return TreeModels.Kind.get(name.to_upper(), TreeModels.Kind.STREET)
+
+
+## (crown width, height) of a kind's model at a level of detail, read from the mesh itself.
+static func nominal_size(kind: int, lod: int) -> Vector2:
+	var key := kind * 3 + lod
+	if not _nominal.has(key):
+		var box := TreeModels.mesh(kind, lod).get_aabb()
+		_nominal[key] = Vector2(maxf(box.size.x, box.size.z), box.end.y)
+	return _nominal[key]
 
 
 ## Trees within FIRST_RADIUS_M of `start` get their meshes now; the rest are queued for finish().
-func build(hf: HeightField, road_mask: RoadMask, ground: GroundMask, groves: GroveMask, footprints: FootprintMask, roads: Array, start: Vector2) -> void:
-	var bounds := Rect2(hf.x0, hf.z0, (hf.cols - 1) * hf.spacing, (hf.rows - 1) * hf.spacing)
-	var trees := _scatter(bounds, hf, road_mask, ground, groves, footprints)
-	_add_street_rows(trees, roads, road_mask, footprints, hf)
+func build(hf: HeightField, trees: TreeList, start: Vector2) -> void:
+	_hf = hf
+	_trees = trees
 	count = trees.size()
 	var near_tiles := {}
 	var far_tiles := {}
-	for t in trees:
-		var p := Vector2(t.x, t.z)
-		_bucket(near_tiles, TreeLodPlan.tile_key(p, TreeLodPlan.NEAR_TILE_M), t)
-		if t.kind != TreeModels.Kind.SHRUB:
-			_bucket(far_tiles, TreeLodPlan.tile_key(p, TreeLodPlan.FAR_TILE_M), t)
+	for i in trees.size():
+		var p := trees.position(i)
+		_bucket(near_tiles, TreeLodPlan.tile_key(p, TreeLodPlan.NEAR_TILE_M), i)
+		_bucket(far_tiles, TreeLodPlan.tile_key(p, TreeLodPlan.FAR_TILE_M), i)
 	var jobs: Array[Dictionary] = []
 	for key in near_tiles:
 		var by_kind := {}
-		for t in near_tiles[key]:
-			_bucket(by_kind, t.kind, t)
+		for i in near_tiles[key]:
+			_bucket(by_kind, model_kind(trees.kind_name(i)), i)
 		var center := TreeLodPlan.tile_center(key, TreeLodPlan.NEAR_TILE_M)
 		for kind in by_kind:
 			for lod in [TreeLodPlan.Lod.NEAR, TreeLodPlan.Lod.MID]:
@@ -52,7 +59,6 @@ func build(hf: HeightField, road_mask: RoadMask, ground: GroundMask, groves: Gro
 		var center := TreeLodPlan.tile_center(key, TreeLodPlan.FAR_TILE_M)
 		jobs.append({"key": key, "lod": TreeLodPlan.Lod.FAR, "trees": far_tiles[key], "kind": -1, "d": center.distance_to(start)})
 	jobs.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.d < b.d)
-	_hf = hf
 	_queue = jobs
 	while not _queue.is_empty() and _queue[0].d <= FIRST_RADIUS_M:
 		_run(_queue.pop_front())
@@ -68,52 +74,7 @@ func finish() -> void:
 
 
 func _run(job: Dictionary) -> void:
-	_add_layer(job.key, job.lod, job.trees, job.kind, _hf)
-
-
-func _scatter(bounds: Rect2, hf: HeightField, road_mask: RoadMask, ground: GroundMask, groves: GroveMask, footprints: FootprintMask) -> Array:
-	var blocked := func(x: float, z: float) -> bool:
-		return road_mask.edge_distance_at(x, z) < ROAD_CLEAR_M or footprints.covers(x, z) or hf.height_at(x, z) < 0.6
-	var wood_density := func(x: float, z: float) -> float:
-		var open_ground := ground.value_at(x, z, 1) == 0 and ground.value_at(x, z, 2) == 0 and ground.value_at(x, z, 3) == 0
-		var implied := float(groves.value_at(x, z)) / 255.0 if open_ground and not BuildingBatch.is_city(x, z) else 0.0
-		return WOOD_FILL * maxf(float(ground.value_at(x, z, 0)) / 255.0, implied)
-	var grass_density := func(x: float, z: float) -> float:
-		var wood := maxi(ground.value_at(x, z, 0), groves.value_at(x, z))
-		if wood > 0 or ground.value_at(x, z, 1) > 0 or ground.value_at(x, z, 2) > 0:
-			return 0.0
-		return 0.30 if ground.value_at(x, z, 3) == 0 else 0.12
-	var out: Array = []
-	var tile := TreeLodPlan.NEAR_TILE_M
-	for tz in range(floori(bounds.position.y / tile), floori(bounds.end.y / tile) + 1):
-		for tx in range(floori(bounds.position.x / tile), floori(bounds.end.x / tile) + 1):
-			var rect := Rect2(tx * tile, tz * tile, tile, tile).intersection(bounds)
-			if rect.size.x <= 0.0 or rect.size.y <= 0.0:
-				continue
-			for p in TreeScatter.scatter(rect, SEED, WOOD_SPACING_M, wood_density, blocked):
-				out.append(_tree(p, _forest_kind(p.x, p.y, p.z), 7.3))
-			for p in TreeScatter.scatter(rect, SEED + 1, GRASS_SPACING_M, grass_density, blocked):
-				var kind := TreeModels.Kind.SHRUB if p.z > 0.55 else (TreeModels.Kind.CYPRESS if p.z < 0.25 else TreeModels.Kind.STREET)
-				out.append(_tree(p, kind, 5.1))
-	return out
-
-
-func _add_street_rows(trees: Array, roads: Array, road_mask: RoadMask, footprints: FootprintMask, hf: HeightField) -> void:
-	var blocked := func(x: float, z: float) -> bool:
-		return road_mask.edge_distance_at(x, z) < ROAD_CLEAR_M or footprints.covers(x, z) or hf.height_at(x, z) < 0.6
-	for road in roads:
-		if not STREET_KINDS.has(road.kind) or road.id.hash() % 3 != 0:
-			continue
-		var line := PackedVector2Array()
-		for p in road.points:
-			line.append(Vector2(p[0], p[2]))
-		var offset := float(road.width_m) * 0.5 + ROAD_CLEAR_M
-		for p in TreeScatter.along(line, STREET_ROW_EVERY_M, offset, blocked):
-			trees.append(_tree(p, TreeModels.Kind.STREET, 3.7))
-
-
-static func _tree(p: Vector3, kind: int, size_salt: float) -> Dictionary:
-	return {"x": p.x, "z": p.y, "kind": kind, "r": p.z, "s": SIZE_MIN + SIZE_SPREAD * fposmod(p.z * size_salt, 1.0)}
+	_add_layer(job.key, job.lod, job.trees, job.kind)
 
 
 static func _bucket(into: Dictionary, key: Variant, item: Variant) -> void:
@@ -122,50 +83,44 @@ static func _bucket(into: Dictionary, key: Variant, item: Variant) -> void:
 	into[key].append(item)
 
 
-func _forest_kind(x: float, z: float, r: float) -> int:
-	var patch := fposmod(float(floori(x / 95.0) * 7919 + floori(z / 95.0) * 104729) * 0.0173, 1.0)
-	var gum_share := 0.55 if patch > 0.72 else 0.12
-	var pine_share := 0.30 if patch < 0.35 else 0.12
-	if r < gum_share:
-		return TreeModels.Kind.EUCALYPTUS
-	if r < gum_share + pine_share:
-		return TreeModels.Kind.PINE
-	return TreeModels.Kind.CYPRESS
-
-
-## One MultiMesh: `trees` of one kind at NEAR or MID, or of every kind (kind -1) at FAR.
-func _add_layer(key: Vector2i, lod: int, trees: Array, kind: int, hf: HeightField) -> void:
+## One MultiMesh: tree indices of one kind at NEAR or MID, or of every kind (kind -1) at FAR.
+func _add_layer(key: Vector2i, lod: int, idx: Array, kind: int) -> void:
 	var far := lod == TreeLodPlan.Lod.FAR
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_colors = true
 	mm.mesh = TreeModels.far_mesh() if far else TreeModels.mesh(kind, lod)
-	mm.instance_count = trees.size()
+	mm.instance_count = idx.size()
 	var buf := PackedFloat32Array()
-	buf.resize(trees.size() * 16)
+	buf.resize(idx.size() * 16)
 	var y_lo := INF
 	var y_hi := -INF
-	for i in trees.size():
-		var t: Dictionary = trees[i]
-		var y: float = hf.height_at(t.x, t.z) - 0.25
+	var tallest := 0.0
+	for n in idx.size():
+		var i: int = idx[n]
+		var p := _trees.position(i)
+		var y: float = _hf.height_at(p.x, p.y) - SINK_M
 		y_lo = minf(y_lo, y)
 		y_hi = maxf(y_hi, y)
-		var tint: float = 0.88 + 0.22 * fposmod(t.r * 13.7, 1.0)
-		var scale := Vector2(t.s, t.s)
-		var color := Color(tint, tint * (0.96 + 0.08 * fposmod(t.r * 3.3, 1.0)), tint * 0.97)
+		tallest = maxf(tallest, _trees.height_m[i])
+		var r := fposmod(p.x * 0.6180339 + p.y * 0.3819660, 1.0)  # stable per-tree yaw and tint
+		var tint: float = 0.9 + 0.18 * fposmod(r * 13.7, 1.0)
+		var color := Color(tint, tint * (0.96 + 0.08 * fposmod(r * 3.3, 1.0)), tint * 0.97)
+		var tree_kind := model_kind(_trees.kind_name(i))
+		var nominal := Vector2.ONE if far else nominal_size(kind, lod)
+		var scale := TreeList.instance_scale(_trees.height_m[i], _trees.crown_m[i], nominal)
 		if far:
-			scale = TreeModels.far_scale(t.kind, t.s)
-			color = TreeModels.far_color(t.kind) * color
-		_put(buf, i, Vector3(t.x, y, t.z), t.r * 97.0, scale, color)
+			color = TreeModels.far_color(tree_kind) * color
+		_put(buf, n, Vector3(p.x, y, p.y), r * TAU, scale, color)
 	mm.buffer = buf
 	var mi := MultiMeshInstance3D.new()
 	mi.multimesh = mm
 	mi.name = "Trees_%d_%d_%s%s" % [key.x, key.y, TreeLodPlan.Lod.keys()[lod], "" if far else "_k%d" % kind]
 	mi.material_override = Look.tree_material(lod == TreeLodPlan.Lod.NEAR)
 	var size := TreeLodPlan.tile_m(lod)
-	var pad := 16.0
+	var pad := 30.0  # the widest crowns reach past their tile
 	var lift := maxf(y_hi, 0.0) * (MAX_EXAGGERATION - 1.0)
-	var box := AABB(Vector3(key.x * size - pad, y_lo - 5.0, key.y * size - pad), Vector3(size + 2.0 * pad, y_hi - y_lo + 5.0 + CANOPY_HEADROOM_M + lift, size + 2.0 * pad))
+	var box := AABB(Vector3(key.x * size - pad, y_lo - 5.0, key.y * size - pad), Vector3(size + 2.0 * pad, y_hi - y_lo + 5.0 + tallest + lift, size + 2.0 * pad))
 	_place(mi, lod, box)
 	match lod:
 		TreeLodPlan.Lod.NEAR:
@@ -190,7 +145,7 @@ func _place(mi: MultiMeshInstance3D, lod: int, box: AABB) -> void:
 	add_child(mi)
 
 
-## Writes one instance: yaw about Y, scale (x/z, y), position; then the instance color.
+## Writes one instance: yaw about Y, scale (across, up), position; then the instance color.
 static func _put(buf: PackedFloat32Array, i: int, pos: Vector3, yaw: float, scale: Vector2, color: Color) -> void:
 	var c := cos(yaw)
 	var s := sin(yaw)

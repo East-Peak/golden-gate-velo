@@ -12,9 +12,12 @@ from dataclasses import dataclass
 import numpy as np
 from pyproj import Transformer
 
-# Presidio box (WGS84)
-WEST, EAST = -122.487, -122.445
+# Presidio box (WGS84). It reached -122.445 in the first build and was extended east to take in
+# Marina Green; the local origin and the grid's north-west corner stay those of the first box, so
+# everything already placed keeps its coordinates and the grid only gains columns.
+WEST, EAST = -122.487, -122.431
 SOUTH, NORTH = 37.787, 37.812
+FIRST_EAST = -122.445
 SPACING_M = 3.0
 
 
@@ -75,17 +78,17 @@ class Grid:
 
 
 def box_center():
-    return (SOUTH + NORTH) / 2, (WEST + EAST) / 2
+    """The local origin: the center of the first box (lon -122.487 to -122.445), kept fixed."""
+    return (SOUTH + NORTH) / 2, (WEST + FIRST_EAST) / 2
 
 
 def grid_for_box(proj: LocalProjection, spacing_m: float = SPACING_M) -> Grid:
-    """Smallest grid, centered on the origin, covering the whole lon/lat box."""
-    lons = np.array([WEST, EAST, WEST, EAST])
+    """The first box's grid (centered on the origin), with columns added east to cover the whole box."""
     lats = np.array([SOUTH, SOUTH, NORTH, NORTH])
-    x, z = proj.to_local(lons, lats)
-    half_x = float(np.max(np.abs(x)))
-    half_z = float(np.max(np.abs(z)))
-    nx = int(np.ceil(half_x / spacing_m))
-    nz = int(np.ceil(half_z / spacing_m))
-    return Grid(cols=2 * nx + 1, rows=2 * nz + 1, spacing_m=spacing_m,
-                x0=-nx * spacing_m, z0=-nz * spacing_m)
+    x, z = proj.to_local(np.array([WEST, FIRST_EAST, WEST, FIRST_EAST]), lats)
+    nx = int(np.ceil(float(np.max(np.abs(x))) / spacing_m))
+    nz = int(np.ceil(float(np.max(np.abs(z))) / spacing_m))
+    x0 = -nx * spacing_m
+    east, _ = proj.to_local(np.array([EAST, EAST]), np.array([SOUTH, NORTH]))
+    cols = int(np.ceil((float(np.max(east)) - x0) / spacing_m)) + 1
+    return Grid(cols=cols, rows=2 * nz + 1, spacing_m=spacing_m, x0=x0, z0=-nz * spacing_m)

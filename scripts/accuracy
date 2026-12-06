@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# Accuracy side-by-sides (windowed; headless has no renderer): NAIP aerial crops at fixed spots on the
+# commute next to the game's straight-down view of the same square, plus rider-eye views.
+# Usage: scripts/accuracy [out_dir]   (default screenshots/accuracy; screenshots/ is not committed)
+cd "$(dirname "$0")/.." || exit 1
+out="$(cd "$(dirname "${1:-screenshots/accuracy}")" 2>/dev/null && pwd)/$(basename "${1:-screenshots/accuracy}")"
+mkdir -p "$out"
+(cd tools/ingest && uv run python accuracy.py spots "$out") || exit 1
+godot --headless --path . --import >/dev/null 2>&1
+godot --path . --resolution 1440x900 --fixed-fps 60 --disable-vsync --always-on-top -- --place=presidio --accuracy="$out" >"$out/run.log" 2>&1
+grep -E "ACCURACY|SCRIPT ERROR" "$out/run.log"
+(cd tools/ingest && uv run python accuracy.py pairs "$out")

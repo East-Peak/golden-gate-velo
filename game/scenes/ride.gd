@@ -24,7 +24,7 @@ var args := {}
 
 func _ready() -> void:
 	args = _parse_args()
-	var scripted := args.has("shots") or args.has("autopilot") or args.has("tour") or args.has("bench") or args.has("sliders")
+	var scripted := args.has("shots") or args.has("autopilot") or args.has("tour") or args.has("bench") or args.has("sliders") or args.has("accuracy")
 	if not scripted:
 		tuning.load_json(USER_TUNING)
 	for key in args:  # --t_<tuning name>=<value> overrides one tuning number (look experiments)
@@ -75,6 +75,8 @@ func _ready() -> void:
 		add_child(BenchDriver.new().configured(self))
 	elif args.has("sliders"):
 		add_child(SliderDriver.new().configured(self, str(args.sliders)))
+	elif args.has("accuracy"):
+		add_child(AccuracyDriver.new().configured(self, str(args.accuracy)))
 	elif args.has("autopilot"):
 		add_child(AutopilotDriver.new().configured(self))
 

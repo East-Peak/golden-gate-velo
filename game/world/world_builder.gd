@@ -28,7 +28,6 @@ var meta: Dictionary
 var look_rig: LookRig
 var road_mask: RoadMask
 var ground_mask: GroundMask
-var grove_mask: GroveMask
 var buildings: BuildingBatch
 var stats := {}  # build timings, for the launch report
 var _tuning: Tuning
@@ -102,9 +101,7 @@ func _read_json(file: String) -> Variant:
 
 func _bake_textures() -> void:
 	var hf := height_field
-	var areas: Array = _read_json("areas.json")
-	ground_mask = GroundMask.new(Vector2(hf.x0, hf.z0), hf.spacing, hf.cols, hf.rows, areas)
-	grove_mask = GroveMask.new(Vector2(hf.x0, hf.z0), hf.spacing, hf.cols, hf.rows)
+	ground_mask = GroundMask.load_dir(data_dir, Vector2(hf.x0, hf.z0), hf.spacing, hf.cols, hf.rows)
 	var bounds := Rect2(hf.x0, hf.z0, (hf.cols - 1) * hf.spacing, (hf.rows - 1) * hf.spacing)
 	road_mask = RoadMask.bake(route.roads, bounds, ROAD_PIXEL_M)
 	var noise := FastNoiseLite.new()
@@ -130,9 +127,10 @@ func _build_terrain() -> void:
 	var rect := _ground_rect()
 	var road_rect := Vector4(road_mask.origin.x - 0.5 * ROAD_PIXEL_M, road_mask.origin.y - 0.5 * ROAD_PIXEL_M, road_mask.width * ROAD_PIXEL_M, road_mask.height * ROAD_PIXEL_M)
 	var road_tex := ImageTexture.create_from_image(road_mask.to_image())
-	var ground_tex := ImageTexture.create_from_image(ground_mask.to_image())
-	var grove_tex := ImageTexture.create_from_image(grove_mask.to_image())
-	_terrain_mat = Look.terrain_material(ground_tex, grove_tex, road_tex, _noise, rect, road_rect)
+	var covers := ground_mask.images()
+	var cover_a := ImageTexture.create_from_image(covers[0])
+	var cover_b := ImageTexture.create_from_image(covers[1])
+	_terrain_mat = Look.terrain_material(cover_a, cover_b, road_tex, _noise, rect, road_rect)
 	_terrain_parent = Node3D.new()
 	_terrain_parent.name = "Terrain"
 	_stretched.add_child(_terrain_parent)
@@ -286,18 +284,11 @@ func _build_buildings() -> void:
 
 
 func _build_forest() -> void:
-	var hf := height_field
-	var bounds := Rect2(hf.x0, hf.z0, (hf.cols - 1) * hf.spacing, (hf.rows - 1) * hf.spacing)
-	var list: Array = _read_json("buildings.json")
-	var polys: Array = []
-	for b in list:
-		polys.append(b.footprint)
-	var footprints := FootprintMask.new(bounds, 2.5, polys, 2.5)
 	var forest := Forest.new()
 	forest.name = "Forest"
 	add_child(forest)
 	var start := route.point_at(0.0)
-	forest.build(hf, road_mask, ground_mask, grove_mask, footprints, route.roads, Vector2(start.x, start.z))
+	forest.build(height_field, TreeList.load_dir(data_dir), Vector2(start.x, start.z))
 	stats.trees = forest.count
 	forest_node = forest
 

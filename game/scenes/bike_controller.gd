@@ -104,7 +104,7 @@ func teleport_to_drop(index: int) -> void:
 func _handle_teleport_actions() -> void:
 	if Input.is_action_just_pressed("respawn"):
 		respawn()
-	for i in 4:
+	for i in 5:
 		if Input.is_action_just_pressed("drop_%d" % (i + 1)):
 			teleport_to_drop(i)
 
