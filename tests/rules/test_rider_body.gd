@@ -29,7 +29,7 @@ static func rest() -> Dictionary:
 		"pelvis": Vector3(0, 0.9491, 0.043), "spine_01": Vector3(0, 1.072, 0.0069),
 		"spine_02": Vector3(0, 1.178, -0.004), "spine_03": Vector3(0, 1.3109, -0.0069),
 		"neck_01": Vector3(0, 1.52, 0.041), "Head": Vector3(0, 1.5998, 0.0174),
-		"shoe_sole": Vector3(0, -0.0158, 0),
+		"shoe_sole": Vector3(0, -0.0138, 0),
 	}
 	for name in left:
 		r[name + "_l"] = left[name]
@@ -215,6 +215,38 @@ func test_relaxed_elbows_on_the_hoods() -> void:
 	var out := ride(2.0, state(9.0))
 	for side in ["l", "r"]:
 		assert_between(elbow_flex_deg(out, side), 20.0, 25.0, side)
+
+
+## The elbow bend as seen side-on: the two-bone joint in the plane of shoulder, wrist and pole,
+## projected onto the bike's plane.
+func side_elbow_bend_deg(out: Dictionary, side: String) -> float:
+	var sh: Vector3 = out["shoulder_" + side]
+	var wr: Vector3 = out["wrist_" + side]
+	var a := body.upper_arm
+	var b := body.forearm
+	var d := sh.distance_to(wr)
+	var along := (wr - sh).normalized()
+	var to_pole: Vector3 = (out["elbow_pole_" + side] as Vector3) - (sh + wr) * 0.5
+	var perp := (to_pole - along * to_pole.dot(along)).normalized()
+	var x := (a * a - b * b + d * d) / (2.0 * d)
+	var elbow := sh + along * x + perp * sqrt(maxf(a * a - x * x, 0.0))
+	var flat := func(v: Vector3) -> Vector2: return Vector2(v.z, v.y)
+	var upper: Vector2 = flat.call(elbow) - flat.call(sh)
+	var lower: Vector2 = flat.call(wr) - flat.call(elbow)
+	return rad_to_deg(absf(upper.angle_to(lower)))
+
+
+func test_the_elbow_bend_shows_from_the_side_on_the_hoods_and_more_in_the_drops() -> void:
+	var hoods := side_elbow_bend_deg(ride(3.0, state(9.0)), "r")
+	var drops := side_elbow_bend_deg(ride(3.0, state(11.0), false, true), "r")
+	assert_between(hoods, 15.0, 30.0, "hoods: soft elbows, not propped")
+	assert_gt(drops, hoods, "drops: more bend")
+
+
+func test_drops_lower_than_the_hoods_by_a_clear_margin() -> void:
+	var hoods := torso_deg(ride(3.0, state(9.0)))
+	var drops := torso_deg(ride(3.0, state(11.0), false, true))
+	assert_lt(drops, hoods - 8.0)
 
 
 func test_standing_hips_up_and_forward_over_the_bottom_bracket() -> void:

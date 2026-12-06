@@ -34,10 +34,10 @@ BASE = {
 # Muscle bellies: (bone, t center, t half-width, gain, facing, sharpness). facing is a direction in
 # body axes, OUT or IN (mirrored per side), or None for all round.
 LOBES = [
-    ("thigh", 0.45, 0.28, 0.10, FRONT, 1.2),  # rectus femoris and the quad's bulk
-    ("thigh", 0.55, 0.25, 0.13, OUT, 1.5),  # vastus lateralis sweeping out
+    ("thigh", 0.45, 0.3, 0.22, FRONT, 1.2),  # rectus femoris and the quad's bulk
+    ("thigh", 0.5, 0.3, 0.26, OUT, 1.3),  # vastus lateralis sweeping out
     ("thigh", 0.8, 0.1, 0.12, FRONT, 1.0),  # quads full right down to the knee
-    ("thigh", 0.82, 0.09, 0.18, IN, 1.4),  # vastus medialis: the teardrop above the knee, inside
+    ("thigh", 0.8, 0.09, 0.13, IN, 1.4),  # vastus medialis: the teardrop above the knee, inside
     ("thigh", 0.35, 0.25, 0.05, BACK, 1.5),  # hamstrings
     ("calf", 0.28, 0.13, 0.20, BACK, 1.4),  # gastrocnemius belly, high on the lower leg
     ("calf", 0.33, 0.1, 0.07, IN, 1.5),  # its inner head sits a little lower and fuller
@@ -49,6 +49,7 @@ LOBES = [
     ("spine_02", 0.3, 0.3, -0.02, OUT, 2.0),
 ]
 SHAPED = tuple(BASE)
+EASE_OUT = 0.3  # past a bone's ends its radial scale eases back to none over this share of its length
 # Glutes, high and round: (offset from the hip joint as (in, back, down), radii (x, y, z), push in m).
 GLUTE = (Vector((0.03, 0.075, 0.02)), Vector((0.085, 0.085, 0.085)), 0.02)
 
@@ -148,7 +149,10 @@ def _along_bone(co: Vector, base: str, seg, side: float) -> Vector:
     if r.length < 1e-6:
         return co.copy()
     d = r.normalized()
-    k = _profile(BASE[base], t)
+    # Past either end of the bone the shaping eases out: the lips carry a little neck weight, and
+    # moving the upper and lower lip by different amounts crossed them.
+    past = max(-t, t - 1.0, 0.0)
+    k = 1.0 + (_profile(BASE[base], t) - 1.0) * max(0.0, 1.0 - past / EASE_OUT)
     for bone, tc, width, gain, facing, sharp in LOBES:
         if bone != base:
             continue
