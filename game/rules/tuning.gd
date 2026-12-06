@@ -26,8 +26,10 @@ const MIN_BLEND_GAP_MS := 0.5  # the low-speed steering blend always spans at le
 @export_range(0.6, 1.2, 0.01) var lean_damping: float = 0.95
 ## The spring's push is softly capped here, so a quick flick from one side to the other has weight.
 @export_range(200.0, 3000.0, 10.0) var lean_max_accel_dps2: float = 700.0
-## Keys are all-or-nothing, so they pass through a two-stage smoothing of this time constant each.
+## The bars follow the ask through two smoothing stages of this time constant each: keys are
+## all-or-nothing and get the longer one, a stick the lighter one.
 @export_range(0.01, 0.3, 0.005) var steer_key_smooth_s: float = 0.07
+@export_range(0.01, 0.3, 0.005) var steer_stick_smooth_s: float = 0.065
 ## Game controller stick: deadzone, then a power curve (1 = linear; higher = finer near center).
 @export_range(0.0, 0.4, 0.01) var stick_deadzone: float = 0.12
 @export_range(1.0, 3.0, 0.05) var stick_curve_exponent: float = 1.6
@@ -82,6 +84,7 @@ const MIN_BLEND_GAP_MS := 0.5  # the low-speed steering blend always spans at le
 ## Seconds of current turn rate the camera looks ahead into a corner.
 @export_range(0.0, 1.5, 0.01) var cam_look_ahead_s: float = 0.45
 @export_range(0.0, 40.0, 0.5) var cam_look_ahead_max_deg: float = 14.0
+@export_range(0.0, 1.0, 0.01) var cam_look_ahead_lag_s: float = 0.25
 @export_range(40.0, 100.0, 0.5) var cam_fov_deg: float = 68.0
 @export_range(0.0, 30.0, 0.5) var cam_fov_speed_gain_deg: float = 12.0
 ## The camera rolls with a share of the lean (softly capped), through its own lag, and slides a

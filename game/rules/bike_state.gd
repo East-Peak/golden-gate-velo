@@ -47,6 +47,24 @@ func duplicate() -> BikeState:
 	return s
 
 
+## The state part way (fraction f) from tick a to tick b, for the picture between physics ticks.
+## Continuous values blend; heading takes the short way round; counters and flags come from b.
+static func blend(a: BikeState, b: BikeState, f: float) -> BikeState:
+	if f <= 0.0:
+		return a.duplicate()
+	var s := b.duplicate()
+	s.x = lerpf(a.x, b.x, f)
+	s.z = lerpf(a.z, b.z, f)
+	s.heading = b.heading if f >= 1.0 else wrapf(lerp_angle(a.heading, b.heading, f), -PI, PI)
+	s.speed = lerpf(a.speed, b.speed, f)
+	s.lean = lerpf(a.lean, b.lean, f)
+	s.lean_vel = lerpf(a.lean_vel, b.lean_vel, f)
+	s.steer = lerpf(a.steer, b.steer, f)
+	s.steer_in = lerpf(a.steer_in, b.steer_in, f)
+	s.yaw_rate = lerpf(a.yaw_rate, b.yaw_rate, f)
+	return s
+
+
 func forward() -> Vector2:
 	return Vector2(sin(heading), -cos(heading))
 

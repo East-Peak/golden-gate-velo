@@ -1,5 +1,5 @@
 extends Node3D
-## The ride: wires the world, bike, camera, HUD and tuning panel together. Command line (after --):
+## The ride: wires the world, bike, camera, HUD, tuning panel and credits together. Command line (after --):
 ##   --place=<name>   data folder under res://data (default: the velodrome/place project setting)
 ##   --shots=<dir>    drive the bike with scripted input and save screenshots there, then quit
 ##   --rider=<variant>  body variant from the fit file (default road_racer)
@@ -68,6 +68,9 @@ func _ready() -> void:
 	add_child(layer)
 	layer.add_child(panel)
 	panel.setup(tuning)
+	var credits := CreditsPanel.new()
+	add_child(credits)
+	credits.toggled.connect(_on_credits_toggled)
 	if args.has("shots"):
 		add_child(ShotsDriver.new().configured(self, args.shots))
 	elif args.has("tour"):
@@ -95,6 +98,12 @@ func _physics_process(dt: float) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("tuning"):
 		panel.toggle()
+
+
+## The bike waits while the credits are read, and keeps no key held from before.
+func _on_credits_toggled(open: bool) -> void:
+	TuningPanel.release_riding_inputs()
+	bike.enabled = not open
 
 
 func _notification(what: int) -> void:

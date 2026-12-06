@@ -3,7 +3,9 @@ extends Camera3D
 ## Follows the bike with lag, looks ahead into the corner as the turn rate grows, widens the view a
 ## little with speed, rolls with a share of the lean through its own lag (CameraLean: softly capped,
 ## so the horizon stays readable), sits a little outside the turn so the bike leans into the corner
-## ahead of it, and never ends up inside terrain or a building. Every number comes from Tuning.
+## ahead of it, and never ends up inside terrain or a building. It reads the bike's state blended
+## between physics ticks by the same fraction as the bike's interpolated position, so at any frame
+## rate nothing steps at 60 Hz or leads the bike. Every number comes from Tuning.
 
 const LEVEL_CHECK_UP := 1.4
 const SPEED_FOR_FULL_FOV := 20.0
@@ -15,6 +17,7 @@ var _tuning: Tuning
 var _world: WorldBuilder
 var _heading: float = 0.0
 var _lean: float = 0.0  # the bike's lean, through the camera's own lag
+var _ahead: float = 0.0  # radians the camera aims into the turn, filtered
 var _position: Vector3
 var _started := false
 var fixed_view: Variant = null  # review override: a Transform3D that replaces the chase view
@@ -35,20 +38,21 @@ func _process(dt: float) -> void:
 	if fixed_view != null:
 		global_transform = fixed_view
 		return
-	var s := target.state
+	var s := target.display_state()  # blended by the same fraction as the interpolated anchor
 	var anchor := target.get_global_transform_interpolated().origin
 	if not _started:
 		_heading = s.heading
 		_lean = s.lean
+		_ahead = CameraLean.look_ahead(s.yaw_rate, _tuning)
 		_started = true
 		_position = anchor
 		_position = _desired_position(anchor)
 	_heading = lerp_angle(_heading, s.heading, _alpha(dt, _tuning.cam_heading_lag_s))
 	_lean = CameraLean.follow(_lean, s.lean, _tuning.cam_roll_lag_s, dt)
+	_ahead = CameraLean.follow(_ahead, CameraLean.look_ahead(s.yaw_rate, _tuning), _tuning.cam_look_ahead_lag_s, dt)
 	_position = _position.lerp(_desired_position(anchor), _alpha(dt, _tuning.cam_follow_lag_s))
 	var cam_pos := _keep_clear(anchor, _position)
-	var ahead := clampf(s.yaw_rate * _tuning.cam_look_ahead_s, -deg_to_rad(_tuning.cam_look_ahead_max_deg), deg_to_rad(_tuning.cam_look_ahead_max_deg))
-	var aim_dir := Vector3(sin(_heading + ahead), 0.0, -cos(_heading + ahead))
+	var aim_dir := Vector3(sin(_heading + _ahead), 0.0, -cos(_heading + _ahead))
 	var aim := anchor + aim_dir * AIM_DISTANCE_M + Vector3(0.0, _tuning.cam_look_height_m, 0.0)
 	look_at_from_position(cam_pos, aim, Vector3.UP)
 	rotate_object_local(Vector3.BACK, CameraLean.roll(_lean, _tuning))

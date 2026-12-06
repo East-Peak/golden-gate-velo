@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
-# The gate: import, GUT (with a floor on the test count), the ingest's pytest, and the scripted ride
+# The gate: import, GUT (with a floor on the test count), the ingest's pytest, and the scripted rides
 # on the real Presidio loop. Any SCRIPT ERROR, parse or shader error in any log fails it.
-# The ride has a wall-clock limit (RIDE_LIMIT_S) and is skipped when an earlier stage failed.
+# The ride runs twice, steering like a stick and like a keyboard player; each has a wall-clock limit
+# (RIDE_LIMIT_S) and is skipped when an earlier stage failed.
 # Windowed checks (camera tour, web build) are separate: scripts/shots --tour, scripts/web-build.
 RIDE_LIMIT_S=${RIDE_LIMIT_S:-900}  # wall-clock seconds the scripted ride may take
-FLOOR=262   # raise this whenever tests are added; never lower it (main 266 - 12 tests deleted with the invented groves, scatter and footprint mask + 8 new)
+FLOOR=284   # raise this whenever tests are added; never lower it (main 283 - 3 tests deleted with the per-channel cover images + 4 new)
 cd "$(dirname "$0")/.." || exit 1
 logs=$(mktemp -d)
 failed=0
@@ -47,17 +48,20 @@ t0=$SECONDS
 summary=$(tail -1 "$logs/pytest.log")
 if [ "$status" -ne 0 ]; then failed=1; tail -15 "$logs/pytest.log"; stage FAIL "pytest: $summary"; else stage ok "pytest: $summary"; fi
 
-t0=$SECONDS
-if [ "$failed" -ne 0 ]; then
-  stage SKIP "ride (an earlier stage failed)"
-else
-  run_limited "$RIDE_LIMIT_S" "$logs/ride.log" godot --headless --path . --fixed-fps 60 -- --autopilot; status=$?
-  errs=$(bad_lines "$logs/ride.log")
-  ride=$(clean "$logs/ride.log" | grep "^AUTOPILOT" | head -2)
-  if [ "$status" -eq 124 ]; then failed=1; stage FAIL "ride: killed after the ${RIDE_LIMIT_S}s wall-clock limit (log $logs/ride.log)"
-  elif [ "$status" -ne 0 ] || [ -n "$errs" ] || ! echo "$ride" | grep -q "LAP COMPLETE"; then failed=1; echo "$errs"; stage FAIL "ride (exit $status): $ride"
-  else stage ok "ride: $ride"; fi
-fi
+# ride NAME [ARGS]: the scripted lap, steering like a stick (no ARGS) or like a keyboard player (--keys).
+ride() {
+  local name=$1; shift
+  t0=$SECONDS
+  if [ "$failed" -ne 0 ]; then stage SKIP "$name (an earlier stage failed)"; return; fi
+  run_limited "$RIDE_LIMIT_S" "$logs/$name.log" godot --headless --path . --fixed-fps 60 -- --autopilot "$@"; status=$?
+  errs=$(bad_lines "$logs/$name.log")
+  ride=$(clean "$logs/$name.log" | grep "^AUTOPILOT" | head -2)
+  if [ "$status" -eq 124 ]; then failed=1; stage FAIL "$name: killed after the ${RIDE_LIMIT_S}s wall-clock limit (log $logs/$name.log)"
+  elif [ "$status" -ne 0 ] || [ -n "$errs" ] || ! echo "$ride" | grep -q "LAP COMPLETE"; then failed=1; echo "$errs"; stage FAIL "$name (exit $status): $ride"
+  else stage ok "$name: $ride"; fi
+}
+ride ride
+ride ride-keys --keys
 
 if [ "$failed" -ne 0 ]; then echo "CHECK FAILED ($((SECONDS - start))s, logs in $logs)"; exit 1; fi
 echo "CHECK OK ($((SECONDS - start))s)"

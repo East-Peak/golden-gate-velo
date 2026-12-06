@@ -3,16 +3,20 @@ extends RefCounted
 ## One tick of what the rider asks of the bike. The bike takes watts, not keys. Steer is already
 ## shaped: keys give exactly -1, 0 or +1; a stick goes through shape_stick first.
 
+enum Device { KEYS, STICK }
+
 var watts: float = 0.0
 var brake: float = 0.0  # 0..1
 var steer: float = 0.0  # -1 left .. +1 right
+var device: Device = Device.KEYS  # what the steer came from: keys are all-or-nothing, a stick is analog
 
 
-static func make(watts_: float, brake_: float = 0.0, steer_: float = 0.0) -> BikeInput:
+static func make(watts_: float, brake_: float = 0.0, steer_: float = 0.0, device_: Device = Device.KEYS) -> BikeInput:
 	var i := BikeInput.new()
 	i.watts = watts_
 	i.brake = brake_
 	i.steer = steer_
+	i.device = device_
 	return i
 
 
