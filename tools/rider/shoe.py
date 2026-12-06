@@ -72,6 +72,7 @@ def make_shoe(body, arm, side: str, materials):
     upper = _loft(bm, sections, cx, floor, False)
     _loft(bm, [(y, w + SOLE_LIP * (w > 0.0), floor, lift * SOLE * 0.5 / max(h - floor, 1e-6)) for y, w, h, lift in sections], cx, floor - SOLE, True)
     length = heel - toe
+    bm.normal_update()  # new faces carry no normals until asked (the strap test reads them)
     for k, f in enumerate(bm.faces):
         f.material_index = 1 if k >= upper else 0
         if k < upper:
