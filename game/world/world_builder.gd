@@ -47,6 +47,8 @@ var world_done := false
 var forest_node: Forest
 var streamer: TileStreamer  # tiled places only
 var far_layer: FarLayer
+var landmarks: Landmarks  # tiled place with landmarks only
+var landmark_way := Tuning.LANDMARK_WAY_DEFAULT  # --landmarks: plain, modeled or generated
 
 
 ## Returns false if the data folder is missing or unreadable. A tiled place starts at start_hint
@@ -149,8 +151,10 @@ func _build_tiled(start_hint: Variant) -> bool:
 		_height_rect = Vector4(fh.x0 - 0.5 * fh.spacing, fh.z0 - 0.5 * fh.spacing, fh.cols * fh.spacing, fh.rows * fh.spacing)
 		_build_sea()
 	stats.far_ms = Time.get_ticks_msec() - t0
+	_build_landmark_nodes()
 	streamer = TileStreamer.new()
 	streamer.name = "Streamer"
+	streamer.hides = landmarks.hides() if landmarks != null else null
 	add_child(streamer)
 	streamer.setup(data_dir, grid, thf, route, far_layer, _tuning, _stretched, plain, _noise)
 	var start := _tiled_start(grid, start_hint)
@@ -171,6 +175,16 @@ func _build_tiled(start_hint: Variant) -> bool:
 	progress.emit("Ready", 1.0)
 	world_done = true
 	return true
+
+
+## One world-level node per landmark, before any tile loads (the tiles ask what the models hide).
+func _build_landmark_nodes() -> void:
+	if data_dir.get_file() != Tuning.LANDMARK_PLACE:
+		return
+	landmarks = Landmarks.new()
+	landmarks.name = "Landmarks"
+	add_child(landmarks)
+	landmarks.setup(LandmarkSpec.load_all(Tuning.LANDMARKS_FILE), landmark_way, _tuning)
 
 
 func _tiled_start(grid: TileGrid, start_hint: Variant) -> Vector2:

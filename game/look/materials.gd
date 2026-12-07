@@ -66,6 +66,19 @@ static func vertex_color_material(exag_mode: int = EXAG_NONE, outlined: bool = f
 	return _cache[key]
 
 
+## A landmark model's cel material: its base color (sRGB) times the mesh's linear vertex color, and, for a generated
+## model, its one albedo texture. Never stretched by the exaggeration shader: the node's placement does that.
+static func landmark_material(albedo: Color, texture: Texture2D) -> Material:
+	var m := ShaderMaterial.new()
+	m.shader = shader("toon")
+	m.set_shader_parameter("albedo", albedo)
+	m.set_shader_parameter("vertex_color_linear", true)
+	m.set_shader_parameter("use_albedo_tex", texture != null)
+	if texture != null:
+		m.set_shader_parameter("albedo_tex", texture)
+	return m
+
+
 ## Instanced trees: color from the mesh UVs tinted per instance, lifted with the exaggeration,
 ## sun glowing through the shaded side. `outlined` adds the hull (near models only) around the
 ## trunks and limbs; foliage is left to the post pass's edges.

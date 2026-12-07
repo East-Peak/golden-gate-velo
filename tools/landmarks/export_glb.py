@@ -4,7 +4,7 @@ Frame (the 0c contract): meters, true size, origin at the landmark's anchor. In 
 up; glTF "+Y up" turns that into the game's axes (+X east, -Z true north, +Y up), so a model is built north-up and
 needs no rotation or heading in the game.
 
-    blender --background --python tools/landmarks/export_glb.py -- <fixture> <out.glb>   # fixtures: axis_marker, multicolor, standin_bridge
+    blender --background --python tools/landmarks/export_glb.py -- <fixture> <out.glb>   # fixtures: axis_marker, multicolor, textured, standin_bridge
 or from a modeling script run by Blender:
     import export_glb; export_glb.export("out.glb")                       # the whole scene
     export_glb.export("out.glb", [obj1, obj2])                             # only these objects
@@ -38,6 +38,20 @@ def make_material(name: str, color: tuple = (1.0, 1.0, 1.0)) -> bpy.types.Materi
     mat = bpy.data.materials.new(name)
     mat.use_nodes = True
     mat.node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value = linear(color)
+    return mat
+
+
+def textured_material(name: str, size: int = 4) -> bpy.types.Material:
+    """A material whose base color comes from one generated checker image of size x size pixels (the shape a generated
+    model has: one albedo texture, at most 1024 px)."""
+    mat = bpy.data.materials.new(name)
+    mat.use_nodes = True
+    img = bpy.data.images.new(name + "_albedo", size, size)
+    img.pixels = [v for i in range(size * size) for v in ((0.9, 0.2, 0.2, 1.0) if (i + i // size) % 2 else (0.2, 0.2, 0.9, 1.0))]
+    img.pack()
+    tex = mat.node_tree.nodes.new("ShaderNodeTexImage")
+    tex.image = img
+    mat.node_tree.links.new(tex.outputs["Color"], mat.node_tree.nodes["Principled BSDF"].inputs["Base Color"])
     return mat
 
 
@@ -94,7 +108,7 @@ def export(path: str, objects: list | None = None) -> dict:
     Path(path).parent.mkdir(parents=True, exist_ok=True)
     bpy.ops.export_scene.gltf(
         filepath=str(path), export_format="GLB", use_selection=True, export_yup=True, export_apply=True,
-        export_materials="EXPORT", export_vertex_color="ACTIVE", export_image_format="JPEG", export_cameras=False, export_lights=False)
+        export_materials="EXPORT", export_vertex_color="ACTIVE", export_image_format="AUTO", export_cameras=False, export_lights=False)
     lo, hi = bounds(objects)
     return {"triangles": triangles(objects), "lo": tuple(lo), "hi": tuple(hi)}
 
@@ -129,6 +143,16 @@ def multicolor() -> None:
     paint(box("product", (6, 0, 0), (8, 2, 2), mix), lambda i: ((1.0, 0.5, 0.5), (0.5, 1.0, 0.5), (0.5, 0.5, 0.5))[i % 3])
 
 
+def textured() -> None:
+    """One box with one 4 x 4 albedo texture and a UV map, as a generated model would arrive."""
+    obj = box("textured", (0, 0, 0), (2, 2, 2), textured_material("checker"))
+    bpy.context.view_layer.objects.active = obj
+    bpy.ops.object.mode_set(mode="EDIT")
+    bpy.ops.mesh.select_all(action="SELECT")
+    bpy.ops.uv.cube_project()
+    bpy.ops.object.mode_set(mode="OBJECT")
+
+
 def standin_bridge() -> None:
     """A stand-in `roadway` for tests until the real bridge model exists: a straight deck 30 m wide, 1.2 m deep, its top
     at the true deck height above the water, from the south tower anchor north for 400 m, plus a tower box for the eye."""
@@ -137,7 +161,7 @@ def standin_bridge() -> None:
     box("tower_stand_in", (-12, -4, 0), (-4, 4, 227), make_material("tower", (0.75, 0.21, 0.17)))
 
 
-FIXTURES = {"axis_marker": axis_marker, "multicolor": multicolor, "standin_bridge": standin_bridge}
+FIXTURES = {"axis_marker": axis_marker, "multicolor": multicolor, "textured": textured, "standin_bridge": standin_bridge}
 
 
 def main(argv: list[str]) -> None:

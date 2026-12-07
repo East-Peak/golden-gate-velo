@@ -2,6 +2,8 @@ extends Node3D
 ## The ride: wires the world, bike, camera, HUD, tuning panel and credits together. Command line (after --):
 ##   --place=<name>   data folder under res://data (default: the velodrome/place project setting)
 ##   --at=<x>,<z>     a tiled place's start (default: its meta.json "start", else the middle of its tiles)
+##   --landmarks=<way>  how the three landmarks are drawn: plain (default), modeled or generated (--place=sf)
+##   --landmarkshots=<dir>  with --landmarks and --place=sf: each landmark's views saved there, then quit
 ##   --seam=<dir>     ride a tiled place across tile seams at speed, write the evidence there, quit
 ##   --city=<dir>     windowed, with --place=sf --at --to --label: whole-city frame rate, load times, pictures, quit
 ##   --cases=<dir>    ride every hard case of a tiled place (cases.json) both ways, judge, write evidence, quit
@@ -33,7 +35,7 @@ var args := {}
 
 func _ready() -> void:
 	args = _parse_args()
-	var scripted := args.has("shots") or args.has("autopilot") or args.has("tour") or args.has("bench") or args.has("sliders") or args.has("trees") or args.has("accuracy") or args.has("seam") or args.has("cases") or args.has("city") or args.has("camreview") or args.has("facades")
+	var scripted := args.has("shots") or args.has("autopilot") or args.has("tour") or args.has("bench") or args.has("sliders") or args.has("trees") or args.has("accuracy") or args.has("seam") or args.has("cases") or args.has("city") or args.has("camreview") or args.has("facades") or args.has("landmarkshots")
 	if not scripted:
 		tuning.load_json(USER_TUNING)
 	for key in args:  # --t_<tuning name>=<value> overrides one tuning number (look experiments)
@@ -43,6 +45,7 @@ func _ready() -> void:
 	var loading := LoadingScreen.new()
 	add_child(loading)
 	world = WorldBuilder.new()
+	world.landmark_way = LandmarkWay.parse(args.get("landmarks"))
 	world.progress.connect(loading.update)
 	add_child(world)
 	var at: Variant = null
