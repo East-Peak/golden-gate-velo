@@ -146,15 +146,16 @@ func apply_exaggeration(e: float) -> void:
 func _start_load(t: Vector2i) -> void:
 	var gen := book.request(t)
 	var clear := Vector2(_tuning.tunnel_clear_height_m, _tuning.tunnel_min_clear_m)
-	var id := WorkerThreadPool.add_task(_work.bind(t, gen, clear), false, "tile %s" % t)
+	var apron := Vector2(_tuning.tunnel_apron_max_m, _tuning.tunnel_apron_clear_m)
+	var id := WorkerThreadPool.add_task(_work.bind(t, gen, clear, apron), false, "tile %s" % t)
 	_tasks[id] = true
 	tile_event.emit("request %d_%d" % [t.x, t.y])
 
 
 ## Worker thread: read and build arrays, then hand the result over.
-func _work(t: Vector2i, gen: int, clear: Vector2) -> void:  # clear: (default clear height, minimum)
+func _work(t: Vector2i, gen: int, clear: Vector2, apron: Vector2) -> void:  # clear: (default clear height, minimum); apron: (most, clear)
 	var t0 := Time.get_ticks_usec()
-	var data := TileLoader.read(_dir, grid, t, clear.x, clear.y)
+	var data := TileLoader.read(_dir, grid, t, clear.x, clear.y, apron)
 	data.read_ms = (Time.get_ticks_usec() - t0) / 1000.0
 	data.gen = gen
 	_mutex.lock()

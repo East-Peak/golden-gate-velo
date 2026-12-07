@@ -14,7 +14,7 @@ import numpy as np
 from shapely import box
 from shapely.geometry import LineString, Polygon
 
-from . import footprints
+from . import footprints, ramps
 
 FORMAT = 1
 CELLS = 256                  # height cells per tile side
@@ -188,6 +188,24 @@ def drop_not_buildings_from_place(root: Path) -> list:
         massing[:, covered] = fresh[:, covered]
         massing.tofile(path)
     return [str(b["id"]) for b in gone]
+
+
+def drop_garage_ramps_from_place(root: Path) -> list:
+    """Drop the garage ramps (ramps.garage_ramps, judged on every tile's roads and buildings) from a written place
+    without rebuilding it: each tile's roads.json that held one, or a join only one held with another road, is
+    rewritten. Returns the ids dropped."""
+    present = json.loads((root / "meta.json").read_text())["tiles"]["present"]
+    folders = [root / "tiles" / f"{tx}_{tz}" for tx, tz in present]
+    roads = {str(r["id"]): r for d in folders for r in json.loads((d / "roads.json").read_text())}
+    buildings = [b for d in folders for b in decode_buildings(json.loads((d / "buildings.json").read_text()))]
+    kept, gone = ramps.drop_garage_ramps(list(roads.values()), buildings)
+    after = {str(r["id"]): r for r in kept}
+    for d in folders:
+        held = json.loads((d / "roads.json").read_text())
+        fresh = [after[str(r["id"])] for r in held if str(r["id"]) in after]
+        if fresh != held:
+            _dump(d / "roads.json", fresh)
+    return gone
 
 
 def write_place(out: Path, scheme: TileScheme, heights: np.ndarray, cover: np.ndarray, roads: list,

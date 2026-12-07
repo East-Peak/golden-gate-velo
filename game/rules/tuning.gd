@@ -264,6 +264,10 @@ const MIN_BLEND_GAP_MS := 0.5  # the low-speed steering blend always spans at le
 @export_range(3.0, 8.0, 0.1) var tunnel_clear_height_m: float = 5.0
 ## The lowest a tunnel's ceiling goes where thin ground over it, or a mouth, brings it down.
 @export_range(2.0, 5.0, 0.1) var tunnel_min_clear_m: float = 3.0
+## The farthest a tunnel mouth's apron (TunnelApron) reaches out, and how near the road the ground
+## across its width must come for it to end.
+@export_range(0.0, 30.0, 1.0) var tunnel_apron_max_m: float = 12.0
+@export_range(0.0, 1.0, 0.05) var tunnel_apron_clear_m: float = 0.1
 
 var _specs: Array[Dictionary] = []
 

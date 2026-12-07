@@ -6,8 +6,10 @@ extends RefCounted
 ## asphalt top at the road's surface, concrete sides and underside DECK_DEPTH_M deep. A tunnel road
 ## is only its bore, the inside faces up to the ceilings TunnelRoof gives (darker than daylight),
 ## its walls TunnelCut.WALL_M in from the corridor's edge, and a face at each mouth from the bore
-## out to the corridor's edge and a roof above the ceiling. Nothing outside the bore is drawn, so
-## however thin the ground over it, no part of a tunnel shows above the ground.
+## out to the corridor's edge and a roof above the ceiling; before a mouth with an apron
+## (TunnelApron), its floor and a retaining wall up to the ground along each side, faced both ways.
+## Nothing else outside the bore is drawn, so however thin the ground over it, no part of a tunnel
+## shows above the ground.
 
 const DECK_DEPTH_M := 1.2
 const ASPHALT := Color(0.40, 0.40, 0.41)
@@ -22,8 +24,9 @@ const MAX_MITER := 2.0  # a joint's corners sit no farther out than this many ha
 
 ## Surface arrays for the road ([] for a ground road). A tunnel needs its ceilings (the y of its
 ## bore's ceiling at each point) and may have steps (how far the ground stands above its floor at
-## the start and end mouths: a sill closes each). With a clip, only segments starting inside it.
-static func build(road: Dictionary, ceilings: PackedFloat32Array = PackedFloat32Array(), clip: Rect2 = Rect2(), steps: Vector2 = Vector2.ZERO) -> Array:
+## the start and end mouths: a sill closes each) and aprons (TunnelApron.of, per mouth). With a clip,
+## only segments starting inside it.
+static func build(road: Dictionary, ceilings: PackedFloat32Array = PackedFloat32Array(), clip: Rect2 = Rect2(), steps: Vector2 = Vector2.ZERO, aprons: Array = []) -> Array:
 	var level := Route.level_of(road)
 	if level == "ground":
 		return []
@@ -59,6 +62,9 @@ static func build(road: Dictionary, ceilings: PackedFloat32Array = PackedFloat32
 				if not bridge and step > 0.0:
 					var sill: Array = rings[end]
 					s.sill(end, sill[0], sill[1], step, -facing)
+				var apron: Dictionary = aprons[0 if end == 0 else 1] if aprons.size() == 2 else {}
+				if not bridge and not apron.is_empty():
+					s.apron(apron)
 	return s.to_arrays() if not s.verts.is_empty() else []
 
 
@@ -129,6 +135,31 @@ class _Solid:
 		var n := _along[i] * facing
 		var up := Vector2(0.0, step)
 		_quad([_at(i, c0), _at(i, c1), _at(i, c1 + up), _at(i, c0 + up)], [n, n, n, n], ASPHALT)
+
+	## An apron: its floor, and along each side a wall from the floor to a roof's thickness over the
+	## ground there, faced both ways so nothing is seen through it.
+	func apron(a: Dictionary) -> void:
+		var at: Vector3 = a.at
+		var out3 := Vector3(a.out.x, 0.0, a.out.y)
+		var side3 := Vector3(a.side.x, 0.0, a.side.y)
+		var half := float(a.half)
+		var length := float(a.length)
+		var n := ceili(length / TunnelApron.STEP_M - 0.0001)
+		var p := func(across: float, along: float, y: float) -> Vector3: return Vector3(at.x, y, at.z) + side3 * across + out3 * along
+		for j in n:
+			var d0 := j * TunnelApron.STEP_M
+			var d1 := minf(d0 + TunnelApron.STEP_M, length)
+			var y0 := TunnelApron.floor_at(a, d0)
+			var y1 := TunnelApron.floor_at(a, d1)
+			var up := [Vector3.UP, Vector3.UP, Vector3.UP, Vector3.UP]
+			_quad([p.call(-half, d0, y0), p.call(half, d0, y0), p.call(half, d1, y1), p.call(-half, d1, y1)], up, ASPHALT)
+			for sgn in [1.0, -1.0]:
+				var ground: PackedFloat32Array = a.left if sgn > 0.0 else a.right
+				var t0 := maxf(ground[mini(j, ground.size() - 1)], y0) + TunnelCut.WALL_M
+				var t1 := maxf(ground[mini(j + 1, ground.size() - 1)], y1) + TunnelCut.WALL_M
+				var q := [p.call(sgn * half, d0, y0), p.call(sgn * half, d1, y1), p.call(sgn * half, d1, t1), p.call(sgn * half, d0, t0)]
+				for face in [side3, -side3]:
+					_quad(q, [face, face, face, face], CONCRETE)
 
 	## A quad given in either order, wound so its front faces along the normals (Godot's front face
 	## is clockwise as seen: its (q2 - q0) x (q1 - q0) points at the viewer).

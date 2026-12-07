@@ -20,7 +20,7 @@ from shapely import STRtree, box
 from shapely.geometry import LineString, Polygon, shape
 
 from . import (assemble as asm, build, canopy, cityplan, citytile, dem, ept, fetch, fetchcity, footprints, geo, lidarcheck, naip, osm,
-               roadnet, tiles, trees as trees_mod)
+               ramps, roadnet, tiles, trees as trees_mod)
 
 WORK = fetch.CACHE / "work"
 PARTS = WORK / "parts"
@@ -117,6 +117,8 @@ def stage_world() -> None:
         b["base_y"] = round(asm.base_height(grid, flat, b["footprint"]), 2)
     blds, dropped = roadnet.settle_buildings_over_tunnels(grid, raw, roads, blds)
     report["buildings_dropped"] = dropped
+    roads, report["garage_ramps_dropped"] = ramps.drop_garage_ramps(roads, blds)
+    _dump(WORK / "roads.json", roads)
     (WORK / "structures.json").write_text(json.dumps(report, indent=1))
     stats.update(bstats, footprint_rows=len(rows), buildings=len(blds),
                  osm_only=sum(1 for b in blds if b["source"] == "osm"))
@@ -349,7 +351,7 @@ def _write_city(out: Path, flat, cover, table, tree_rows, roofs) -> dict:
         if b["id"] in roofs:
             b["height_m"] = roofs[b["id"]]
     settled = tiles.settle_on_bay(buildings)
-    roads = _load("roads.json")
+    roads, _ = ramps.drop_garage_ramps(_load("roads.json"), buildings)  # a work store built before the rule
     stats = json.loads((WORK / "world_stats.json").read_text())
     stats["buildings_raised_from_bay_floor"] = settled
     today = dt.date.today().isoformat()
@@ -409,7 +411,7 @@ def main():
     elif a.stage == "refresh":
         stage_refresh(a.src, a.out)
     elif a.stage == "exclude":
-        print("dropped", tiles.drop_not_buildings_from_place(a.out))
+        print("dropped", tiles.drop_not_buildings_from_place(a.out), tiles.drop_garage_ramps_from_place(a.out))
     else:
         stage_assemble(a.out, a.partial)
 
