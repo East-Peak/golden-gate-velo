@@ -14,6 +14,8 @@ import numpy as np
 from shapely import box
 from shapely.geometry import LineString, Polygon
 
+from . import footprints
+
 FORMAT = 1
 CELLS = 256                  # height cells per tile side
 SPACING_M = 3.0
@@ -128,6 +130,21 @@ def encode_buildings(buildings: list) -> dict:
     return {"columns": BUILDING_COLUMNS, "kinds": kinds, "uses": uses, "buildings": rows}
 
 
+def decode_buildings(data: dict) -> list:
+    """The buildings an encode_buildings table holds, as building dicts (footprints as stored, to 0.1 m)."""
+    col = {c: i for i, c in enumerate(data["columns"])}
+    out = []
+    for r in data["buildings"]:
+        flat = r[col["footprint"]]
+        b = {"id": r[col["id"]], "kind": data["kinds"][r[col["kind"]]], "base_y": r[col["base_y"]],
+             "height_m": r[col["height_m"]], "year_built": r[col["year_built"]], "stories": r[col["stories"]],
+             "footprint": [(flat[k], flat[k + 1]) for k in range(0, len(flat) - 1, 2)]}
+        if r[col["use"]] >= 0:
+            b["use"] = data["uses"][r[col["use"]]]
+        out.append(b)
+    return out
+
+
 def assign_trees(scheme: TileScheme, rows: list) -> dict:
     out: dict = {}
     for r in rows:
@@ -145,6 +162,32 @@ def encode_trees(rows: list, table: dict) -> dict:
 
 def _dump(path: Path, obj) -> None:
     path.write_text(json.dumps(obj, separators=(",", ":")))
+
+
+def drop_not_buildings_from_place(root: Path) -> list:
+    """Drop the footprints footprints.NOT_BUILDINGS names from a written place without rebuilding it: each tile's
+    buildings.json that held one is rewritten, and far/massing.bin is recomputed in the cells they covered (only
+    there, so the rest keeps the unrounded footprints it was built from). Returns the ids dropped."""
+    meta = json.loads((root / "meta.json").read_text())
+    t = meta["tiles"]
+    scheme = TileScheme(t["x0"], t["z0"], t["cols"], t["rows"])
+    every, gone = [], []
+    for tx, tz in map(tuple, t["present"]):
+        path = root / "tiles" / f"{tx}_{tz}" / "buildings.json"
+        held = decode_buildings(json.loads(path.read_text()))
+        kept, ids = footprints.drop_not_buildings(held)
+        if ids:
+            _dump(path, encode_buildings(kept))
+            gone += [b for b in held if str(b["id"]) in ids]
+        every += kept
+    if gone:
+        path = root / "far" / "massing.bin"
+        massing = np.fromfile(path, np.uint8).reshape(scheme.massing([]).shape)
+        fresh = scheme.massing(every)
+        covered = scheme.massing([dict(b, height_m=1.0) for b in gone])[1] > 0
+        massing[:, covered] = fresh[:, covered]
+        massing.tofile(path)
+    return [str(b["id"]) for b in gone]
 
 
 def write_place(out: Path, scheme: TileScheme, heights: np.ndarray, cover: np.ndarray, roads: list,

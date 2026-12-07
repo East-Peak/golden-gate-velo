@@ -16,6 +16,13 @@ YEARS = (1800, 2026)
 OSM_ONLY_OVERLAP = 0.3       # an OSM building is new to the map if footprints cover less than this share of it
 SIMPLIFY_M = 0.1
 
+# Footprints that are not buildings: lattice towers the footprint map draws as one solid prism (README, "Not buildings").
+NOT_BUILDINGS = {
+    "201006.0009087": "Sutro Tower (lattice mast, 210 m)",
+    "201006.0062170": "Sutro Tower (lattice mast, 191 m)",
+    "201006.0168289": "Sutro Tower (lattice mast, 183 m)",
+}
+
 
 def _local_ring(ring, proj):
     lon, lat = np.array(ring).T
@@ -106,3 +113,9 @@ def merge_osm(buildings: list, osm_buildings: list) -> list:
                 if buildings[i]["kind"] == "yes":
                     buildings[i]["kind"] = o["kind"]
     return buildings + added
+
+
+def drop_not_buildings(buildings: list) -> tuple[list, list]:
+    """(the buildings, the ids dropped because NOT_BUILDINGS names them)."""
+    kept = [b for b in buildings if str(b["id"]) not in NOT_BUILDINGS]
+    return kept, [str(b["id"]) for b in buildings if str(b["id"]) in NOT_BUILDINGS]

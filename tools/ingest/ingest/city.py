@@ -5,6 +5,7 @@
     uv run python -m ingest.city refresh --src data/sf --out X   # new roads/heights/buildings, same cover and trees
     uv run python -m ingest.city tiles       # trees and ground cover per tile (--procs N, --only 5_1,5_2)
     uv run python -m ingest.city assemble    # data/sf/ from the parts (--out DIR)
+    uv run python -m ingest.city exclude --out data/sf   # drop footprints.NOT_BUILDINGS from a built place, no rebuild
 """
 from __future__ import annotations
 
@@ -111,6 +112,7 @@ def stage_world() -> None:
     footprints.join_assessor(blds, json.loads(fetchcity.fetch_assessor().read_text()), proj)
     osm_blds = [b for b in parsed.buildings if poly.contains(Polygon(b["footprint"]).representative_point())]
     blds = footprints.merge_osm(blds, osm_blds)
+    blds, bstats["not_buildings_dropped"] = footprints.drop_not_buildings(blds)
     for b in blds:
         b["base_y"] = round(asm.base_height(grid, flat, b["footprint"]), 2)
     blds, dropped = roadnet.settle_buildings_over_tunnels(grid, raw, roads, blds)
@@ -342,7 +344,7 @@ def stage_refresh(src: Path, out: Path) -> dict:
 
 
 def _write_city(out: Path, flat, cover, table, tree_rows, roofs) -> dict:
-    buildings = _load("buildings.json")
+    buildings, _ = footprints.drop_not_buildings(_load("buildings.json"))  # a work store built before the list
     for b in buildings:
         if b["id"] in roofs:
             b["height_m"] = roofs[b["id"]]
@@ -388,7 +390,7 @@ def SOURCES(today: str, stats: dict) -> list:
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("stage", choices=["world", "naip", "tiles", "assemble", "refresh"])
+    ap.add_argument("stage", choices=["world", "naip", "tiles", "assemble", "refresh", "exclude"])
     ap.add_argument("--procs", type=int, default=4)
     ap.add_argument("--only", help="comma-separated tiles, e.g. 5_1,5_2")
     ap.add_argument("--shard", help="i/N")
@@ -406,6 +408,8 @@ def main():
         stage_tiles(a.procs, only, shard)
     elif a.stage == "refresh":
         stage_refresh(a.src, a.out)
+    elif a.stage == "exclude":
+        print("dropped", tiles.drop_not_buildings_from_place(a.out))
     else:
         stage_assemble(a.out, a.partial)
 
