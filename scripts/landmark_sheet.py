@@ -4,9 +4,11 @@ photo, plain, modeled, generated in a row, the far view above the near view, eac
     python3 scripts/landmark_sheet.py <dir>
 
 Exits non-zero (after writing what it can) on a missing frame, a fallback that landmarks.json does not mark
-unanswered, a capture that is missing, or a SCRIPT ERROR in a run log. An unanswered way is a labeled empty tile.
+unanswered, a capture that is missing, captures of different commits, a GLB that differs from the one captured, a
+frame older than its capture run, or a SCRIPT ERROR in a run log. An unanswered way is a labeled empty tile.
 """
 import glob
+import hashlib
 import json
 import os
 import sys
@@ -25,17 +27,34 @@ def load(path, default=None):
     return json.load(open(path)) if os.path.exists(path) else default
 
 
-def merge(out_dir, errors):
-    """capture.json: every way's capture joined. A way with no capture file is an error."""
-    frames, commit = [], ""
+def check_frames(way, cap, root, errors):
+    """A capture is trusted only if its GLBs are the files on disk now and its frames were written by its own run."""
+    for f in cap["frames"]:
+        if f.get("glb"):
+            path = os.path.join(root, f["glb"].removeprefix("res://"))
+            if not os.path.exists(path):
+                errors.append(f"{way}: the recorded GLB {f['glb']} is missing")
+            elif hashlib.sha256(open(path, "rb").read()).hexdigest() != f["glb_sha256"]:
+                errors.append(f"{way}: {f['glb']} changed since the capture (sha256 differs); capture again")
+        if f.get("file") and os.path.exists(f["file"]) and os.path.getmtime(f["file"]) < cap["started"] - 1:
+            errors.append(f"{way}: frame {os.path.basename(f['file'])} is older than its capture run; capture again")
+
+
+def merge(out_dir, errors, root=ROOT):
+    """capture.json: every way's capture joined. A way with no capture file, captures of different commits, a GLB
+    that is not the one captured and a frame left from an earlier run are errors."""
+    frames, commits = [], {}
     for way in WAYS:
         cap = load(os.path.join(out_dir, f"capture_{way}.json"))
         if cap is None:
             errors.append(f"no capture for the {way} way (the game run did not finish)")
             continue
-        commit = cap["commit"]
+        commits[way] = cap["commit"]
+        check_frames(way, cap, root, errors)
         frames += cap["frames"]
-    doc = {"commit": commit, "frames": frames}
+    if len(set(commits.values())) > 1:
+        errors.append(f"the captures are from different commits: {commits}")
+    doc = {"commit": next(iter(commits.values()), ""), "frames": frames}
     json.dump(doc, open(os.path.join(out_dir, "capture.json"), "w"), indent=1)
     for log in glob.glob(os.path.join(out_dir, "run_*.log")):
         if "SCRIPT ERROR" in open(log, errors="replace").read():
