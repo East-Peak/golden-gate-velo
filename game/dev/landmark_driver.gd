@@ -15,6 +15,7 @@ const HEIGHT_HAZE := 0.0  # the marine haze lying below fog_height_m would veil 
 var _ride: Node
 var _dir: String
 var _way: String
+var _started := 0  # unix seconds the run began: a frame older than this is left from an earlier run
 
 
 func configured(ride: Node, dir: String) -> LandmarkDriver:
@@ -33,6 +34,7 @@ func configured(ride: Node, dir: String) -> LandmarkDriver:
 
 
 func _run() -> void:
+	_started = int(Time.get_unix_time_from_system())
 	var world: WorldBuilder = _ride.world
 	var geo := GeoLocal.new(world.meta.origin_lat, world.meta.origin_lon)
 	var views := LandmarkView.load_all("res://data/landmarks/views.json", geo)
@@ -41,7 +43,7 @@ func _run() -> void:
 		DirAccess.make_dir_recursive_absolute(_dir.path_join(spec.id))
 		for kind in VIEWS:
 			frames.append(await _frame(spec, kind, views[spec.id][kind]))
-	var doc := {"way": _way, "commit": _commit(), "height_haze": HEIGHT_HAZE, "exaggeration": SHEET_EXAGGERATION, "building_draw_m": BuildingBatch.VISIBLE_M, "frames": frames}
+	var doc := {"way": _way, "commit": _commit(), "started": _started, "height_haze": HEIGHT_HAZE, "exaggeration": SHEET_EXAGGERATION, "building_draw_m": BuildingBatch.VISIBLE_M, "frames": frames}
 	FileAccess.open(_dir.path_join("capture_%s.json" % _way), FileAccess.WRITE).store_string(JSON.stringify(doc, "\t"))
 	print("LANDMARKS captured %d frames, way %s" % [frames.size(), _way])
 	get_tree().quit()

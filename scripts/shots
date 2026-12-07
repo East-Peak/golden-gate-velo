@@ -9,7 +9,8 @@
 #        scripts/shots --landmarks [out_dir]           each landmark's far and near views, plain/modeled/generated, in the
 #                                                      running game (--place=sf; one run per way) + a sheet per landmark with
 #                                                      the reference photo (scripts/landmark_sheet.py); non-zero exit on a
-#                                                      missing frame, an unexpected fallback or a script error
+#                                                      missing frame, an unexpected fallback, a script error, a run that
+#                                                      exits non-zero or outlasts LANDMARK_RUN_LIMIT_S (default 900 s)
 #   The seam ride shrinks the tile radius (--t_tile_load_m) so tiles load and unload during the ride on the
 #   3 x 3 fixture; the machine load (uptime) before and after goes in <out_dir>/load.txt.
 # The window stays on top: macOS stops drawing a covered window and the run would stall. Godot's
@@ -34,12 +35,25 @@ if [ "$1" = "--landmarks" ]; then
   mkdir -p "$out"
   out=$(cd "$out" && pwd)
   rm -f "$out"/capture*.json "$out"/run_*.log "$out"/*/*.png
+  limit=${LANDMARK_RUN_LIMIT_S:-900}  # wall-clock seconds one way's run may take
+  failed=0
   for way in plain modeled generated; do
-    godot --path . --resolution 1440x900 --fixed-fps 60 --disable-vsync --always-on-top -- --place=sf --landmarks=$way --landmarkshots="$out" >"$out/run_$way.log" 2>&1
-    grep -E "LANDMARKS|SCRIPT ERROR" "$out/run_$way.log"
+    log="$out/run_$way.log"
+    rm -f "$log.timeout"
+    godot --path . --resolution 1440x900 --fixed-fps 60 --disable-vsync --always-on-top -- --place=sf --landmarks=$way --landmarkshots="$out" >"$log" 2>&1 & pid=$!
+    ( sleep "$limit"; : >"$log.timeout"; kill "$pid" 2>/dev/null; sleep 5; kill -9 "$pid" 2>/dev/null ) >/dev/null 2>&1 & dog=$!
+    { wait "$pid"; } 2>/dev/null; status=$?
+    kill "$dog" 2>/dev/null; wait "$dog" 2>/dev/null
+    [ -e "$log.timeout" ] && status=124
+    sed 's/\x1b\[[0-9;]*m//g' "$log" | grep -E "LANDMARKS"
+    errs=$(sed 's/\x1b\[[0-9;]*m//g' "$log" | grep -E "SCRIPT ERROR|Parse Error|Compile Error|SHADER ERROR|Shader compilation failed|ERROR: .*shader" | head -5)
+    if [ "$status" -eq 124 ]; then echo "LANDMARK RUN FAILED: the $way run was killed after the ${limit}s wall-clock limit (log $log)"; failed=1
+    elif [ "$status" -ne 0 ]; then echo "LANDMARK RUN FAILED: the $way run exited $status (log $log)"; echo "$errs"; failed=1
+    elif [ -n "$errs" ]; then echo "LANDMARK RUN FAILED: errors in the $way run (log $log)"; echo "$errs"; failed=1
+    fi
   done
-  python3 scripts/landmark_sheet.py "$out"
-  exit $?
+  python3 scripts/landmark_sheet.py "$out" || failed=1
+  exit $failed
 fi
 if [ "$1" = "--camera" ]; then
   shift
