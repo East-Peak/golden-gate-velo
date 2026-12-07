@@ -96,6 +96,12 @@ prism, and the `world` stage drops them (counted as `not_buildings_dropped`). It
 solid slab. Keep the list short and name what each id is. To apply a change to a built place without rebuilding it,
 `uv run python -m ingest.city exclude --out data/sf` rewrites the tiles that held one and recomputes `far/massing.bin`.
 
+Garage ramps: a service way on a bridge or in a tunnel with an end within 3 m of a building footprint is a ramp into
+that building, not a bridge structure, and is not exported (`ramps.garage_ramps`; the `world` stage counts them as
+`garage_ramps_dropped`). In San Francisco that is four ramps, among them the Sutter-Stockton garage's exit ramp beside the
+Stockton tunnel's south mouth (OSM way 28843606, "Garage Exit Ramp"). The same `exclude` stage drops them from a built
+place's roads without a rebuild.
+
 ## The hard-case rides (`data/sfcases/`)
 
 `uv run python -m ingest.sfcases build data/sf data/sfcases` routes each ride over the rideable roads (`ingest/cases.py`),
