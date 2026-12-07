@@ -4,7 +4,7 @@ Frame (the 0c contract): meters, true size, origin at the landmark's anchor. In 
 up; glTF "+Y up" turns that into the game's axes (+X east, -Z true north, +Y up), so a model is built north-up and
 needs no rotation or heading in the game.
 
-    blender --background --python tools/landmarks/export_glb.py -- <fixture> <out.glb>   # fixtures: axis_marker, multicolor, textured, standin_bridge
+    blender --background --python tools/landmarks/export_glb.py -- <fixture> <out.glb>   # fixtures: axis_marker, multicolor, same_color, textured, standin_bridge
 or from a modeling script run by Blender:
     import export_glb; export_glb.export("out.glb")                       # the whole scene
     export_glb.export("out.glb", [obj1, obj2])                             # only these objects
@@ -143,6 +143,16 @@ def multicolor() -> None:
     paint(box("product", (6, 0, 0), (8, 2, 2), mix), lambda i: ((1.0, 0.5, 0.5), (0.5, 1.0, 0.5), (0.5, 0.5, 0.5))[i % 3])
 
 
+SAME_COLOR = (0.753, 0.212, 0.173)  # International Orange, sRGB
+
+
+def same_color() -> None:
+    """Two boxes of one sRGB color, one by base color on its material and one by vertex color over white: the game must
+    show both exactly as it shows a building of that color."""
+    box("by_material", (0, 0, 0), (2, 2, 2), make_material("orange", SAME_COLOR))
+    paint(box("by_vertex", (3, 0, 0), (5, 2, 2), make_material("white", (1.0, 1.0, 1.0))), lambda _i: SAME_COLOR)
+
+
 def textured() -> None:
     """One box with one 4 x 4 albedo texture and a UV map, as a generated model would arrive."""
     obj = box("textured", (0, 0, 0), (2, 2, 2), textured_material("checker"))
@@ -161,7 +171,7 @@ def standin_bridge() -> None:
     box("tower_stand_in", (-12, -4, 0), (-4, 4, 227), make_material("tower", (0.75, 0.21, 0.17)))
 
 
-FIXTURES = {"axis_marker": axis_marker, "multicolor": multicolor, "textured": textured, "standin_bridge": standin_bridge}
+FIXTURES = {"axis_marker": axis_marker, "multicolor": multicolor, "textured": textured, "same_color": same_color, "standin_bridge": standin_bridge}
 
 
 def main(argv: list[str]) -> None:
