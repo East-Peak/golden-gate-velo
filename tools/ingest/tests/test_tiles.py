@@ -129,3 +129,42 @@ def test_a_building_never_stands_below_the_bay_surface():
     bs = [{"id": "a", "base_y": -5.0}, {"id": "b", "base_y": -1.2}, {"id": "c", "base_y": 3.0}, {"id": "d", "base_y": -1.07}]
     n = tiles.settle_on_bay(bs)
     assert [b["base_y"] for b in bs] == [-1.07, -1.07, 3.0, -1.07] and n == 2
+
+
+def test_a_building_is_assigned_from_the_footprint_as_stored_not_before_rounding():
+    s = scheme()
+    edge = 768.0
+    # the tile edge is x = -232: unrounded the representative point is in tile 0; stored to 0.1 m it reads -232.0
+    b = {"id": "e", "kind": "yes", "base_y": 1.0, "height_m": 5.0,
+         "footprint": [(-232.04, 10.0), (-232.01, 10.0), (-232.01, 20.0), (-232.04, 20.0)]}
+    stored = tiles.encode_buildings([b])["buildings"][0][7]
+    from shapely.geometry import Polygon
+    rp = Polygon(list(zip(stored[0::2], stored[1::2]))).representative_point()
+    where = tiles.assign_buildings(s, [b])
+    assert list(where) == [s.tile_of(rp.x, rp.y)], (where.keys(), rp)
+
+
+def test_buildings_read_back_as_they_were_written():
+    b = {"id": "a", "kind": "house", "use": "res", "base_y": 3.25, "height_m": 9.4, "year_built": 1920, "stories": 2,
+         "footprint": [(0.0, 0.0), (10.0, 0.0), (10.0, 8.0)]}
+    plain = {"id": "b", "kind": "yes", "base_y": 1.0, "height_m": 5.0, "footprint": [(1.0, 1.0), (2.0, 1.0), (2.0, 2.0)]}
+    back = tiles.decode_buildings(tiles.encode_buildings([b, plain]))
+    assert tiles.encode_buildings(back) == tiles.encode_buildings([b, plain])
+    assert back[0]["footprint"] == [(0.0, 0.0), (10.0, 0.0), (10.0, 8.0)]
+
+
+def test_a_built_place_drops_its_not_buildings_without_a_rebuild(tmp_path):
+    s = scheme(cols=1, rows=1)
+    h = np.full((257, 257), 10.0, "<f4")
+    c = np.zeros((513, 513), np.uint8)
+    sq = lambda x: [(x, 0.0), (x + 20.0, 0.0), (x + 20.0, 20.0), (x, 20.0)]
+    house = {"id": "h", "kind": "house", "base_y": 10.0, "height_m": 9.0, "footprint": [(-990.0 + x, -490.0 + z) for x, z in sq(0)]}
+    sutro = {"id": "201006.0009087", "kind": "tower", "base_y": 10.0, "height_m": 210.0,
+             "footprint": [(-900.0 + x, -400.0 + z) for x, z in sq(0)]}
+    tiles.write_place(tmp_path, s, h, c, roads=[], buildings=[house, sutro], trees=[], tree_table=None, meta_extra={})
+    assert tiles.drop_not_buildings_from_place(tmp_path) == ["201006.0009087"]
+    left = json.loads((tmp_path / "tiles" / "0_0" / "buildings.json").read_text())
+    assert [r[0] for r in left["buildings"]] == ["h"]
+    massing = np.fromfile(tmp_path / "far" / "massing.bin", np.uint8).reshape(2, 16, 16)
+    assert massing[0].max() == 9, "the tower's 210 m cell is gone from the far massing"
+    assert tiles.drop_not_buildings_from_place(tmp_path) == [], "a second run changes nothing"

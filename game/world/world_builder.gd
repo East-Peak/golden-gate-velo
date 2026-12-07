@@ -155,8 +155,11 @@ func _build_tiled(start_hint: Variant) -> bool:
 	streamer.setup(data_dir, grid, thf, route, far_layer, _tuning, _stretched, plain, _noise)
 	var start := _tiled_start(grid, start_hint)
 	progress.emit("Loading the tiles around the start", 0.3)
-	await streamer.load_now(start)
-	var hit := route.nearest_road(start.x, start.y)
+	if not await streamer.load_now(start):
+		start = await _fallback_start(grid, start)
+		if start == Vector2.INF:
+			return false
+	var hit := route.start_hit(start.x, start.y)
 	if hit != null:
 		route.set_start(Vector3(hit.x, hit.y, hit.z), hit.heading)
 	else:
@@ -181,6 +184,17 @@ func _tiled_start(grid: TileGrid, start_hint: Variant) -> Vector2:
 		lo = lo.min(grid.origin(t))
 		hi = hi.max(grid.origin(t) + Vector2(grid.size_m, grid.size_m))
 	return (lo + hi) * 0.5
+
+
+## The middle of the nearest present tile to `from` whose ground loads; Vector2.INF if none does.
+func _fallback_start(grid: TileGrid, from: Vector2) -> Vector2:
+	var centers: Array = grid.present().map(func(t: Vector2i) -> Vector2: return grid.rect(t).get_center())
+	centers.sort_custom(func(a: Vector2, b: Vector2) -> bool: return a.distance_to(from) < b.distance_to(from))
+	for c: Vector2 in centers:
+		push_warning("The start's tile did not load; trying (%.0f, %.0f)" % [c.x, c.y])
+		if await streamer.load_now(c):
+			return c
+	return Vector2.INF
 
 
 ## The terrain look with no cover or road data: plain ground, for the far view.

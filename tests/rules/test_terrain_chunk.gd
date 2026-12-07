@@ -133,3 +133,14 @@ func test_nothing_is_cut_where_the_margin_is_positive_everywhere() -> void:
 	var none := TerrainChunk.build_arrays(m, 0, 0, Fixture.CELLS, Fixture.CELLS, 1, func(_x: float, _z: float, _y: float) -> Vector3: return Vector3(1.0, -1.0, -1.0))
 	assert_eq(none[Mesh.ARRAY_INDEX], all[Mesh.ARRAY_INDEX])
 	assert_eq(TerrainChunk.build_mesh(m, 0, 0, Fixture.CELLS, Fixture.CELLS, 1).get_surface_count(), 1)
+
+
+## A chunk far from the origin holds no stray vertex at the origin: the mesh's bounds are what the
+## view ranges measure from, so one would hide the near detail and show the coarse ground up close.
+func test_a_chunks_bounds_are_its_own_ground_and_skirt_only() -> void:
+	var hf := HeightField.from_arrays(9, 9, 3.0, 5000.0, 1000.0, PackedFloat32Array(range(81).map(func(_i: int) -> float: return 30.0)))
+	for step in [1, 4]:
+		var arrays := TerrainChunk.build_arrays(hf, 0, 0, 8, 8, step)
+		var box := AABB(Vector3(5000.0, 30.0 - TerrainChunk.SKIRT_M, 1000.0), Vector3(24.0, TerrainChunk.SKIRT_M, 24.0))
+		for v: Vector3 in arrays[Mesh.ARRAY_VERTEX]:
+			assert_true(box.grow(0.001).has_point(v), "vertex %s inside the chunk (step %d)" % [v, step])

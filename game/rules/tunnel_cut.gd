@@ -12,7 +12,7 @@ const FAR_M := 1000.0
 
 var _index := SegmentIndex.new()
 var _half := {}  # owner -> half width
-var _ends := {}  # owner -> [first point, direction into the tunnel, last point, direction out]
+var _roads := {}  # owner -> its tunnel road
 
 
 ## ground: what the ceilings are lowered under (null: none, every ceiling at its clear height).
@@ -26,8 +26,7 @@ func _init(roads: Array, clear_height_m: float, min_clear_m: float, ground: Heig
 			pts.append(Vector2(p[0], p[2]))
 		_index.add_polyline(i, pts, TunnelRoof.ceilings(r, ground, clear_height_m, min_clear_m))
 		_half[i] = float(r.width_m) * 0.5
-		var last := pts.size() - 1
-		_ends[i] = [pts[0], (pts[1] - pts[0]).normalized(), pts[last], (pts[last] - pts[last - 1]).normalized()]
+		_roads[i] = r
 
 
 func is_empty() -> bool:
@@ -49,10 +48,12 @@ func fields(x: float, z: float, ground_y: float) -> Vector3:
 	var p := Vector2(x, z)
 	var out := Vector3(FAR_M, FAR_M, FAR_M)
 	var best := FAR_M
+	var past := {}  # owner -> distance past its nearer mouth
 	for n in _index.within(p, NEAR_M):
 		var ceiling := lerpf(_index.seg_ya[n.segment], _index.seg_yb[n.segment], n.t)
-		var e: Array = _ends[n.owner]
-		var f := Vector3(n.dist - _half[n.owner], ground_y - ceiling, maxf(-(p - e[0]).dot(e[1]), (p - e[2]).dot(e[3])))
+		if not past.has(n.owner):
+			past[n.owner] = past_mouth(_roads[n.owner], p)
+		var f := Vector3(n.dist - _half[n.owner], ground_y - ceiling, past[n.owner])
 		var m := maxf(maxf(f.x, f.y), f.z)
 		if m < best:
 			best = m
@@ -60,14 +61,13 @@ func fields(x: float, z: float, ground_y: float) -> Vector3:
 	return out
 
 
+## Signed meters p lies past the tunnel's nearer mouth (negative inside), judged on its segment
+## nearest p (RoadSurface.past_end_m), so a bore that turns back on itself is cut along its length.
+static func past_mouth(road: Dictionary, p: Vector2) -> float:
+	var last: int = road.points.size() - 1
+	return maxf(maxf(RoadSurface.past_end_m(road, 0, p), RoadSurface.past_end_m(road, last, p)), -FAR_M)
+
+
 ## Whether p lies inside a tunnel road's bore: within its width and between its mouths.
 static func inside(road: Dictionary, p: Vector2) -> bool:
-	var pts: Array = road.points
-	var last := pts.size() - 1
-	var a0 := Vector2(pts[0][0], pts[0][2])
-	var a1 := Vector2(pts[1][0], pts[1][2])
-	var b0 := Vector2(pts[last - 1][0], pts[last - 1][2])
-	var b1 := Vector2(pts[last][0], pts[last][2])
-	if (p - a0).dot(a1 - a0) < 0.0 or (p - b1).dot(b1 - b0) > 0.0:
-		return false
-	return RoadSurface.project(road, p).dist <= float(road.width_m) * 0.5
+	return past_mouth(road, p) <= 0.0 and RoadSurface.project(road, p).dist <= float(road.width_m) * 0.5

@@ -8,6 +8,10 @@ extends RefCounted
 const GRAVITY := 9.81
 const LOOK_BASE_M := 5.0
 const LOOK_PER_MS := 0.7
+const LOOK_MIN_M := 2.5  # the shortest it looks, into corners that come close together
+const LOOK_CUT_SHARE := 1.0  # the straight line to where it looks strays from the way by at most this share of the half width
+const LOOK_STEP_M := 1.0
+const ROAD_NEAR_M := 8.0  # the road it reads the half width of is this near (a route with no roads: no limit)
 const COMFORT_LATERAL := 4.0  # m/s^2 it is happy to corner at
 const BRAKE_FRACTION := 0.5  # share of the bike's braking it plans on
 const SCAN_STEP_M := 3.0
@@ -20,13 +24,21 @@ const PROPORTIONAL_GAIN := 0.6
 const MIN_FULL_LEAN := 0.01  # rad: keeps the lean feed-forward finite at a standstill
 const KEY_PRESS_STEER := 0.2  # on keys: press when the ask is at least this much
 const KEY_RELEASE_STEER := 0.05  # and let go once it falls below this
+const CAP_COAST := 0.95  # under a speed cap it stops pedaling from this share of the cap
 
 
 ## {pedal, sprint, brake, steer, progress}. Pass the previous call's progress and the tick length so
 ## a hairpin, where the loop passes close to itself, cannot make the rider's place jump along the route.
-static func decide(s: BikeState, route: Route, t: Tuning, last_progress: float = -1.0, dt: float = 0.0) -> Dictionary:
+## cap_ms is a speed the rider holds under (down a steep street): it coasts near it and brakes above it.
+static func decide(s: BikeState, route: Route, t: Tuning, last_progress: float = -1.0, dt: float = 0.0, cap_ms: float = INF) -> Dictionary:
 	var progress := _progress(s, route, last_progress, dt)
-	return {"pedal": 1.0, "sprint": false, "brake": _brake(s, route, t, progress), "steer": _steer(s, route, t, progress), "progress": progress}
+	var aim := _pursuit(s, route, progress)
+	var turning := _too_fast_to_turn(s, aim)
+	var steer := _steer(s, t, aim)
+	var flat_out := absf(steer) >= 1.0 and s.speed > MIN_CORNER_SPEED_MS  # turning as hard as it can: no pedaling wide
+	var brake := 1.0 if s.speed > cap_ms or turning else _brake(s, route, t, progress)
+	var pedal := 0.0 if s.speed >= cap_ms * CAP_COAST or turning or flat_out else 1.0
+	return {"pedal": pedal, "sprint": false, "brake": brake, "steer": steer, "progress": progress}
 
 
 static func _progress(s: BikeState, route: Route, last: float, dt: float) -> float:
@@ -39,12 +51,48 @@ static func _progress(s: BikeState, route: Route, last: float, dt: float) -> flo
 	return expected if absf(jump) > MAX_PROGRESS_JUMP_M else nearest
 
 
-static func _steer(s: BikeState, route: Route, t: Tuning, progress: float) -> float:
-	var look := LOOK_BASE_M + LOOK_PER_MS * s.speed
-	var target := route.point_at(progress + look)
-	var to := Vector2(target.x - s.x, target.z - s.z)
+## The curvature pure pursuit asks for now: the arc from the bike to the point it steers at. It
+## looks no farther than where the straight line there would stray from the way by more than
+## LOOK_CUT_SHARE of the road's half width: two close corners on a narrow street are not cut.
+static func _pursuit(s: BikeState, route: Route, progress: float) -> Dictionary:
+	var road = route.nearest_road(s.x, s.z, ROAD_NEAR_M)
+	var room: float = (road.half_width if road != null else INF) * LOOK_CUT_SHARE
+	var way := PackedVector2Array([Vector2(s.x, s.z)])  # the bike, then the way every LOOK_STEP_M
+	var full := LOOK_BASE_M + LOOK_PER_MS * s.speed
+	var u := LOOK_STEP_M
+	while u < full:
+		var q := route.point_at(progress + u)
+		way.append(Vector2(q.x, q.z))
+		u += LOOK_STEP_M
+	var target := route.point_at(progress + full)
+	var end := Vector2(target.x, target.z)
+	while way.size() > 1 and (way.size() - 1) * LOOK_STEP_M >= LOOK_MIN_M and _cut(way, end) > room:
+		end = way[way.size() - 1]
+		way.remove_at(way.size() - 1)
+	var to := end - way[0]
 	var err := wrapf(atan2(to.x, -to.y) - s.heading, -PI, PI)
-	var curvature := 2.0 * sin(err) / maxf(to.length(), 1.0)
+	return {"err": err, "curvature": 2.0 * sin(err) / maxf(to.length(), 1.0)}
+
+
+## How far the way (from its first point, the bike) strays from the straight line to end.
+static func _cut(way: PackedVector2Array, end: Vector2) -> float:
+	var worst := 0.0
+	for i in range(1, way.size()):
+		worst = maxf(worst, Geometry2D.get_closest_point_to_segment(way[i], way[0], end).distance_to(way[i]))
+	return worst
+
+
+## Still turning harder than a comfortable lean allows at this speed (out of a corner with no
+## radius, where the way ahead is already straight and the bend scan sees nothing): slow down to
+## finish the turn rather than pedal wide of the line.
+static func _too_fast_to_turn(s: BikeState, aim: Dictionary) -> bool:
+	var k := absf(float(aim.curvature))
+	return k > 0.0 and s.speed * s.speed > maxf(COMFORT_LATERAL / k, MIN_CORNER_SPEED_MS * MIN_CORNER_SPEED_MS)
+
+
+static func _steer(s: BikeState, t: Tuning, aim: Dictionary) -> float:
+	var err: float = aim.err
+	var curvature: float = aim.curvature
 	var full_lean := maxf(BikeModel.lean_target(1.0, s.speed, t), MIN_FULL_LEAN)
 	var lean_steer := atan(s.speed * s.speed * curvature / GRAVITY) / full_lean
 	var bar_steer := atan(t.wheelbase_m * curvature) / deg_to_rad(t.max_steer_angle_deg)

@@ -104,7 +104,10 @@ func configured(ride: Node, dir: String) -> SeamDriver:
 
 
 func _start(p: Vector2, heading: float) -> void:
-	await (_ride.world as WorldBuilder).streamer.load_now(p)
+	if not await (_ride.world as WorldBuilder).streamer.load_now(p):
+		push_error("SEAM the start's tile did not load")
+		get_tree().quit(1)
+		return
 	_ride.bike.place_at(p.x, p.y, heading)
 	_done = false
 

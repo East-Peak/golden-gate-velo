@@ -17,6 +17,8 @@ uniform float translucency = 0.0;
 // Sky fill multiplier on the side out of the sun, for dark bark and foliage.
 uniform float shade_fill = 1.0;
 varying vec4 v_color;
+// The sun's share on this surface: vertex alpha (0 inside a tunnel's bore, where no shadow reaches).
+varying float v_sun;
 
 void vertex() {
 	vec3 c = use_vertex_color ? COLOR.rgb : vec3(1.0);
@@ -34,12 +36,14 @@ void vertex() {
 
 void fragment() {
 	ALBEDO = albedo.rgb * v_color.rgb;
+	v_sun = use_vertex_color ? v_color.a : 1.0;
 	ROUGHNESS = 1.0;
 	SPECULAR = 0.0;  // no sky reflection: fresnel at grazing angles would wash the horizon
 }
 
 void light() {
-	DIFFUSE_LIGHT += toon_diffuse(NORMAL, LIGHT, LIGHT_COLOR, ATTENUATION, VIEW, rim_strength, shade_fill);
-	float through = max(-dot(NORMAL, LIGHT), 0.0) * mix(0.35, 1.0, ATTENUATION);
+	float atten = ATTENUATION * v_sun;
+	DIFFUSE_LIGHT += toon_diffuse(NORMAL, LIGHT, LIGHT_COLOR, atten, VIEW, rim_strength, shade_fill);
+	float through = max(-dot(NORMAL, LIGHT), 0.0) * mix(0.35, 1.0, atten);
 	DIFFUSE_LIGHT += LIGHT_COLOR / 3.14159265 * translucency * through;
 }

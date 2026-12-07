@@ -28,3 +28,11 @@ func test_empty_stats_read_zero() -> void:
 	var f := FrameStats.new()
 	assert_eq(f.average_fps(), 0.0)
 	assert_eq(f.one_percent_low_fps(), 0.0)
+
+
+func test_the_median_is_the_middle_frames_rate() -> void:
+	var s := FrameStats.new()
+	for t in [0.010, 0.020, 0.040, 0.010, 0.010]:
+		s.add(t)
+	assert_almost_eq(s.median_fps(), 100.0, 0.001)
+	assert_eq(FrameStats.new().median_fps(), 0.0)

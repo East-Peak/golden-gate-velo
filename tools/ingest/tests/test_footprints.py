@@ -78,3 +78,12 @@ def test_assessor_rows_with_missing_fields_do_not_break_the_join():
     b = footprints.parse_footprints([row("a", -122.466, 37.7995)], P)
     footprints.join_assessor(b, [{"parcel_number": "9", "the_geom": {"type": "Point", "coordinates": [-122.46595, 37.79955]}}], P)
     assert b[0].get("year_built", 0) == 0 and b[0].get("stories", 0) == 0
+
+
+def test_lattice_towers_named_in_the_exclusion_list_are_not_buildings():
+    sutro = {"id": "201006.0009087", "kind": "tower", "height_m": 210.4}
+    house = {"id": "201006.0000001", "kind": "house", "height_m": 9.0}
+    kept, dropped = footprints.drop_not_buildings([sutro, house])
+    assert kept == [house]
+    assert dropped == ["201006.0009087"]
+    assert {"201006.0009087", "201006.0062170", "201006.0168289"} <= set(footprints.NOT_BUILDINGS)

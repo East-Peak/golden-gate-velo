@@ -26,16 +26,19 @@ static func ceilings(road: Dictionary, ground: HeightField, default_clear_m: flo
 	return out
 
 
-## How far the ground at each mouth (start, end) stands above the floor there, across the width;
-## 0 where it does not. The step a sill closes, so no gap shows between the bore's floor and the ground.
+## How far the ground at each mouth (start, end) stands above the floor all the way across (its
+## lowest across the width); 0 where it does not. The step a sill closes, so no gap shows between
+## the bore's floor and the ground, and a mouth the ground is cut away from stays open.
 static func mouth_steps(road: Dictionary, ground: HeightField) -> Vector2:
 	var pts: Array = road.points
 	var out := Vector2.ZERO
 	for e in 2:
 		var i := 0 if e == 0 else pts.size() - 1
+		var lowest := INF
 		for p in _across(road, i):
 			if _has_ground(ground, p):
-				out[e] = maxf(out[e], ground.height_at(p.x, p.y) - float(pts[i][1]))
+				lowest = minf(lowest, ground.height_at(p.x, p.y) - float(pts[i][1]))
+		out[e] = maxf(lowest, 0.0) if lowest < INF else 0.0
 	return out
 
 

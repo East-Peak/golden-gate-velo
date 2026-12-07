@@ -90,6 +90,12 @@ structures and crossings under 4 m are in `report/structures.json`. Terrain is t
 roads only. Trees and cover use the Presidio methods unchanged. `placeview.py` draws the city and close-ups;
 `numbers.py` measures a place; `cases.py` routes the hard-case rides.
 
+Not buildings: `footprints.NOT_BUILDINGS` names footprints that are structures the footprint map draws as one solid
+prism, and the `world` stage drops them (counted as `not_buildings_dropped`). It holds the three parts of Sutro Tower
+(`201006.0009087`, `201006.0062170`, `201006.0168289`), a lattice mast 183 to 210 m tall on Twin Peaks that drew as a
+solid slab. Keep the list short and name what each id is. To apply a change to a built place without rebuilding it,
+`uv run python -m ingest.city exclude --out data/sf` rewrites the tiles that held one and recomputes `far/massing.bin`.
+
 ## The hard-case rides (`data/sfcases/`)
 
 `uv run python -m ingest.sfcases build data/sf data/sfcases` routes each ride over the rideable roads (`ingest/cases.py`),

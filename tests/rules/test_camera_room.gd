@@ -68,3 +68,10 @@ func test_a_camera_swung_out_through_a_bore_wall_is_brought_back_inside_it() -> 
 func test_behind_a_mouth_or_with_the_rider_not_in_a_tunnel_the_camera_goes_where_it_likes() -> void:
 	assert_eq(CameraRoom.within_bore(_route(), "t", Vector2(-4.0, 6.0), GAP), Vector2(-4.0, 6.0), "out in the open behind the mouth")
 	assert_eq(CameraRoom.within_bore(_route(), "", Vector2(40.0, 6.0), GAP), Vector2(40.0, 6.0), "the rider is on the ground")
+
+
+func test_in_a_bore_that_doubles_back_the_camera_is_kept_inside_near_its_first_mouth() -> void:
+	var r := Route.from_data([], {}, [], Rect2(-1000, -1000, 2000, 2000))
+	r.add_road({"id": "h", "kind": "secondary", "width_m": 8.0, "points": [[0, 10, 0], [100, 10, 0], [100, 10, 100], [50, 10, 100]], "level": "tunnel", "layer": -1, "rideable": true, "joins": []})
+	var p := CameraRoom.within_bore(r, "h", Vector2(10.0, 6.0), GAP)
+	assert_lt(p.y, 4.0, "brought back inside the wall")

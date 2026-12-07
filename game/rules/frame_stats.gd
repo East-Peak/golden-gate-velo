@@ -31,3 +31,12 @@ func one_percent_low_fps() -> float:
 	for i in n:
 		sum += sorted[sorted.size() - 1 - i]
 	return n / sum
+
+
+## The rate of the middle frame (half the frames are quicker).
+func median_fps() -> float:
+	if _times.is_empty():
+		return 0.0
+	var sorted := _times.duplicate()
+	sorted.sort()
+	return 1.0 / sorted[sorted.size() / 2]

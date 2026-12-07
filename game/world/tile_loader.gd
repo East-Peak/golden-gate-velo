@@ -15,7 +15,8 @@ const SKIRT_MIN_M := 3.0
 
 
 ## {ok, t, heights, cover, road_image, roads, chunks [{detail, coarse, center}], markings [arrays],
-## structures [arrays], building_groups [{key, geo}], colliders [{id, faces, base_y}], trees, tree_jobs, patch}.
+## structures [arrays], building_groups [{key, geo}], building_count, colliders [{id, faces, base_y}],
+## trees, tree_jobs, patch}.
 static func read(dir: String, grid: TileGrid, t: Vector2i, clear_height_m: float, min_clear_m: float) -> Dictionary:
 	var out := {"ok": false, "t": t}
 	var n := grid.cells + 1
@@ -33,12 +34,13 @@ static func read(dir: String, grid: TileGrid, t: Vector2i, clear_height_m: float
 	var rect := grid.rect(t)
 	var patch := TilePatch.build(grid, t, tiles)
 	var roads_v: Variant = _json(folder.path_join("roads.json"))
-	var roads: Array = roads_v if roads_v is Array else []
+	var cover := FileAccess.get_file_as_bytes(folder.path_join("cover.bin")) if FileAccess.file_exists(folder.path_join("cover.bin")) else PackedByteArray()
+	var buildings_v: Variant = _json(folder.path_join("buildings.json"))
+	var trees_v: Variant = _json(folder.path_join("trees.json"))
+	if not (roads_v is Array and buildings_v is Dictionary and trees_v is Dictionary) or cover.size() != (2 * grid.cells + 1) ** 2:
+		return out  # a tile missing any of its files would be "ready" without its roads, decks or bores
+	var roads: Array = roads_v
 	var ground: Array = roads.filter(func(r: Dictionary) -> bool: return Route.level_of(r) == "ground")
-	var cover := FileAccess.get_file_as_bytes(folder.path_join("cover.bin"))
-	if cover.size() != (2 * grid.cells + 1) ** 2:
-		cover = PackedByteArray()
-		cover.resize((2 * grid.cells + 1) ** 2)
 	out.heights = tiles[t]
 	out.cover = cover
 	out.patch = patch
@@ -56,9 +58,8 @@ static func read(dir: String, grid: TileGrid, t: Vector2i, clear_height_m: float
 		var s := StructureMesh.build(r, ceilings, rect, TunnelRoof.mouth_steps(r, near) if tunnel else Vector2.ZERO)
 		if not s.is_empty():
 			out.structures.append(s)
-	_buildings(out, folder, patch, ground)
-	var trees_v: Variant = _json(folder.path_join("trees.json"))
-	out.trees = TreeList.from_dict(trees_v) if trees_v is Dictionary else TreeList.new()
+	_buildings(out, buildings_v, patch, ground)
+	out.trees = TreeList.from_dict(trees_v)
 	out.tree_jobs = Forest.plan(out.trees, rect.get_center())
 	out.ok = true
 	return out
@@ -81,12 +82,10 @@ static func _chunks(grid: TileGrid, patch: HeightField, cut: TunnelCut) -> Array
 	return out
 
 
-static func _buildings(out: Dictionary, folder: String, patch: HeightField, ground: Array) -> void:
+static func _buildings(out: Dictionary, data: Dictionary, patch: HeightField, ground: Array) -> void:
 	out.building_groups = []
 	out.colliders = []
-	var data: Variant = _json(folder.path_join("buildings.json"))
-	if not data is Dictionary:
-		return
+	out.building_count = data.buildings.size()
 	var col := {}
 	for i in data.columns.size():
 		col[data.columns[i]] = i
@@ -126,7 +125,9 @@ static func _floats(path: String) -> PackedFloat32Array:
 	return FileAccess.get_file_as_bytes(path).to_float32_array()
 
 
+## The file's JSON, or null if it is missing or not JSON (quietly: a broken tile fails, it does not log).
 static func _json(path: String) -> Variant:
 	if not FileAccess.file_exists(path):
 		return null
-	return JSON.parse_string(FileAccess.get_file_as_string(path))
+	var json := JSON.new()
+	return json.data if json.parse(FileAccess.get_file_as_string(path)) == OK else null

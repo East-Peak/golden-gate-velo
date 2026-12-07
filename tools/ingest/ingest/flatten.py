@@ -77,8 +77,9 @@ def _junction_deltas(profiles, roads):
         p["y"] = p["y"] + np.interp(p["s"], fx, fd)
 
 
-def flatten(grid, raw: np.ndarray, roads: list):
-    """Return (flattened heights, {road id: (dense points (N,2), y (N,))})."""
+def flatten(grid, raw: np.ndarray, roads: list, adjust=None):
+    """Return (flattened heights, {road id: (dense points (N,2), y (N,))}). `adjust(profiles, roads)` may change the
+    centerline profiles (each {pts, vert_idx, s, y}) once junctions agree, before the terrain is cut to them."""
     profiles = []
     for r in roads:
         pts, vidx = densify(r["xz"], DENSE_STEP_M)
@@ -86,6 +87,8 @@ def flatten(grid, raw: np.ndarray, roads: list):
         y_raw = grid.sample(raw, pts[:, 0], pts[:, 1])
         profiles.append({"pts": pts, "vert_idx": vidx, "s": s, "y": smooth_profile(s, y_raw, SMOOTH_WINDOW_M)})
     _junction_deltas(profiles, roads)
+    if adjust is not None:
+        adjust(profiles, roads)
 
     num = np.zeros(raw.size)
     den = np.zeros(raw.size)

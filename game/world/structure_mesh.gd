@@ -12,8 +12,11 @@ extends RefCounted
 const DECK_DEPTH_M := 1.2
 const ASPHALT := Color(0.40, 0.40, 0.41)
 const CONCRETE := Color(0.66, 0.64, 0.60)
-const BORE_WALL := Color(0.34, 0.33, 0.31)  # the inside of a tube is out of the sun: darker, ceiling darkest
-const BORE_CEILING := Color(0.24, 0.23, 0.22)
+# The inside of a tube is out of the sun, and no shadow reaches it: its faces carry alpha 0, which
+# the world's toon material reads as no sunlight (only the sky's fill); darker, ceiling darkest.
+const BORE_FLOOR := Color(ASPHALT, 0.0)
+const BORE_WALL := Color(0.34, 0.33, 0.31, 0.0)
+const BORE_CEILING := Color(0.24, 0.23, 0.22, 0.0)
 const MAX_MITER := 2.0  # a joint's corners sit no farther out than this many half widths
 
 
@@ -41,7 +44,7 @@ static func build(road: Dictionary, ceilings: PackedFloat32Array = PackedFloat32
 			rings.append([Vector2(-half + w, 0.0), Vector2(half - w, 0.0), Vector2(half - w, up), Vector2(-half + w, up)])
 			outlines.append([Vector2(-half, -w), Vector2(half, -w), Vector2(half, up + w), Vector2(-half, up + w)])
 	var bridge := level == "bridge"
-	var colors: Array = [CONCRETE, CONCRETE, ASPHALT, CONCRETE] if bridge else [ASPHALT, BORE_WALL, BORE_CEILING, BORE_WALL]
+	var colors: Array = [CONCRETE, CONCRETE, ASPHALT, CONCRETE] if bridge else [BORE_FLOOR, BORE_WALL, BORE_CEILING, BORE_WALL]
 	var s := _Solid.new(pts)
 	var last := pts.size() - 1
 	for i in last:

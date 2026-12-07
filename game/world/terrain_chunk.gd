@@ -32,7 +32,7 @@ static func to_mesh(arrays: Array) -> ArrayMesh:
 static func build_arrays(hf: HeightField, col0: int, row0: int, cells_x: int, cells_z: int, step: int = 1, cut: Callable = Callable()) -> Array:
 	var nx := cells_x / step + 1
 	var nz := cells_z / step + 1
-	var skirt_n := 2 * (nx + nz)
+	var skirt_n := 2 * (nx + nz) - 4  # the edge ring: each corner once
 	var verts := PackedVector3Array()
 	var normals := PackedVector3Array()
 	verts.resize(nx * nz + skirt_n)

@@ -130,3 +130,17 @@ func test_presidio_point_on_a_wide_road_beside_a_narrow_one_is_paved() -> void:
 	var r := Route.load_dir("res://data/presidio")
 	assert_not_null(r)
 	assert_eq(r.surface_at(348.192, -7.945), Surface.Kind.PAVED, "near Fisher Loop: was graded as grass")
+
+
+## Twin Peaks: the start (1649, 5041) lies on a cycleway crossing Twin Peaks Boulevard; the nearest
+## centerline was the cycleway's, so the rider faced across the street into the grass.
+func test_a_start_on_a_path_across_a_street_faces_along_the_street() -> void:
+	var roads := [
+		{"id": "path", "name": "P", "kind": "cycleway", "width_m": 3.5, "surface": "asphalt", "points": [[50, 0, -20], [50, 0, 20]]},
+		{"id": "street", "name": "S", "kind": "unclassified", "width_m": 6.6, "surface": "asphalt", "points": [[0, 0, 0.1], [100, 0, 0.1]]},
+	]
+	var route := {"name": "r", "length_m": 100.0, "climb_m": 0.0, "points": [[0, 0, 0], [100, 0, 0]], "cum_dist": [0.0, 100.0], "drops": []}
+	var r := Route.from_data(roads, route, [], Rect2(-50, -50, 400, 400))
+	var hit := r.start_hit(50.0, 0.0)
+	assert_eq(hit.road_id, "street")
+	assert_null(Route.from_data([], route, [], Rect2(-50, -50, 400, 400)).start_hit(50.0, 0.0), "no road: no hit")

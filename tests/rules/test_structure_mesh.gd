@@ -54,6 +54,19 @@ func test_every_face_of_the_bore_faces_into_it_and_the_mouth_faces_face_out_alon
 			assert_gt(n[k].dot(Vector3(v[k].x, 12.5, 0.0) - v[k]), 0.0, "faces the middle of the bore")
 
 
+## The bore is out of the sun: no shadow reaches inside it, so its faces carry no sunlight
+## (vertex alpha 0, which the world's toon material reads as the sun's share); the mouth faces and
+## a deck stand in daylight (alpha 1).
+func test_the_bore_takes_no_sun_and_the_mouth_faces_and_decks_do() -> void:
+	var a := StructureMesh.build(_bore(), _ceilings())
+	var n: PackedVector3Array = a[Mesh.ARRAY_NORMAL]
+	var c: PackedColorArray = a[Mesh.ARRAY_COLOR]
+	for k in n.size():
+		assert_eq(c[k].a, 1.0 if absf(n[k].x) > 0.99 else 0.0, "mouth faces sunlit, bore faces not")
+	for col: Color in StructureMesh.build(_road("bridge"))[Mesh.ARRAY_COLOR]:
+		assert_eq(col.a, 1.0)
+
+
 func test_a_step_up_to_the_ground_at_a_mouth_is_closed_by_a_sill_facing_into_the_bore() -> void:
 	var a := StructureMesh.build(_bore(), _ceilings(), Rect2(), Vector2(0.0, 0.3))
 	var v := _verts(a)
