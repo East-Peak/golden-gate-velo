@@ -4,6 +4,13 @@ extends Resource
 ## @export_range here appears as a slider with no other change. Units are in the property names.
 
 const MIN_BLEND_GAP_MS := 0.5  # the low-speed steering blend always spans at least this much speed
+## Landmarks (0c): the way drawn when --landmarks is not given, how far a bridge model's deck may stand off the road,
+## and the plain Sutro legs' skirt below their base so a slope never shows a gap.
+const LANDMARK_WAY_DEFAULT := "plain"
+const LANDMARK_PLACE := "sf"  # the one data place the landmarks stand in
+const LANDMARKS_FILE := "res://data/landmarks/landmarks.json"
+const LANDMARK_DECK_TOLERANCE_M := 0.15
+const LANDMARK_PLAIN_SKIRT_M := 6.0
 
 @export_group("Bike")
 @export_range(40.0, 150.0, 0.5) var mass_kg: float = 80.0

@@ -8,6 +8,10 @@ render_mode specular_disabled;
 uniform vec4 albedo : source_color = vec4(1.0);
 uniform int exag_mode = 0;
 uniform bool use_vertex_color = true;
+// Landmark models: glTF vertex colors are linear already, and a generated model carries one albedo texture.
+uniform bool vertex_color_linear = false;
+uniform sampler2D albedo_tex : source_color, filter_linear_mipmap;
+uniform bool use_albedo_tex = false;
 // MultiMesh instance color replaces vertex COLOR in the compatibility renderer, so instanced
 // meshes carry their own color in UV (r, g) and UV2.x (b) and COLOR is only the instance tint.
 uniform bool color_from_uv = false;
@@ -25,7 +29,7 @@ void vertex() {
 	if (color_from_uv) {
 		c = vec3(UV, UV2.x) * COLOR.rgb;
 	}
-	v_color = vec4(to_linear(c), COLOR.a);
+	v_color = vec4(vertex_color_linear ? c : to_linear(c), COLOR.a);
 	if (exag_mode == 1) {
 		float s = max(length(MODEL_MATRIX[1].xyz), 0.0001);
 		VERTEX.y += (look_exag - 1.0) * MODEL_MATRIX[3].y / s;
@@ -35,7 +39,7 @@ void vertex() {
 }
 
 void fragment() {
-	ALBEDO = albedo.rgb * v_color.rgb;
+	ALBEDO = albedo.rgb * v_color.rgb * (use_albedo_tex ? texture(albedo_tex, UV).rgb : vec3(1.0));
 	v_sun = use_vertex_color ? v_color.a : 1.0;
 	ROUGHNESS = 1.0;
 	SPECULAR = 0.0;  // no sky reflection: fresnel at grazing angles would wash the horizon

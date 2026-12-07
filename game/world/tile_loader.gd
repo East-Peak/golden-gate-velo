@@ -16,8 +16,9 @@ const SKIRT_MIN_M := 3.0
 
 ## {ok, t, heights, cover, road_image, roads, chunks [{detail, coarse, center}], markings [arrays],
 ## structures [arrays], building_groups [{key, geo}], building_count, colliders [{id, faces, base_y}],
-## trees, tree_jobs, patch}. apron: (farthest, clear) of each tunnel mouth's apron (TunnelApron).
-static func read(dir: String, grid: TileGrid, t: Vector2i, clear_height_m: float, min_clear_m: float, apron: Vector2 = Vector2.ZERO) -> Dictionary:
+## trees, tree_jobs, patch}. apron: (farthest, clear) of each tunnel mouth's apron (TunnelApron). hides: what a landmark drawn as a model
+## replaces: its buildings leave the batch (their colliders stay), its bridge ways lose their drawn slab (they stay roads).
+static func read(dir: String, grid: TileGrid, t: Vector2i, clear_height_m: float, min_clear_m: float, apron: Vector2 = Vector2.ZERO, hides: LandmarkHides = null) -> Dictionary:
 	var out := {"ok": false, "t": t}
 	var n := grid.cells + 1
 	var tiles := {}
@@ -56,10 +57,10 @@ static func read(dir: String, grid: TileGrid, t: Vector2i, clear_height_m: float
 		var tunnel := Route.level_of(r) == "tunnel"
 		var ceilings := TunnelRoof.ceilings(r, near, clear_height_m, min_clear_m) if tunnel else PackedFloat32Array()
 		var aprons := TunnelApron.of(r, near, apron.x, apron.y) if tunnel else []
-		var s := StructureMesh.build(r, ceilings, rect, TunnelRoof.mouth_steps(r, near) if tunnel else Vector2.ZERO, aprons)
+		var s := [] if hides != null and hides.hides_way(str(r.id)) else StructureMesh.build(r, ceilings, rect, TunnelRoof.mouth_steps(r, near) if tunnel else Vector2.ZERO, aprons)
 		if not s.is_empty():
 			out.structures.append(s)
-	_buildings(out, buildings_v, patch, ground)
+	_buildings(out, buildings_v, patch, ground, hides)
 	out.trees = TreeList.from_dict(trees_v)
 	out.tree_jobs = Forest.plan(out.trees, rect.get_center())
 	out.ok = true
@@ -83,7 +84,7 @@ static func _chunks(grid: TileGrid, patch: HeightField, cut: TunnelCut) -> Array
 	return out
 
 
-static func _buildings(out: Dictionary, data: Dictionary, patch: HeightField, ground: Array) -> void:
+static func _buildings(out: Dictionary, data: Dictionary, patch: HeightField, ground: Array, hides: LandmarkHides) -> void:
 	out.building_groups = []
 	out.colliders = []
 	out.building_count = data.buildings.size()
@@ -113,7 +114,8 @@ static func _buildings(out: Dictionary, data: Dictionary, patch: HeightField, gr
 		var key := Vector2i(floori(center.x / BUILDING_TILE_M), floori(center.y / BUILDING_TILE_M))
 		if not groups.has(key):
 			groups[key] = BuildingGeometry.new()
-		BuildingBatch.merge_into(groups[key], geo)
+		if hides == null or not hides.hides_building(b.id):
+			BuildingBatch.merge_into(groups[key], geo)
 		if not geo.wall_faces.is_empty() and not near.nearest(center, COLLIDE_WITHIN_M + BuildingBatch.radius(fp, center)).is_empty():
 			out.colliders.append({"id": b.id, "faces": geo.wall_faces, "base_y": b.base_y})
 	for key in groups:

@@ -1,0 +1,268 @@
+{
+ "format": 1,
+ "origin_lat": 37.799499999999995,
+ "origin_lon": -122.466,
+ "note": "x east, z south (north is -z), y up, meters, in the data's local plane; base_y is the true height of the anchor.",
+ "landmarks": [
+  {
+   "id": "golden_gate_bridge",
+   "name": "Golden Gate Bridge",
+   "anchor": {
+    "lat": 37.8140158,
+    "lon": -122.4778835,
+    "x": -1046.38,
+    "z": -1611.22,
+    "what": "center of the south (San Francisco) tower at water level"
+   },
+   "base": "datum",
+   "base_y": 0.0,
+   "points": {
+    "south_tower": {
+     "lat": 37.8140158,
+     "lon": -122.4778835,
+     "x": -1046.38,
+     "z": -1611.22,
+     "what": "San Francisco Tower center at water level: the middle of its two legs' footprints"
+    },
+    "south_tower_leg_east": {
+     "lat": 37.8140224,
+     "lon": -122.4778018,
+     "x": -1039.2,
+     "z": -1611.95,
+     "what": "San Francisco Tower's east leg"
+    },
+    "south_tower_leg_west": {
+     "lat": 37.8140026,
+     "lon": -122.4780467,
+     "x": -1060.76,
+     "z": -1609.75,
+     "what": "San Francisco Tower's west leg"
+    },
+    "north_tower": {
+     "lat": 37.8255042,
+     "lon": -122.4792258,
+     "x": -1164.4,
+     "z": -2886.36,
+     "what": "Marin Tower center at water level: the middle of its two legs' footprints"
+    },
+    "north_tower_leg_east": {
+     "lat": 37.8255106,
+     "lon": -122.4791441,
+     "x": -1157.21,
+     "z": -2887.07,
+     "what": "Marin Tower's east leg"
+    },
+    "north_tower_leg_west": {
+     "lat": 37.8254913,
+     "lon": -122.4793892,
+     "x": -1178.78,
+     "z": -2884.94,
+     "what": "Marin Tower's west leg"
+    },
+    "south_anchorage": {
+     "lat": 37.8096008,
+     "lon": -122.4774257,
+     "x": -1006.14,
+     "z": -1121.18,
+     "what": "South Anchorage block, footprint center"
+    },
+    "north_anchorage": {
+     "lat": 37.8290626,
+     "lon": -122.4796776,
+     "x": -1204.12,
+     "z": -3281.33,
+     "what": "North Anchor block, footprint center"
+    },
+    "pylon_s1_west": {
+     "lat": 37.8109438,
+     "lon": -122.477691,
+     "x": -1029.48,
+     "z": -1270.25,
+     "what": "Pylon S1, west column"
+    },
+    "pylon_s1_east": {
+     "lat": 37.8109684,
+     "lon": -122.4773481,
+     "x": -999.29,
+     "z": -1272.97,
+     "what": "Pylon S1, east column"
+    },
+    "pylon_s2_west": {
+     "lat": 37.8099315,
+     "lon": -122.4775772,
+     "x": -1019.48,
+     "z": -1157.88,
+     "what": "Pylon S2, west column"
+    },
+    "pylon_s2_east": {
+     "lat": 37.8099475,
+     "lon": -122.4772353,
+     "x": -989.36,
+     "z": -1159.66,
+     "what": "Pylon S2, east column"
+    },
+    "pylon_n1_west": {
+     "lat": 37.8285758,
+     "lon": -122.4797648,
+     "x": -1211.8,
+     "z": -3227.3,
+     "what": "Pylon N1, west column"
+    },
+    "pylon_n1_east": {
+     "lat": 37.8286013,
+     "lon": -122.4794374,
+     "x": -1182.98,
+     "z": -3230.13,
+     "what": "Pylon N1, east column"
+    },
+    "pylon_n2_west": {
+     "lat": 37.8294771,
+     "lon": -122.4799479,
+     "x": -1227.91,
+     "z": -3327.34,
+     "what": "Pylon N2, west column"
+    },
+    "pylon_n2_east": {
+     "lat": 37.8295072,
+     "lon": -122.4794641,
+     "x": -1185.32,
+     "z": -3330.68,
+     "what": "Pylon N2, east column"
+    }
+   },
+   "ways": {
+    "modeled": "game/landmarks/golden_gate_bridge/modeled.glb",
+    "generated": "game/landmarks/golden_gate_bridge/generated.glb"
+   },
+   "hides": {
+    "buildings": [
+     "osm_1330586852",
+     "osm_1560010162",
+     "osm_1560010163",
+     "osm_1560010164",
+     "osm_1560010165",
+     "osm_1560010167"
+    ],
+    "ways": [
+     "537838948",
+     "595194543",
+     "368049578",
+     "1267474226",
+     "970229713"
+    ]
+   },
+   "sources": [
+    "OpenStreetMap via Overpass (ODbL): tower, pylon and anchorage footprints (also the buildings the map draws from them); way ids"
+   ]
+  },
+  {
+   "id": "palace_of_fine_arts",
+   "name": "Palace of Fine Arts",
+   "anchor": {
+    "lat": 37.8029232,
+    "lon": -122.4484168,
+    "x": 1548.5,
+    "z": -380.1,
+    "what": "center of the rotunda floor"
+   },
+   "base": "terrain",
+   "base_y": 2.95,
+   "points": {
+    "rotunda_center": {
+     "lat": 37.8029232,
+     "lon": -122.4484168,
+     "x": 1548.5,
+     "z": -380.1,
+     "what": "center of the rotunda floor: the middle of its footprint's bounding circle"
+    },
+    "colonnade_north_end": {
+     "lat": 37.8039494,
+     "lon": -122.4482701,
+     "x": 1561.4,
+     "z": -494.0,
+     "what": "far end of the colonnade arc, its tip farthest from the rotunda"
+    },
+    "colonnade_south_end": {
+     "lat": 37.8019817,
+     "lon": -122.4478708,
+     "x": 1596.6,
+     "z": -275.6,
+     "what": "far end of the colonnade arc, its tip farthest from the rotunda"
+    }
+   },
+   "ways": {
+    "modeled": "game/landmarks/palace_of_fine_arts/modeled.glb",
+    "generated": "game/landmarks/palace_of_fine_arts/generated.glb"
+   },
+   "hides": {
+    "buildings": [
+     "201006.0000986",
+     "201006.0006360",
+     "201006.0006456",
+     "201006.0156555",
+     "201006.0157252",
+     "201006.0175898",
+     "201006.0175903",
+     "osm_288371315",
+     "osm_288371321",
+     "osm_288371323",
+     "osm_288371325"
+    ],
+    "ways": []
+   },
+   "sources": [
+    "DataSF building footprints (PDDL) as built into data/sf: ids",
+    "USGS 3DEP terrain via data/sf: base_y"
+   ]
+  },
+  {
+   "id": "sutro_tower",
+   "name": "Sutro Tower",
+   "anchor": {
+    "lat": 37.7552418,
+    "lon": -122.4528418,
+    "x": 1159.55,
+    "z": 4912.24,
+    "what": "centroid of the three leg feet"
+   },
+   "base": "terrain",
+   "base_y": 255.3,
+   "points": {
+    "leg_1_foot": {
+     "lat": 37.7552423,
+     "lon": -122.4530075,
+     "x": 1144.94,
+     "z": 4912.18,
+     "what": "a leg foot: a corner of the triangle where the three leg bars cross (DataSF 201006.0062170)"
+    },
+    "leg_2_foot": {
+     "lat": 37.7553543,
+     "lon": -122.4527593,
+     "x": 1166.82,
+     "z": 4899.74,
+     "what": "a leg foot: a corner of the triangle where the three leg bars cross (DataSF 201006.0062170)"
+    },
+    "leg_3_foot": {
+     "lat": 37.7551286,
+     "lon": -122.4527586,
+     "x": 1166.88,
+     "z": 4924.8,
+     "what": "a leg foot: a corner of the triangle where the three leg bars cross (DataSF 201006.0062170)"
+    }
+   },
+   "ways": {
+    "modeled": "game/landmarks/sutro_tower/modeled.glb",
+    "generated": "game/landmarks/sutro_tower/generated.glb"
+   },
+   "hides": {
+    "buildings": [],
+    "ways": []
+   },
+   "plain": "data/landmarks/plain/sutro_tower.json",
+   "sources": [
+    "DataSF building footprints (PDDL): the leg triangle",
+    "USGS 3DEP terrain via data/sf: base_y"
+   ]
+  }
+ ]
+}
