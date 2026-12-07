@@ -147,3 +147,27 @@ def test_a_built_place_gets_the_published_deck_without_a_rebuild(tmp_path, deck)
     assert h[row, col] > want[0] - 4.0, "the terrain under the end of the ramp rises to it (it was 20 m)"
     assert h[0, 0] == 72.0
     assert tiles.redeck_from_place(root, deck) == [], "a second run changes nothing"
+
+
+def test_patching_a_built_place_twice_changes_nothing_the_second_time(tmp_path, deck):
+    s = deck.tower_xz("south")
+    x, z0 = s[0] + 1.3, s[1] + 91.7                      # off the 3 m grid
+    along = [(x + 0.4 * k, 72.0, z0 + 5.0 * k) for k in range(8, -1, -1)]
+    bridge_pts = [(x, 72.0, z0 - 5.0 * k) for k in range(5)]
+    ground = _road("g", "Presidio", "ground", along, joins=[(8, 7), (6, 9)])
+    cross = _road("x", "Cross", "ground", [(along[6][0] - 10.0, 72.0, along[6][2]), (along[6][0], 72.0, along[6][2]),
+                                           (along[6][0] + 10.0, 72.0, along[6][2])], joins=[(1, 9)])
+    bridge = _road("b", "Golden Gate Bridge East Sidewalk", "bridge", bridge_pts, joins=[(0, 7)])
+    root = tmp_path / "place"
+    _place(root, deck, {"0_0": [ground, cross, bridge]})
+    files = [root / "tiles" / "0_0" / "roads.json", root / "tiles" / "0_0" / "height.bin"]
+    target = float(deck.y_at(np.array(bridge_pts)[:, [0, 2]])[0])
+    tiles.redeck_from_place(root, deck)
+    once = [f.read_bytes() for f in files]
+    got = {r["id"]: r for r in json.loads(files[0].read_text())}
+    assert got["g"]["points"][-1][1] == pytest.approx(target, abs=0.02), "the join meets the published height"
+    assert got["b"]["points"][0][1] == got["g"]["points"][-1][1]
+    assert got["g"]["points"][6][1] == got["x"]["points"][1][1]
+    for _ in range(2):
+        assert tiles.redeck_from_place(root, deck) == []
+        assert [f.read_bytes() for f in files] == once, "roads and terrain are byte-identical after a repeat patch"
