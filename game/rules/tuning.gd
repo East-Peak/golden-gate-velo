@@ -11,6 +11,8 @@ const LANDMARK_PLACE := "sf"  # the one data place the landmarks stand in
 const LANDMARKS_FILE := "res://data/landmarks/landmarks.json"
 const LANDMARK_DECK_TOLERANCE_M := 0.15
 const LANDMARK_PLAIN_SKIRT_M := 6.0
+const LANDMARK_SUN_ELEVATION_DEG := 45.0  # high enough that the shore under the camera does not shade the view
+const LANDMARK_SUN_OFFSET_DEG := 40.0  # a likeness frame is lit from behind the camera, this far to one side
 
 @export_group("Bike")
 @export_range(40.0, 150.0, 0.5) var mass_kg: float = 80.0
