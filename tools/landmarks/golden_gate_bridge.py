@@ -43,6 +43,7 @@ ROOT = HERE.parents[1]
 sys.path.insert(0, str(HERE))
 
 import export_glb  # noqa: E402
+import gg_ways  # noqa: E402
 from gg_geometry import Frame, Mesh, ellipse  # noqa: E402
 
 OUT = ROOT / "game/landmarks/golden_gate_bridge/modeled.glb"
@@ -65,7 +66,8 @@ CABLE_BANDS = True
 LEG_DECK_INNER = 13.5
 CABLE_HALF = 13.5
 ROAD_HALF = 9.45
-SIDEWALK_OUT = 12.5
+SIDEWALK_OUT = 13.2
+WAY_TOL = 0.04               # drawing the hidden ways' polylines: simplified to within this of the published heights
 TRUSS_T = 13.0
 PYLON_TOP_ABOVE_DECK = {"s1": 11.0, "s2": 12.5, "n1": 5.0}
 ANCHOR_ABOVE_DECK = 9.0      # south housings, HAER 016335 / Fort Point photo
@@ -110,9 +112,30 @@ def st(name: str) -> tuple:
     return (e * AXIS[0] + n * AXIS[1], -e * AXIS[1] + n * AXIS[0])  # s, t (t positive west)
 
 
+def local(x: float, y: float, z: float) -> tuple:
+    """A built-data point (x east, y up, z south) as (s, t, height) in the bridge frame."""
+    e, n = x - ANCHOR["x"], ANCHOR["z"] - z
+    return (e * AXIS[0] + n * AXIS[1], -e * AXIS[1] + n * AXIS[0], y)
+
+
+def ground_height(ground, s: float, t: float) -> float:
+    e, n, _ = FRAME.world((s, t, 0.0))
+    h = ground.at(e + ANCHOR["x"], ANCHOR["z"] - n)
+    return 0.0 if h is None else h
+
+
 def pair(a: str, b: str) -> tuple:
     (sa, ta), (sb, tb) = st(a), st(b)
     return ((sa + sb) / 2, ta, tb)
+
+
+def _ordered(points: list) -> list:
+    pts = [local(*p) for p in points]
+    return pts if pts[0][0] <= pts[-1][0] else pts[::-1]
+
+
+WAYS = {i: (kind, _ordered(pts)) for i, (kind, pts) in gg_ways.load_ways(ROOT, LM["hides"]["ways"]).items()}
+WAYS_END_S = max(p[0] for kind, pts in WAYS.values() if kind == "cycleway" for p in pts)   # where the sidewalk ways stop
 
 
 S1, S1_W, S1_E = pair("pylon_s1_west", "pylon_s1_east")
@@ -173,6 +196,23 @@ def to_object(name: str, mesh: Mesh, mat: str, color: tuple) -> bpy.types.Object
     obj.data.materials.append(material(mat, color))
     OBJECTS[name] = obj
     return obj
+
+
+# ---- the hidden ways ---------------------------------------------------------------------------------------------
+def approach_ways(road: Mesh, walks: dict, girders: Mesh, bents: Mesh) -> None:
+    """South of the housing the parametric deck stops but the hidden ways run on to the abutment, so each is drawn on its
+    own polyline and riding height: the carriageways as slabs on a plain viaduct, the sidewalk ways as ribbons (also
+    under the tower, where they run around it). The ribbon top is exactly the way's height."""
+    ground = gg_ways.Ground(ROOT)
+    for kind, pts in WAYS.values():
+        if kind == "motorway":
+            line = gg_ways.extend(gg_ways.simplify([p for p in pts if p[0] <= S_DECK_START + 10.0], WAY_TOL), 1.0, back=False)
+            if len(line) >= 2:
+                gg_ways.ribbon(road, line, 4.7, 0.9)
+                gg_ways.viaduct(girders, bents, line, 4.7, lambda s, t: ground_height(ground, s, t))
+        else:
+            east = max(pts, key=lambda p: p[0])[1] < 0                          # t is positive to the west
+            gg_ways.ribbon(walks["sidewalk_east" if east else "sidewalk_west"], gg_ways.extend(gg_ways.simplify(pts, WAY_TOL), 1.0), 1.2, 0.4)
 
 
 # ---- towers -----------------------------------------------------------------------------------------------------
@@ -255,7 +295,7 @@ def deck_nodes() -> list:
 def deck() -> None:
     nodes = deck_nodes()
     zd = [deck_top(s) for s in nodes]
-    road, walk, truss, rail, lamps, floor = Mesh(), Mesh(), Mesh(), Mesh(), Mesh(), Mesh()
+    road, walk_west, walk_east, truss, rail, lamps, floor = (Mesh() for _ in range(7))
     # roadway: a closed slab, the top following the profile
     rings = [[(s, -ROAD_HALF, z), (s, ROAD_HALF, z), (s, ROAD_HALF, z - 1.3), (s, -ROAD_HALF, z - 1.3)] for s, z in zip(nodes, zd)]
     for r0, r1 in zip(rings, rings[1:]):
@@ -263,12 +303,11 @@ def deck() -> None:
         road.face(r0[0], r1[0], r1[3], r0[3])                  # t- side
         road.face(r0[2], r1[2], r1[1], r0[1])                  # t+ side
         road.face(r0[3], r1[3], r1[2], r0[2])                  # underside
-    for sign in (1, -1):
-        a, b = sorted((sign * (ROAD_HALF + 0.45), sign * SIDEWALK_OUT))
-        for (s0, z0), (s1, z1) in zip(zip(nodes, zd), zip(nodes[1:], zd[1:])):
-            top0, top1 = z0 + 0.18, z1 + 0.18
-            walk.face((s0, a, top0), (s0, b, top0), (s1, b, top1), (s1, a, top1), flip=True)
-            walk.face((s0, a, top0), (s1, a, top1), (s1, a, z1 - 0.3), (s0, a, z0 - 0.3), flip=sign < 0)
+    # sidewalks north of where the hidden sidewalk ways end (s = 9): the top on the roadway curve, as the ingest rides it
+    walk_nodes = [WAYS_END_S] + [n for n in nodes if n > WAYS_END_S]
+    for sign, mesh in ((1, walk_west), (-1, walk_east)):
+        gg_ways.ribbon(mesh, [(n, sign * 0.5 * (ROAD_HALF + 0.45 + SIDEWALK_OUT), deck_top(n)) for n in walk_nodes],
+                       0.5 * (SIDEWALK_OUT - ROAD_HALF - 0.45), 0.4)
     # truss on both sides, rails, barriers
     for i, s in enumerate(nodes):
         z = zd[i]
@@ -319,8 +358,13 @@ def deck() -> None:
             lamps.beam((s, tp, z + 5.2), (s, tp - sign * 2.4, z + 5.6), 0.22, 0.22, up=(1, 0, 0), caps=False)
             lamps.box(s - 0.5, s + 0.5, tp - sign * 3.0, tp - sign * 2.2, z + 5.4, z + 5.7)
         s += spacing
+    girders, bents = Mesh(), Mesh()
+    approach_ways(road, {"sidewalk_west": walk_west, "sidewalk_east": walk_east}, girders, bents)
     to_object("roadway", road, "asphalt", ASPHALT)
-    to_object("sidewalks", walk, "sidewalk", WALK)
+    to_object("sidewalk_west", walk_west, "sidewalk", WALK)
+    to_object("sidewalk_east", walk_east, "sidewalk", WALK)
+    to_object("approach_girders", girders, "steel", STEEL)
+    to_object("approach_bents", bents, "concrete", CONCRETE)
     to_object("truss", truss, "steel", STEEL)
     to_object("deck_floor", floor, "floor", (0.12, 0.04, 0.04))
     to_object("railing", rail, "steel", STEEL)
