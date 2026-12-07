@@ -107,3 +107,61 @@ head mesh at ear height); each reading is good to about 5 degrees.
 | Hoods, race effort | "Mont Ventoux Dénivlé Challenges 2020 - Villes-sur-Auzon 1er passage 28.jpg"; "Ben O’Connor 18th stage Tour de France 2025 (2).jpg"; "Mont Ventoux Dénivelé Challenges 2019 - peloton 17.jpg" (the Groupama rider; the EF rider beside him, cruising, reads torso 38, elbow 9) |
 | Drops | "David Gaudu", "Mark Cavendish", "Stefan Küng", "Paul Lapeira", "Simon Geschke in the descent of Tourmalet pass during stage 14 of TDF 24.jpg" |
 | Standing climb | Women: "2023 Fleche Wallonne Mur de Huy 1-28.jpg", "1-39.jpg", "1-57.jpg". Men: "2019 Fleche Wallonne 183.jpg", "189.jpg", "190.jpg", "191.jpg" |
+
+## Landmarks (Phase 0c): data/landmarks/, game/landmarks/
+
+| File | Source | License | Credit | Fetched | Notes |
+|---|---|---|---|---|---|
+| `data/landmarks/landmarks.json` (anchors, named points, hides) | OpenStreetMap via Overpass; DataSF Building Footprints (ynuv-fyni); USGS 3DEP terrain through `data/sf` | ODbL 1.0; PDDL 1.0; public domain | (c) OpenStreetMap contributors; City and County of San Francisco; U.S. Geological Survey | 2026-12-06 | Written by `tools/landmarks/survey.py` |
+| `data/landmarks/plain/sutro_tower.json` (the plain way's three outlines) | DataSF Building Footprints (ynuv-fyni), the three ids in `footprints.NOT_BUILDINGS`, heights from the footprints' lidar | PDDL 1.0 | City and County of San Francisco | 2026-12-06 | Written by `uv run python -m ingest.landmarks sutro` |
+| `data/landmarks/views.json` (view cameras) | Camera positions estimated from the reference photos' EXIF or by fitting the view; no map data | n/a | n/a | 2026-12-06 | Tuned by eye against the photos |
+| `game/landmarks/golden_gate_bridge/modeled.glb` | Made by this project in Blender by `tools/landmarks/golden_gate_bridge.py`. Published figures: Golden Gate Bridge, Highway and Transportation District (goldengate.org, Design and Construction Stats) and Strauss, 1937 report (roadway heights, see the deck row above); positions from OpenStreetMap; proportions measured from the photos below | Project license (CC BY-SA 4.0); facts are not copyrightable; OSM positions ODbL 1.0 | East Peak Advisors, LLC; (c) OpenStreetMap contributors | 2026-12-06 | No pixels of any photo are in the model |
+| `game/landmarks/palace_of_fine_arts/modeled.glb` | Made by this project in Blender by `tools/landmarks/palace_of_fine_arts.py`. Dimensions: HABS CA-1909 data pages (Library of Congress); heights from USGS 3DEP lidar CA_SanFrancisco_1_B23; plan from DataSF footprints; proportions from the photos below | Project license (CC BY-SA 4.0); HABS and lidar public domain; PDDL 1.0 | East Peak Advisors, LLC | 2026-12-06 | The 14 colonnade boxes and the column count follow the plan length and the photographed rhythm, not a published count |
+| `game/landmarks/sutro_tower/modeled.glb` | Made by this project in Blender by `tools/landmarks/sutro_tower.py`. Leg, platform and mast positions measured from USGS 3DEP lidar CA_SanFrancisco_1_B23; overall height 977 ft from sutrotower.com; leg azimuths from DataSF footprints; bands and bracing from the photos below | Project license (CC BY-SA 4.0); lidar public domain; PDDL 1.0 | East Peak Advisors, LLC | 2026-12-06 | No equipment building at the base: it is not in the footprints |
+
+Reference photos (compared against and measured from; none is in this repo or in any model). Kept outside the repo; the comparison sheets in `screenshots/0c/` (not in git) show the far and near photo of each landmark with its credit. All from Wikimedia Commons unless the title says HAER or HABS (Library of Congress, public domain), fetched 2026-12-06.
+
+| Landmark | Use | Title | Author | License |
+|---|---|---|---|---|
+| Golden Gate Bridge | far view on the sheet | Crissy Field (2878780120).jpg | Bernt Rostad from Oslo, Norway | CC BY 2.0 |
+| Golden Gate Bridge | near view on the sheet | Golden Gate Bridge (4130570020).jpg | Håkan Dahlström from Malmö, Sweden | CC BY 2.0 |
+| Golden Gate Bridge | modeling reference | Detail of cable and suspender connection - Golden Gate Bridge (HAER CA-31) | HAER/NPS photographer (see LOC record) | Public domain (US Government work, Library of Congress HAER/HABS; no known restrictions) |
+| Golden Gate Bridge | modeling reference | Detail view of approach span deck arch at south abutment - Golden Gate Bridge (HAER CA-31) | HAER/NPS photographer (see LOC record) | Public domain (US Government work, Library of Congress HAER/HABS; no known restrictions) |
+| Golden Gate Bridge | modeling reference | Detail view of tower, looking up from bridge deck - Golden Gate Bridge (HAER CA-31) | HAER/NPS photographer (see LOC record) | Public domain (US Government work, Library of Congress HAER/HABS; no known restrictions) |
+| Golden Gate Bridge | modeling reference | Detail view, looking north from bridge deck, showing cables and suspenders - Golden Gate Bridge (HAER CA-31) | HAER/NPS photographer (see LOC record) | Public domain (US Government work, Library of Congress HAER/HABS; no known restrictions) |
+| Golden Gate Bridge | modeling reference | BigRedBridge&brickArches(byCharlieFoster).jpg | Charlie Foster | CC0 |
+| Golden Gate Bridge | modeling reference | Canoe and Golden Gate Bridge seen from Crissy Field, San Francisco 18.jpg | Guillaume Paumier | CC BY-SA 3.0 |
+| Golden Gate Bridge | modeling reference | Golden Gate Bridge (178783146).jpg | Joe Ross from Lansing, Michigan | CC BY-SA 2.0 |
+| Golden Gate Bridge | modeling reference | Golden Gate Bridge (4129808067).jpg | Håkan Dahlström from Malmö, Sweden | CC BY 2.0 |
+| Golden Gate Bridge | modeling reference | Golden Gate Bridge seen from Crissy Field, San Francisco 14.jpg | Guillaume Paumier | CC BY-SA 3.0 |
+| Golden Gate Bridge | modeling reference | General elevation view, looking east - Golden Gate Bridge (HAER CA-31) | HAER/NPS photographer (see LOC record) | Public domain (US Government work, Library of Congress HAER/HABS; no known restrictions) |
+| Golden Gate Bridge | set aside for the generated way | Golden Gate (3270707893).jpg | Dave Nakayama from Palo Alto, USA | CC BY 2.0 |
+| Golden Gate Bridge | set aside for the generated way | Golden Gate Bridge (San Francisco).jpg | Supercarwaar | CC BY-SA 4.0 |
+| Golden Gate Bridge | set aside for the generated way | Golden Gate Bridge and Fort Point1.jpg | Christoph Strässler | CC BY-SA 2.0 |
+| Palace of Fine Arts | far view on the sheet | Palace of Fine Arts, San Francisco, California.jpg | Carol M. Highsmith | Public domain |
+| Palace of Fine Arts | near view on the sheet | Palace of Fine Arts on a Sunny Day.jpg | Ashley98lee | CC BY-SA 4.0 |
+| Palace of Fine Arts | modeling reference | Attic of colonnade, with statuary - Palace of Fine Arts (HABS CA-1909) | HABS/NPS photographer (see LOC record) | Public domain (US Government work, Library of Congress HAER/HABS; no known restrictions) |
+| Palace of Fine Arts | modeling reference | Colonnade with rotunda in background - Palace of Fine Arts (HABS CA-1909) | HABS/NPS photographer (see LOC record) | Public domain (US Government work, Library of Congress HAER/HABS; no known restrictions) |
+| Palace of Fine Arts | modeling reference | Palace of Fine Arts San Francisco.jpg | Yourusernamewillbepublic2 | CC0 |
+| Palace of Fine Arts | modeling reference | San Francisco (26164565717).jpg | bryan... | CC BY-SA 2.0 |
+| Palace of Fine Arts | modeling reference | San Francisco (26164591557).jpg | bryan... | CC BY-SA 2.0 |
+| Palace of Fine Arts | modeling reference | San Francisco (37591670184).jpg | bryan... | CC BY-SA 2.0 |
+| Palace of Fine Arts | modeling reference | San Francisco (40326834864).jpg | bryan... | CC BY-SA 2.0 |
+| Palace of Fine Arts | modeling reference | Palace of Fine Arts, HABS CA-1909 written historical and descriptive data pages | HABS/NPS | Public domain (US Government work) |
+| Palace of Fine Arts | modeling reference | Rotunda - Palace of Fine Arts (HABS CA-1909) | HABS/NPS photographer (see LOC record) | Public domain (US Government work, Library of Congress HAER/HABS; no known restrictions) |
+| Palace of Fine Arts | modeling reference | Rotunda entablature - Palace of Fine Arts (HABS CA-1909) | HABS/NPS photographer (see LOC record) | Public domain (US Government work, Library of Congress HAER/HABS; no known restrictions) |
+| Palace of Fine Arts | modeling reference | View from southeast - Palace of Fine Arts (HABS CA-1909) | Joseph A. Baird Jr. for HABS/NPS, 1956 | Public domain (US Government work, Library of Congress HAER/HABS; no known restrictions) |
+| Palace of Fine Arts | set aside for the generated way | Palace of Fine Arts (16794p).jpg | Rhododendrites | CC BY-SA 4.0 |
+| Palace of Fine Arts | set aside for the generated way | Palace of Fine Arts - March 2018 (1464).jpg | Gregory Varnum | CC BY-SA 4.0 |
+| Palace of Fine Arts | set aside for the generated way | Palace of Fine Arts - March 2018 (1480).jpg | Gregory Varnum | CC BY-SA 4.0 |
+| Sutro Tower | far view on the sheet | Sutro Tower and Laguna Honda Hospital, August 2020.JPG | Pi.1415926535 | CC BY-SA 4.0 |
+| Sutro Tower | near view on the sheet | Sutro Tower, outside gated entrance, San Francisco (4842509310).jpg | Alec Perkins from Hoboken, USA | CC BY 2.0 |
+| Sutro Tower | modeling reference | 35 SAM 2553 (4841707037).jpg | Alec Perkins from Hoboken, USA | CC BY 2.0 |
+| Sutro Tower | modeling reference | Sutro Tower HiRes.jpg | PrasadGondi | Public domain |
+| Sutro Tower | modeling reference | Sutro Tower San Francisco 6959147468.jpg | Tony Webster | CC BY-SA 4.0 |
+| Sutro Tower | modeling reference | Sutro Tower closeup.jpg | Lars Plougmann | CC BY-SA 2.0 |
+| Sutro Tower | modeling reference | Sutro Tower, San Francisco, California LCCN2013630714.tif | Carol M. Highsmith | Public domain |
+| Sutro Tower | modeling reference | Sutro-tower-20180503.jpg | Matt Parlmer | CC BY-SA 4.0 |
+| Sutro Tower | set aside for the generated way | Sutro Tower 1 2016-11-14.jpg | FASTILY | CC BY-SA 4.0 |
+| Sutro Tower | set aside for the generated way | Sutro Tower in 2012.jpg | Choinowski | CC0 |
+| Sutro Tower | set aside for the generated way | Sutro Tower, San Francisco, California LCCN2013630723.tif | Carol M. Highsmith | Public domain |
