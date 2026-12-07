@@ -10,15 +10,16 @@ DERIVED NUMBERS (z above the anchor terrain, 2.95 m in the game datum; lidar gro
  what                          value      how
  dome apex                     48.7 m     USGS 3DEP lidar (CA_SanFrancisco_1_B23, EPT via tools/ingest/ingest/ept.py), highest
                                           return within 4 m of the center 48.9 m over local ground, less 0.2 m ground offset
- dome profile                  sphere     lidar radial maxima: 46.1 m at r=12, 42.3 at 16, 38.2 at 20; fits a sphere of
-                               R 22.1 m   radius 22.1 m springing at r=19.5 m, z=37.0 m (apex 48.7)
- attic / drum top              37.0 m     lidar maxima 36.6-38.2 m in the ring r 22-26 m, also DataSF footprint height 37.5 m
+ dome profile                  sphere     lidar radial maxima: 46.1 m at r=12, 42.3 at 16, 40.7 at 18, 38.2 at 20 (returns leave the dome
+ R 24.5 m   into the attic roof beyond r=20): cap of radius 24.5 m, base r=18 m at z=40.8 m, on a stepped ring from the crown
+                                          cornice at 37.6 m; its width is 0.72 of the attic's (near photo: 0.66)
+ attic / crown cornice top     37.6 m     lidar maxima 36.6-38.2 m in the ring r 20-26 m, DataSF footprint height 37.5 m
  rotunda column total          17.25 m    HABS CA-1909 data pages: outer columns 56 ft 9 in (+1 in), base 2 ft, capital 7 ft
- column foot (podium top)      5.7 m      capital top at 23 m (lidar returns 21-23 m at r 32-38 m) minus the 17.25 m column
+ column foot                  6.8 m      podium top 5.2 m (far photo, base wall against column) plus a 1.6 m pedestal
  rotunda vertex rings          see below  piers sit at 22.5 + 45k degrees: the far photo's heading 289 deg looks straight at
                                           the pier at 337.5 deg, and the footprint (DataSF 201006.0000986) has its arches
                                           facing the compass points; footprint reaches 28-36 m from the center
- arch opening                  12 m wide  by proportion on the far photo against the 17.25 m column (pier pair to pier pair)
+ arch opening                 10.5 m wide, crown 1.1 m under the entablature: the arch fills the bay between pier pairs
  attic panels                  4.2 m high HABS: frieze panels 14 ft x 31 ft (4.3 m x 9.4 m, here 13.2 m wide between pedestals)
  colonnade bay column          14.45 m    HABS: 47 ft 5 in; pier column 16.76 m: 55 ft
  colonnade plan                           centerlines read off the DataSF footprints 201006.0006360 (north) and 201006.0006456
