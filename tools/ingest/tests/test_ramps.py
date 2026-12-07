@@ -16,11 +16,14 @@ GARAGE = {"id": "g", "footprint": [(-10, 21), (10, 21), (10, 40), (-10, 40)]}  #
 def test_a_service_bridge_ending_at_a_building_is_a_ramp_and_others_are_kept():
     roads = [_road("ramp"), _road("far", pts=((100, 30, 0), (100, 30, 20))),
              _road("street", kind="residential"), _road("ground", level="ground"),
-             _road("next", kind="residential", level="ground", joins=((0, "ramp"), (1, "far")))]
+             _road("next", kind="residential", level="ground", joins=((0, 7), (1, 8))),
+             _road("other", kind="residential", level="ground", joins=((1, 8), (0, 9)))]
+    roads[0]["joins"] = [[1, 7]]
     kept, dropped = ramps.drop_garage_ramps(roads, [GARAGE])
     assert dropped == ["ramp"]
-    assert [r["id"] for r in kept] == ["far", "street", "ground", "next"]
-    assert kept[-1]["joins"] == [[1, "far"]], "nothing joins a road that is gone"
+    assert [r["id"] for r in kept] == ["far", "street", "ground", "next", "other"]
+    assert kept[3]["joins"] == [[1, 8]], "no join is left at a node only the ramp shared"
+    assert kept[4]["joins"] == [[1, 8], [0, 9]], "a join whose partner lies outside a cut place stays"
 
 
 def test_a_built_place_loses_its_ramps_without_a_rebuild(tmp_path):

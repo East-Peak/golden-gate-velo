@@ -192,18 +192,20 @@ def drop_not_buildings_from_place(root: Path) -> list:
 
 def drop_garage_ramps_from_place(root: Path) -> list:
     """Drop the garage ramps (ramps.garage_ramps, judged on every tile's roads and buildings) from a written place
-    without rebuilding it: each tile's roads.json that held one, or a join to one, is rewritten. Returns the ids."""
+    without rebuilding it: each tile's roads.json that held one, or a join only one held with another road, is
+    rewritten. Returns the ids dropped."""
     present = json.loads((root / "meta.json").read_text())["tiles"]["present"]
     folders = [root / "tiles" / f"{tx}_{tz}" for tx, tz in present]
     roads = {str(r["id"]): r for d in folders for r in json.loads((d / "roads.json").read_text())}
     buildings = [b for d in folders for b in decode_buildings(json.loads((d / "buildings.json").read_text()))]
-    gone = ramps.garage_ramps(list(roads.values()), buildings)
+    kept, gone = ramps.drop_garage_ramps(list(roads.values()), buildings)
+    after = {str(r["id"]): r for r in kept}
     for d in folders:
         held = json.loads((d / "roads.json").read_text())
-        kept, _ = ramps.drop_garage_ramps(held, [], gone)
-        if kept != held:
-            _dump(d / "roads.json", kept)
-    return [i for i in roads if i in gone]
+        fresh = [after[str(r["id"])] for r in held if str(r["id"]) in after]
+        if fresh != held:
+            _dump(d / "roads.json", fresh)
+    return gone
 
 
 def write_place(out: Path, scheme: TileScheme, heights: np.ndarray, cover: np.ndarray, roads: list,

@@ -24,13 +24,17 @@ def garage_ramps(roads: list, buildings: list) -> set:
 
 
 def drop_garage_ramps(roads: list, buildings: list, ids: set | None = None) -> tuple[list, list]:
-    """(the roads without the garage ramps and without joins to them, the ids dropped, in road order)."""
+    """(the roads without the garage ramps, and without a join at a ramp's node that no two kept roads still share;
+    the ids dropped, in road order). A join is [point index, OSM node id] shared by the roads that meet there."""
     gone = garage_ramps(roads, buildings) if ids is None else ids
-    kept = []
-    for r in roads:
-        if str(r["id"]) in gone:
-            continue
-        if any(str(j[1]) in gone for j in r.get("joins", [])):
-            r = dict(r, joins=[j for j in r["joins"] if str(j[1]) not in gone])
-        kept.append(r)
-    return kept, list(dict.fromkeys(str(r["id"]) for r in roads if str(r["id"]) in gone))
+    kept = [r for r in roads if str(r["id"]) not in gone]
+    ramp_nodes = {node for r in roads if str(r["id"]) in gone for _, node in r.get("joins", [])}
+    holders: dict = {}
+    for r in kept:
+        for _, node in r.get("joins", []):
+            holders.setdefault(node, set()).add(str(r["id"]))
+    out = []
+    for r in kept:
+        joins = [j for j in r.get("joins", []) if j[1] not in ramp_nodes or len(holders[j[1]]) >= 2]
+        out.append(r if joins == r.get("joins", []) else dict(r, joins=joins))
+    return out, list(dict.fromkeys(str(r["id"]) for r in roads if str(r["id"]) in gone))
