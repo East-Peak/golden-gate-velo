@@ -17,7 +17,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MANIFEST = os.path.expanduser("~/assets-src/landmarks/manifest.json")
 WAYS = ["plain", "modeled", "generated"]
 VIEWS = ["far", "near"]
-TILE_W, TILE_H, LABEL_H = 640, 400, 34
+TILE_W, TILE_H, LABEL_H = 640, 400, 46
 BG, EMPTY, BAD = (20, 20, 24), (44, 44, 52), (120, 20, 20)
 
 
@@ -58,13 +58,23 @@ def tile(label, image=None, fill=BG):
     if image is not None:
         im = fit(image, TILE_W, TILE_H)
         t.paste(im, ((TILE_W - im.width) // 2, (TILE_H - im.height) // 2))
-    ImageDraw.Draw(t).text((8, TILE_H + 10), label, fill=(255, 255, 255))
+    draw = ImageDraw.Draw(t)
+    for i in range(0, len(label), 95):  # long labels wrap
+        draw.text((8, TILE_H + 6 + 12 * (i // 95)), label[i:i + 95], fill=(255, 255, 255))
     return t
 
 
 def triangles_label(way, frame):
     n = frame["triangles"]
-    return f"{way}: {n:,} triangles" if n >= 0 else f"{way}: the map's own geometry"
+    if n < 0:
+        label = f"{way}: the map's own geometry"
+    else:
+        label = f"{way}: {n:,} triangles"
+    if frame.get("glb_bytes"):
+        label += f", {frame['glb_bytes'] / 1e6:.2f} MB"
+    if frame.get("beyond_building_draw"):
+        label += f"; {len(frame['beyond_building_draw'])} parts beyond the building draw distance, not drawn (named in capture.json)"
+    return label
 
 
 def landmark_tiles(lm, views, frames, manifest, errors):

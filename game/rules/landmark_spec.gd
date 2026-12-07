@@ -65,3 +65,10 @@ func way_path(way: String) -> String:
 func unanswered(way: String) -> String:
 	var p: Variant = _ways.get(way, "")
 	return str(p.unanswered) if p is Dictionary else ""
+
+
+## Names of the named points farther than limit_m from `from` (sorted), e.g. what a building draw distance leaves out.
+func points_beyond(from: Vector2, limit_m: float) -> Array:
+	var out: Array = points.keys().filter(func(k: String) -> bool: return points[k].distance_to(from) > limit_m)
+	out.sort()
+	return out

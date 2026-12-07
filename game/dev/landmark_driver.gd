@@ -2,13 +2,15 @@ class_name LandmarkDriver
 extends Node
 ## --landmarkshots=<dir> (windowed), with --place=sf and --landmarks=<way>: for each landmark and each of its
 ## views (far, near) it moves the bike to the view point, waits with a time limit until the tiles around are ready,
-## puts the camera on the view and saves <dir>/<id>/<view>_<way>.png. It writes <dir>/capture_<way>.json: per frame
+## puts the camera on the view (frame cut to the reference photo's aspect, field of view matching the photo's) and saves <dir>/<id>/<view>_<way>.png. It writes <dir>/capture_<way>.json: per frame
 ## the way asked and shown, the GLB's hash, the triangles drawn, the repo commit and the camera. A frame that could
 ## not be taken (tiles never ready) is recorded with an error and no file; scripts/landmark_sheet.py judges them.
 
 const WAIT_TILES_S := 90.0
 const SETTLE_FRAMES := 40
 const VIEWS := ["far", "near"]
+const SHEET_EXAGGERATION := 1.0  # photos show true proportions: the hill slider would stretch the bridge's towers 20 percent
+const HEIGHT_HAZE := 0.0  # the marine haze lying below fog_height_m would veil every frame taken at the lagoon: a likeness sheet takes it away
 
 var _ride: Node
 var _dir: String
@@ -22,6 +24,10 @@ func configured(ride: Node, dir: String) -> LandmarkDriver:
 	_ride.hud.visible = false
 	_ride.bike.visible = false
 	_ride.bike.enabled = false
+	_ride.tuning.fog_height_density = HEIGHT_HAZE
+	_ride.tuning.terrain_exaggeration = SHEET_EXAGGERATION
+	_ride.tuning.sun_elevation_deg = Tuning.LANDMARK_SUN_ELEVATION_DEG
+	_ride.tuning.emit_changed()
 	_run.call_deferred()
 	return self
 
@@ -35,7 +41,7 @@ func _run() -> void:
 		DirAccess.make_dir_recursive_absolute(_dir.path_join(spec.id))
 		for kind in VIEWS:
 			frames.append(await _frame(spec, kind, views[spec.id][kind]))
-	var doc := {"way": _way, "commit": _commit(), "frames": frames}
+	var doc := {"way": _way, "commit": _commit(), "height_haze": HEIGHT_HAZE, "exaggeration": SHEET_EXAGGERATION, "building_draw_m": BuildingBatch.VISIBLE_M, "frames": frames}
 	FileAccess.open(_dir.path_join("capture_%s.json" % _way), FileAccess.WRITE).store_string(JSON.stringify(doc, "\t"))
 	print("LANDMARKS captured %d frames, way %s" % [frames.size(), _way])
 	get_tree().quit()
@@ -51,19 +57,26 @@ func _frame(spec: LandmarkSpec, kind: String, view: LandmarkView) -> Dictionary:
 	var cam: ChaseCamera = _ride.camera
 	var xf := view.camera_transform(ground, e)
 	cam.fixed_view = xf
-	cam.fov = view.vfov_deg(float(get_viewport().get_visible_rect().size.aspect()))
+	cam.fov = view.vfov_deg()
+	_ride.tuning.sun_azimuth_deg = view.sun_azimuth_deg()
+	_ride.tuning.emit_changed()
 	for i in SETTLE_FRAMES:
 		await get_tree().process_frame
 	var out := {"id": spec.id, "view": kind, "asked": report.asked, "shown": report.shown, "fallback": report.fallback,
 		"unanswered": report.unanswered, "tiles_ready": ready, "camera": {"x": xf.origin.x, "y": xf.origin.y, "z": xf.origin.z,
 		"heading_deg": view.heading_deg, "pitch_deg": view.pitch_deg, "hfov_deg": view.hfov_deg},
-		"glb": "", "glb_sha256": "", "triangles": _triangles(world.landmarks.node_of(spec.id), report.shown)}
+		"glb": "", "glb_sha256": "", "glb_bytes": 0, "beyond_building_draw": [], "triangles": _triangles(world.landmarks.node_of(spec.id), report.shown)}
 	if report.shown != "plain":
 		out.glb = spec.way_path(report.shown)
 		out.glb_sha256 = FileAccess.get_sha256(out.glb)
+		out.glb_bytes = FileAccess.get_file_as_bytes(out.glb).size()
+	elif spec.plain_path == "":  # the tiles draw it, and buildings are not drawn past BuildingBatch.VISIBLE_M
+		out.beyond_building_draw = spec.points_beyond(view.at, BuildingBatch.VISIBLE_M)
 	var file := _dir.path_join(spec.id).path_join("%s_%s.png" % [kind, _way])
 	if ready:
-		get_viewport().get_texture().get_image().save_png(file)
+		var shot := get_viewport().get_texture().get_image()
+		var width := view.crop_width(shot.get_width(), shot.get_height())
+		shot.get_region(Rect2i((shot.get_width() - width) / 2, 0, width, shot.get_height())).save_png(file)
 		out.file = file
 	else:
 		out.error = "tiles not ready within %.0f s" % WAIT_TILES_S

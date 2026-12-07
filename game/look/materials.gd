@@ -71,7 +71,7 @@ static func vertex_color_material(exag_mode: int = EXAG_NONE, outlined: bool = f
 static func landmark_material(albedo: Color, texture: Texture2D) -> Material:
 	var m := ShaderMaterial.new()
 	m.shader = shader("toon")
-	m.set_shader_parameter("albedo", albedo)
+	m.set_shader_parameter("albedo", albedo.srgb_to_linear())  # the Compatibility renderer does not convert a source_color uniform
 	m.set_shader_parameter("vertex_color_linear", true)
 	m.set_shader_parameter("use_albedo_tex", texture != null)
 	if texture != null:

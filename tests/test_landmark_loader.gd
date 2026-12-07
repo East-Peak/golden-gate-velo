@@ -9,10 +9,12 @@ func _mesh(root: Node, name: String) -> MeshInstance3D:
 	return root.find_child(name, true, false)
 
 
-## The color the cel shader shows at vertex 0: albedo (linear) times the vertex color as the shader reads it.
+## The linear color the cel shader shows at vertex 0: albedo times the vertex color as the shader reads it. The
+## albedo uniform reaches the shader as it was set (the Compatibility renderer does not convert it), so it must
+## already be linear.
 func _shown(mi: MeshInstance3D) -> Color:
 	var mat := mi.get_surface_override_material(0) as ShaderMaterial
-	var albedo := (mat.get_shader_parameter("albedo") as Color).srgb_to_linear()
+	var albedo := mat.get_shader_parameter("albedo") as Color
 	var cols: Variant = mi.mesh.surface_get_arrays(0)[Mesh.ARRAY_COLOR]
 	var v := Color.WHITE
 	if cols != null:
@@ -73,3 +75,17 @@ func test_an_untextured_model_uses_no_texture() -> void:
 
 func test_a_missing_file_is_null() -> void:
 	assert_null(LandmarkModel.load_node(FIX + "nope.glb"))
+
+
+## What the building shader shows for an sRGB color: its linear value (vertex color through to_linear).
+func _building(c: Color) -> Color:
+	var l := c.srgb_to_linear()
+	return Color(l.r, l.g, l.b)
+
+
+func test_material_and_vertex_color_of_one_color_show_as_a_building_does() -> void:
+	var root := LandmarkModel.load_node(FIX + "same_color.glb")
+	add_child_autofree(root)
+	var want := _building(Color(0.753, 0.212, 0.173))
+	assert_true(_close(_shown(_mesh(root, "by_material")), want), "by material: %s, a building shows %s" % [_shown(_mesh(root, "by_material")), want])
+	assert_true(_close(_shown(_mesh(root, "by_vertex")), want), "by vertex")

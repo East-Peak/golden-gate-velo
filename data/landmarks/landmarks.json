@@ -132,7 +132,7 @@
    },
    "ways": {
     "modeled": "game/landmarks/golden_gate_bridge/modeled.glb",
-    "generated": "game/landmarks/golden_gate_bridge/generated.glb"
+    "generated": {"unanswered": "Waiting for the owner's yes to rent a GPU machine; the model that passed the license check is Direct3D-S2 (MIT)."}
    },
    "hides": {
     "buildings": [
@@ -192,7 +192,7 @@
    },
    "ways": {
     "modeled": "game/landmarks/palace_of_fine_arts/modeled.glb",
-    "generated": "game/landmarks/palace_of_fine_arts/generated.glb"
+    "generated": {"unanswered": "Waiting for the owner's yes to rent a GPU machine; the model that passed the license check is Direct3D-S2 (MIT)."}
    },
    "hides": {
     "buildings": [
@@ -252,7 +252,7 @@
    },
    "ways": {
     "modeled": "game/landmarks/sutro_tower/modeled.glb",
-    "generated": "game/landmarks/sutro_tower/generated.glb"
+    "generated": {"unanswered": "Waiting for the owner's yes to rent a GPU machine; the model that passed the license check is Direct3D-S2 (MIT)."}
    },
    "hides": {
     "buildings": [],

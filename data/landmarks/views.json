@@ -1,24 +1,27 @@
 {
- "note": "Camera lat/lon, eye height above the ground (m), compass heading clockwise from north, pitch up, horizontal field of view; photo = the reference photo's file name in ~/assets-src/landmarks/manifest.json. Starting values from that manifest, tuned by eye against the photos.",
+ "note": "Camera lat/lon, eye height above the ground (eye_m) or true height over the datum (eye_true_m), compass heading clockwise from north, pitch up, horizontal field of view across the photo's width, aspect = the photo's width over height (the game frame is cut to it); photo = the reference photo's file name in ~/assets-src/landmarks/manifest.json. From the modelers' perspective fits and the manifest, tuned by eye.",
  "landmarks": {
   "golden_gate_bridge": {
    "far": {
     "lat": 37.803888,
     "lon": -122.460538,
     "eye_m": 1.7,
-    "heading_deg": 305,
+    "heading_deg": 313,
     "pitch_deg": 1.5,
     "hfov_deg": 35,
+    "aspect": 1.5,
     "photo": "Crissy_Field_2878780120_.jpg"
    },
    "near": {
-    "lat": 37.809333,
-    "lon": -122.475667,
+    "lat": 37.8119709,
+    "lon": -122.4747033,
     "eye_m": 1.7,
-    "heading_deg": 335,
-    "pitch_deg": 7,
+    "heading_deg": 300,
+    "pitch_deg": 21,
     "hfov_deg": 39.6,
-    "photo": "Golden_Gate_Bridge_4130570020_.jpg"
+    "aspect": 1.5,
+    "photo": "Golden_Gate_Bridge_4130570020_.jpg",
+    "eye_true_m": 10.0
    }
   },
   "palace_of_fine_arts": {
@@ -29,6 +32,7 @@
     "heading_deg": 289,
     "pitch_deg": 3,
     "hfov_deg": 65.5,
+    "aspect": 1.5,
     "photo": "Palace_of_Fine_Arts_San_Francisco_California.jpg"
    },
    "near": {
@@ -36,8 +40,9 @@
     "lon": -122.447058,
     "eye_m": 1.7,
     "heading_deg": 237.2,
-    "pitch_deg": 6,
-    "hfov_deg": 38,
+    "pitch_deg": 8.5,
+    "hfov_deg": 35.5,
+    "aspect": 1.3335,
     "photo": "Palace_of_Fine_Arts_on_a_Sunny_Day.jpg"
    }
   },
@@ -46,19 +51,22 @@
     "lat": 37.745082,
     "lon": -122.4593,
     "eye_m": 1.7,
-    "heading_deg": 40,
+    "heading_deg": 38.7,
     "pitch_deg": 6.5,
-    "hfov_deg": 39.4,
+    "hfov_deg": 33.6,
+    "aspect": 1.3366,
     "photo": "Sutro_Tower_and_Laguna_Honda_Hospital_August_2020.jpg"
    },
    "near": {
-    "lat": 37.754667,
-    "lon": -122.446334,
+    "lat": 37.7546643,
+    "lon": -122.4464872,
     "eye_m": 1.7,
-    "heading_deg": 276,
-    "pitch_deg": 12,
-    "hfov_deg": 46,
-    "photo": "Sutro_Tower_outside_gated_entrance_San_Francisco_4842509310_.jpg"
+    "heading_deg": 273.9,
+    "pitch_deg": 15,
+    "hfov_deg": 18.5,
+    "aspect": 0.6655,
+    "photo": "Sutro_Tower_outside_gated_entrance_San_Francisco_4842509310_.jpg",
+    "eye_true_m": 262.1
    }
   }
  }

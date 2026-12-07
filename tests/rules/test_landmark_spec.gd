@@ -49,3 +49,10 @@ func test_a_way_is_a_glb_path_or_unanswered() -> void:
 	assert_eq(s.way_path("generated"), "")
 	assert_eq(s.unanswered("generated"), "no license")
 	assert_eq(s.unanswered("modeled"), "")
+
+
+func test_points_beyond_a_distance_are_named() -> void:
+	var s := LandmarkSpec.from_dict({"id": "x", "name": "X", "anchor": {"x": 0, "z": 0}, "base": "datum", "base_y": 0,
+		"points": {"near": {"x": 100, "z": 0}, "far": {"x": 3000, "z": 0}}, "ways": {}, "hides": {}})
+	assert_eq(s.points_beyond(Vector2.ZERO, 1500.0), ["far"])
+	assert_eq(s.points_beyond(Vector2(3000, 0), 1500.0), ["near"])

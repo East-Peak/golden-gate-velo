@@ -24,6 +24,7 @@ SF = ROOT / "data" / "sf"
 OVERPASS = "https://overpass-api.de/api/interpreter"
 FOOTPRINTS = "https://data.sf.gov/resource/ynuv-fyni.json"
 UA = "golden-gate-velo-landmarks/1"
+GENERATED_WAITING = {"unanswered": "Waiting for the owner's yes to rent a GPU machine; the model that passed the license check is Direct3D-S2 (MIT)."}
 RETRIES = 4
 RETRY_PAUSE_S = 10
 
@@ -132,7 +133,7 @@ def bridge(fr: Frame) -> dict:
         "id": "golden_gate_bridge", "name": "Golden Gate Bridge",
         "anchor": {**{k: anchor[k] for k in ("lat", "lon", "x", "z")}, "what": "center of the south (San Francisco) tower at water level"},
         "base": "datum", "base_y": 0.0, "points": points,
-        "ways": {"modeled": "game/landmarks/golden_gate_bridge/modeled.glb", "generated": "game/landmarks/golden_gate_bridge/generated.glb"},
+        "ways": {"modeled": "game/landmarks/golden_gate_bridge/modeled.glb", "generated": GENERATED_WAITING},
         "hides": {"buildings": sorted(building_rows([f"osm_{e['id']}" for e in els], strict=False)), "ways": BRIDGE_SLAB_WAYS},
         "sources": ["OpenStreetMap via Overpass (ODbL): tower, pylon and anchorage footprints (also the buildings the map draws from them); way ids"],
     }
@@ -154,7 +155,7 @@ def palace(fr: Frame) -> dict:
         "id": "palace_of_fine_arts", "name": "Palace of Fine Arts",
         "anchor": {**{k: a[k] for k in ("lat", "lon", "x", "z")}, "what": "center of the rotunda floor"},
         "base": "terrain", "base_y": round(y, 2), "points": points,
-        "ways": {"modeled": "game/landmarks/palace_of_fine_arts/modeled.glb", "generated": "game/landmarks/palace_of_fine_arts/generated.glb"},
+        "ways": {"modeled": "game/landmarks/palace_of_fine_arts/modeled.glb", "generated": GENERATED_WAITING},
         "hides": {"buildings": PALACE_HIDES, "ways": []},
         "sources": ["DataSF building footprints (PDDL) as built into data/sf: ids", "USGS 3DEP terrain via data/sf: base_y"],
     }
@@ -176,7 +177,7 @@ def sutro(fr: Frame) -> dict:
         "id": "sutro_tower", "name": "Sutro Tower",
         "anchor": {**{k: a[k] for k in ("lat", "lon", "x", "z")}, "what": "centroid of the three leg feet"},
         "base": "terrain", "base_y": round(terrain_at(cx, cz), 2), "points": points,
-        "ways": {"modeled": "game/landmarks/sutro_tower/modeled.glb", "generated": "game/landmarks/sutro_tower/generated.glb"},
+        "ways": {"modeled": "game/landmarks/sutro_tower/modeled.glb", "generated": GENERATED_WAITING},
         "hides": {"buildings": [], "ways": []},
         "plain": "data/landmarks/plain/sutro_tower.json",
         "sources": ["DataSF building footprints (PDDL): the leg triangle", "USGS 3DEP terrain via data/sf: base_y"],
