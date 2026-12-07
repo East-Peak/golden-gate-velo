@@ -14,6 +14,8 @@ const CROSS_DY_M := 3.0
 const CORNER_M := 5.0
 const LOOK_DOWN := -0.3
 const END_CLEAR_M := 5.0  # a place this near the end is not reached before the ride stops
+const ALONG_MIN_M := 400.0  # a bridge or tunnel at least this long is also shown along its length
+const ALONG_EVERY_M := 150.0
 
 
 static func marks(c: Dictionary, back: bool, pts: PackedVector3Array, roads: Dictionary, grid: TileGrid) -> Array:
@@ -24,14 +26,20 @@ static func marks(c: Dictionary, back: bool, pts: PackedVector3Array, roads: Dic
 	var places: Array[float] = []  # meters of what the case is about, for the outside view
 	var ids: Array = c.road_ids
 	var was := ""
+	var since := 0.0
 	for i in pts.size():
 		var on := _structure_under(pts[i], ids, roads)
 		if on != was:
+			if was != "":
+				out.append_array(along_marks(since, cum[i]))
+			since = cum[i]
 			var name := ("into_" + on) if on != "" else ("out_of_" + was)
 			for d in AROUND_END_M:
 				out.append([cum[i] + d, "%s_%+03dm" % [name, int(d)], "saddle", -0.06])
 			places.append(cum[i])
 			was = on
+	if was != "":
+		out.append_array(along_marks(since, cum[-1]))
 	for x in _crossings(pts, cum, ids, roads):
 		places.append(x[0])
 		for d in AROUND_M:
@@ -64,6 +72,19 @@ static func marks(c: Dictionary, back: bool, pts: PackedVector3Array, roads: Dic
 	var middle: float = out[out.size() / 2][0] if not out.is_empty() else cum[-1] * 0.5
 	out.append([places[0] if not places.is_empty() else middle, "outside", "outside", 0.0])
 	out.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+	return out
+
+
+## Marks along a bridge or tunnel ridden from `from_m` to `to_m` (meters along the way): one every ALONG_EVERY_M past
+## its start when it is long, so a deck is seen far from its ends.
+static func along_marks(from_m: float, to_m: float) -> Array:
+	var out: Array = []
+	if to_m - from_m < ALONG_MIN_M:
+		return out
+	var d := ALONG_EVERY_M
+	while from_m + d < to_m - END_CLEAR_M:
+		out.append([from_m + d, "along_%dm" % int(d), "saddle", -0.06])
+		d += ALONG_EVERY_M
 	return out
 
 

@@ -43,9 +43,7 @@ const OUTSIDE_BACK_M := 30.0  # the outside view stands this far back along the 
 const OUTSIDE_UP_M := 6.0  # and this high over the way
 ## Faults in the data (not the game) a case is known to meet, each with the limit it is allowed and why.
 ## Every run prints them; remove an entry once the data is fixed.
-const DATA_FAULTS := {
-	"golden_gate_approach": {"max_step_m": 0.3, "why": "the bridge deck 1267474226 is anchored at node 3718987409 (-916.6, -962.0) at 54.24 m, where the terrain falls away under the abutment: the approach 48037441 drops 1.65 m in its last 4.4 m (37 percent) into the anchor and the deck climbs 18 percent out of it, so the rider steps about 0.2 m in one tick onto the deck at 32 km/h (lidar ground 13 m back is 56.0 m)"},
-}
+const DATA_FAULTS := {}
 const SETTLE_FRAMES := 2
 
 var _ride: Node
