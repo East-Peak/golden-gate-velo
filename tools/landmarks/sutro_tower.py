@@ -64,8 +64,10 @@ import export_glb  # noqa: E402
 ROOT = HERE.parents[1]
 HEIGHT = 297.8
 WHITE = (0.92, 0.91, 0.88)
-ORANGE = (0.80, 0.30, 0.16)
-BROWN = (0.66, 0.38, 0.32)
+ORANGE = (0.70, 0.33, 0.24)  # weathered red-orange (photos)
+PINKRED = (0.74, 0.45, 0.40)  # the pinker faces of the lower legs
+COPPER = (0.68, 0.42, 0.33)  # platform undersides
+BROWN = (0.72, 0.47, 0.42)
 GREY = (0.78, 0.79, 0.80)
 STEEL = (0.45, 0.47, 0.50)
 
@@ -75,7 +77,7 @@ WAIST_Z, WAIST_R, BASE_R = 168.0, 10.0, 25.1
 CROWN = (229.0, 233.0)
 WHITE_TRUSS = (196.0, 199.0)
 CROWN_R = 16.0
-ARMS = (28.0, 36.0, 32.0)  # crown arm reach by leg (W, NE, SE)
+ARMS = (27.0, 34.0, 31.0)  # crown arm reach by leg (W, NE, SE)
 BAY = 6.0  # leg lattice bay height
 
 
@@ -182,7 +184,7 @@ BAND_BREAKS = [0, 26, 58, 84, 112, 128, 150, 168, 182, 204, 220, 240]  # long be
 def band_color(k: int, z: float) -> tuple:
     """White / aviation orange bands, each leg in its own phase (the photo's legs are staggered)."""
     index = sum(1 for b in BAND_BREAKS if b <= z + (0, 14, 38)[k])
-    return WHITE if index % 2 == 0 else ORANGE
+    return WHITE if index % 2 == 0 else (PINKRED if z < 90 else ORANGE)
 
 
 def build_legs(angles, lattice: Part, cores: Part) -> None:
@@ -220,20 +222,36 @@ def ring(angles, zmid: float, extra: float) -> list[Vector]:
     return [polar(a, leg_radius(zmid) + extra, 0) for a in angles]
 
 
+def solid_ring(part: Part, angles, z0: float, z1: float, extra: float, color: tuple, pan_color: tuple) -> None:
+    """A solid triangular ring platform: a deck with a clear lip and a rail line, a skirt wall, and a shallow wide pan
+    under it (rim, then a flatter middle ring, then a gentle sag at the center) instead of a cone."""
+    outer = [Vector((p.x, p.y, 0)) for p in ring(angles, (z0 + z1) / 2, extra)]
+    inner = [p * ((outer[0].length - 8.0) / outer[0].length) for p in outer]  # ring 4 m wide
+    lip = [p * 1.035 for p in outer]
+    pan_mid = [p * 0.5 + Vector((0, 0, z0 - 0.7)) for p in outer]
+    for i in range(3):
+        j = (i + 1) % 3
+        top = [Vector((p.x, p.y, z1 - 0.5)) for p in (outer[i], outer[j], inner[j], inner[i])]
+        bottom = [Vector((outer[i].x, outer[i].y, z0 + 1.0)), Vector((outer[j].x, outer[j].y, z0 + 1.0)),
+                  Vector((inner[j].x, inner[j].y, z0 + 1.0)), Vector((inner[i].x, inner[i].y, z0 + 1.0))]
+        part.hexa(top, bottom, color)
+        # the deck lip: a thin plate overhanging the wall
+        part.hexa([Vector((p.x, p.y, z1)) for p in (lip[i], lip[j], inner[j], inner[i])],
+                  [Vector((p.x, p.y, z1 - 0.5)) for p in (lip[i], lip[j], inner[j], inner[i])], color)
+        o_i, o_j = Vector((outer[i].x, outer[i].y, z0 + 1.0)), Vector((outer[j].x, outer[j].y, z0 + 1.0))
+        part.face([o_i, o_j, pan_mid[j], pan_mid[i]], pan_color)
+        part.face([pan_mid[i], pan_mid[j], Vector((0, 0, z0 - 1.5))], pan_color)
+        a, b = lip[i], lip[j]
+        part.member(Vector((a.x, a.y, z1 + 0.8)), Vector((b.x, b.y, z1 + 0.8)), 0.12, STEEL, 0.12)  # rail line
+        for t in range(0, 11):
+            q = a.lerp(b, t / 10)
+            part.member(Vector((q.x, q.y, z1)), Vector((q.x, q.y, z1 + 0.8)), 0.1, STEEL, 0.1)  # posts
+
+
 def build_platforms(angles, solid: Part) -> None:
-    """Three solid triangular ring platforms (skirt wall, deck, soffit sloping down toward the center)."""
+    """Three solid triangular ring platforms."""
     for z0, z1 in PLATFORMS:
-        outer = [Vector((p.x, p.y, 0)) for p in ring(angles, (z0 + z1) / 2, 2.6)]
-        inner = [p * ((outer[0].length - 8.0) / outer[0].length) for p in outer]  # ring 4 m wide
-        for i in range(3):
-            j = (i + 1) % 3
-            top = [Vector((p.x, p.y, z1)) for p in (outer[i], outer[j], inner[j], inner[i])]
-            bottom = [Vector((outer[i].x, outer[i].y, z0 + 1.0)), Vector((outer[j].x, outer[j].y, z0 + 1.0)),
-                      Vector((inner[j].x, inner[j].y, z0 - 1.4)), Vector((inner[i].x, inner[i].y, z0 - 1.4))]
-            solid.hexa(top, bottom, BROWN)
-            solid.face([Vector((outer[j].x, outer[j].y, z0 + 1.0)), Vector((outer[i].x, outer[i].y, z0 + 1.0)), Vector((0, 0, z0 - 4.0))], ORANGE)
-            solid.member(Vector((outer[i].x, outer[i].y, z1 + 0.3)), Vector((outer[j].x, outer[j].y, z1 + 0.3)),
-                         0.12, STEEL, 0.12)  # hand rail line
+        solid_ring(solid, angles, z0, z1, 2.6, BROWN, COPPER)
 
 
 def build_dishes(angles, dishes: Part) -> None:
@@ -248,7 +266,7 @@ def build_dishes(angles, dishes: Part) -> None:
                 dishes.member(Vector((p.x, p.y, z1 + 1.6)), Vector((p.x, p.y, z1 + 1.6)) + out * 0.5, 2.2, GREY, 2.2, caps=True)
 
 
-def build_trusses(angles, white: Part, crown: Part, arms: Part) -> None:
+def build_white_truss(angles, white: Part) -> None:
     z0, z1 = WHITE_TRUSS
     corners = ring(angles, (z0 + z1) / 2, 2.0)
     for i in range(3):
@@ -257,22 +275,23 @@ def build_trusses(angles, white: Part, crown: Part, arms: Part) -> None:
     mid = Vector((0, 0, (z0 + z1) / 2))
     for c in corners:  # the Y: a spoke from the middle out to each leg, as the near photo shows
         white.truss(mid, Vector((c.x, c.y, mid.z)), z1 - z0 + 1.5, 1.4, WHITE, 0.25, 2.2)
-    # the orange crossing trusses between the legs under the crown: leg at 200 up to the next leg at 229
-    zl, zu = WHITE_TRUSS[1] + 2.0, CROWN[0]
-    for i in range(3):
-        j = (i + 1) % 3
-        for a, b in ((i, j), (j, i)):
-            crown.truss(polar(angles[a], leg_radius(zl), zl), polar(angles[b], leg_radius(zu), zu), 1.5, 1.5, ORANGE, 0.3, 2.6)
-    # the crown platform: a ring on the legs and an arm running out along each leg
+
+
+def build_crown(angles, crown: Part, arms: Part) -> None:
+    """The crown: a solid deck ring on the legs (pink-brown like the platforms) and a short solid arm out along each leg,
+    tips lifted a little; only the thin rail line and posts are lattice-like trim."""
     zc = (CROWN[0] + CROWN[1]) / 2
-    corners = ring(angles, zc, 1.0)
-    for i in range(3):
-        a, b = corners[i], corners[(i + 1) % 3]
-        crown.truss(Vector((a.x, a.y, zc)), Vector((b.x, b.y, zc)), CROWN[1] - CROWN[0], 3.0, BROWN, 0.4, 2.6)
+    solid_ring(crown, angles, CROWN[0], CROWN[1], 3.0, BROWN, COPPER)
     for k, ang in enumerate(angles):
-        root = polar(ang, leg_radius(zc) + 1.0, zc)
-        tip = polar(ang, ARMS[k], zc + 6.0)
-        arms.truss(root, tip, 4.0, 2.4, BROWN, 0.4, 2.6)
+        root_r, tip_r = leg_radius(zc) + 0.5, ARMS[k]
+        side = Vector((-math.sin(ang), math.cos(ang), 0))
+        def pt(r, w, z):
+            return polar(ang, r, z) + side * w
+        top = [pt(root_r, -2.6, CROWN[1] - 0.5), pt(root_r, 2.6, CROWN[1] - 0.5), pt(tip_r, 1.5, CROWN[1] + 2.0), pt(tip_r, -1.5, CROWN[1] + 2.0)]
+        bottom = [pt(root_r, -2.6, CROWN[0] + 1.0), pt(root_r, 2.6, CROWN[0] + 1.0), pt(tip_r, 1.5, CROWN[0] + 3.2), pt(tip_r, -1.5, CROWN[0] + 3.2)]
+        arms.hexa(top, bottom, BROWN)
+        for w in (-1.5, 1.5):  # rail line along each arm edge
+            arms.member(pt(root_r, w * 1.7, CROWN[1] + 0.6), pt(tip_r, w, CROWN[1] + 3.0), 0.12, STEEL, 0.12)
 
 
 def mast_color(k: int, z: float) -> tuple:
@@ -319,18 +338,19 @@ def build_wires(angles, tops, wires: Part) -> None:
     tips = [polar(a, ARMS[k], CROWN[0] + 6.5) for k, a in enumerate(angles)]
     for k, top in enumerate(tops):
         for tip in (tips[k], tips[(k + 1) % 3], tips[(k + 2) % 3]):
-            wires.member(Vector((top.x, top.y, 286.0)), tip, 0.2, STEEL, sides=3)
+            wires.member(Vector((top.x, top.y, 286.0)), tip, 0.1, STEEL, sides=3)
 
 
 def build_bracing(angles, rods: Part) -> None:
     """Long X rods leg to leg on each face, in the bays between platforms."""
     bays = [(Z_BASE + 4.5, PLATFORMS[0][0]), (PLATFORMS[0][1], PLATFORMS[1][0]),
-            (PLATFORMS[1][1], PLATFORMS[2][0]), (PLATFORMS[2][1], WHITE_TRUSS[0])]
+            (PLATFORMS[1][1], PLATFORMS[2][0]), (PLATFORMS[2][1], WHITE_TRUSS[0]),
+            (WHITE_TRUSS[1], CROWN[0])]
     for z0, z1 in bays:
         for i in range(3):
             j = (i + 1) % 3
             for a, b in ((i, j), (j, i)):
-                rods.member(polar(angles[a], leg_radius(z0), z0), polar(angles[b], leg_radius(z1), z1), 0.5, WHITE)
+                rods.member(polar(angles[a], leg_radius(z0), z0), polar(angles[b], leg_radius(z1), z1), 0.34, WHITE)
 
 
 def extent_report(objs: dict) -> dict:
@@ -367,7 +387,8 @@ def main(argv: list[str]) -> None:
     p = {n: Part(n) for n in names}
     build_legs(angles, p["sutro_legs"], p["sutro_leg_cores"])
     build_platforms(angles, p["sutro_platforms"])
-    build_trusses(angles, p["sutro_white_truss"], p["sutro_trusses"], p["sutro_crown_arms"])
+    build_white_truss(angles, p["sutro_white_truss"])
+    build_crown(angles, p["sutro_trusses"], p["sutro_crown_arms"])
     build_bracing(angles, p["sutro_bracing"])
     build_dishes(angles, p["sutro_dishes"])
     tops = build_masts(angles, p["sutro_masts"], p["sutro_mast_cores"], p["sutro_mast_whips"], p["sutro_wires"])
