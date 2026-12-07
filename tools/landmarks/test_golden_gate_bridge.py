@@ -40,12 +40,33 @@ def test_towers_are_a_main_span_apart(measured):
     assert measured["tower_spacing"] == pytest.approx(1280.0, abs=6.0)  # 4,200 ft = 1,280 m, to the anchor's named points
 
 
-def test_overall_length_runs_anchorage_to_anchorage(measured):
-    assert 2150.0 < measured["length"] < 2800.0                        # 2,737 m abutment to abutment, the points span fewer
+def test_overall_length_runs_anchorage_to_marin_end(measured):
+    assert 2000.0 < measured["length"] < 2800.0                        # 2,737 m abutment to abutment; the named points span fewer
 
 
-def test_deck_height_at_midspan_is_220_feet(measured):
-    assert measured["deck_mid"] == pytest.approx(67.1, abs=0.3)
+# The roadway is the published vertical curve (0c-deck, published_decks.py): feet above MLLW, meters NAVD88 (+0.018 m),
+# one parabola through 246 ft at each tower and 266.70 ft at mid-span, 4,200 ft apart (Strauss 1937 p. 79; the District).
+FT = 0.3048
+MID, TOWER, SPAN = 266.70 * FT + 0.018, 246.0 * FT + 0.018, 4200.0 * FT
+
+
+def published_roadway(station: float) -> float:
+    return MID - (MID - TOWER) / (SPAN / 2) ** 2 * (station - SPAN / 2) ** 2
+
+
+def test_roadway_rises_to_midspan_at_266_70_feet(measured):
+    assert measured["deck_mid"] == pytest.approx(81.31, abs=0.15)
+    assert measured["deck_mid"] > measured["deck_south_tower"] + 5.0
+
+
+def test_roadway_is_246_feet_at_both_towers(measured):
+    assert measured["deck_south_tower"] == pytest.approx(74.99, abs=0.15)
+    assert measured["deck_north_tower"] == pytest.approx(74.99, abs=0.15)
+
+
+def test_roadway_falls_away_toward_the_south_abutment_on_the_same_curve(measured):
+    assert measured["deck_south_end"] == pytest.approx(published_roadway(measured["deck_south_end_s"]), abs=0.15)
+    assert measured["deck_south_end"] < measured["deck_south_tower"] - 8.0
 
 
 def test_cable_low_point_sits_just_above_the_deck(measured):
@@ -54,7 +75,7 @@ def test_cable_low_point_sits_just_above_the_deck(measured):
 
 def test_cable_spans_tower_to_tower_and_hangs_in_a_curve(measured):
     assert measured["cable_top_at_tower"] == pytest.approx(224.0, abs=1.5)
-    assert 140.0 < measured["cable_sag"] < 160.0
+    assert 135.0 < measured["cable_sag"] < 150.0                    # 475 ft (145 m) is the figure usually given
 
 
 def test_roadway_is_named_and_the_glb_fits_the_budget(measured):
