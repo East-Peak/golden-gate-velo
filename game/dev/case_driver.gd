@@ -39,6 +39,8 @@ const MAX_STEP_M := 0.2
 const MAX_OFF_SURFACE_M := 0.25
 const MAX_OFF_PATH_M := 6.0
 const EYE_AHEAD_M := 1.4
+const OUTSIDE_BACK_M := 30.0  # the outside view stands this far back along the way from the place it shows
+const OUTSIDE_UP_M := 6.0  # and this high over the way
 ## Faults in the data (not the game) a case is known to meet, each with the limit it is allowed and why.
 ## Every run prints them; remove an entry once the data is fixed.
 const DATA_FAULTS := {
@@ -383,9 +385,14 @@ func _shoot() -> void:
 	var mark: Array = _marks[0]
 	var eye := bike.global_position + Vector3(0.0, 1.55, 0.0) + Vector3(fwd.x, 0.0, fwd.y) * EYE_AHEAD_M
 	if mark.size() > 2 and mark[2] == "outside":
-		var side := Vector2(-fwd.y, fwd.x)
-		eye = bike.global_position + Vector3(side.x * 25.0 - fwd.x * 35.0, 30.0, side.y * 25.0 - fwd.y * 35.0)
-		cam.fixed_view = Transform3D(Basis(), eye).looking_at(bike.global_position + Vector3(fwd.x, 0.0, fwd.y) * 15.0, Vector3.UP)
+		# above the way OUTSIDE_BACK_M behind the place, looking at it along the street (clear of buildings)
+		var world: WorldBuilder = _ride.world
+		var at := _path.point_at(float(mark[0]))
+		var from := _path.point_at(maxf(float(mark[0]) - OUTSIDE_BACK_M, 0.0))
+		if Vector2(at.x - from.x, at.z - from.z).length() < 1.0:
+			from -= Vector3(fwd.x, 0.0, fwd.y) * OUTSIDE_BACK_M
+		eye = Vector3(from.x, world.visual_y(from.y + OUTSIDE_UP_M), from.z)
+		cam.fixed_view = Transform3D(Basis(), eye).looking_at(Vector3(at.x, world.visual_y(at.y + 1.0), at.z), Vector3.UP)
 	else:
 		var tilt: float = mark[3] if mark.size() > 3 else -0.06
 		cam.fixed_view = Transform3D(Basis(), eye).looking_at(eye + Vector3(fwd.x, tilt, fwd.y) * 30.0, Vector3.UP)

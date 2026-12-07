@@ -4,7 +4,8 @@ extends RefCounted
 ## of a bridge or tunnel it rides (onto the deck, into and out of a bore), where it passes over or
 ## under another structure (Bush over the Stockton bore, Division under the freeway), at the top of a
 ## climb looking down, around the nearest four-tile corner and, with nothing else to show, at its
-## seams; plus one outside view. Each mark is [meters, name, kind ("saddle" or "outside"), tilt].
+## seams; plus one outside view of the first of those places (a mouth, a crossing, a corner, the
+## top), else of the middle. Each mark is [meters, name, kind ("saddle" or "outside"), tilt].
 
 const AROUND_END_M: Array[float] = [-20.0, -8.0, 5.0, 20.0]
 const AROUND_M: Array[float] = [-12.0, 0.0, 12.0]
@@ -19,6 +20,7 @@ static func marks(c: Dictionary, back: bool, pts: PackedVector3Array, roads: Dic
 	for i in range(1, pts.size()):
 		cum.append(cum[-1] + Vector2(pts[i].x, pts[i].z).distance_to(Vector2(pts[i - 1].x, pts[i - 1].z)))
 	var out: Array = []
+	var places: Array[float] = []  # meters of what the case is about, for the outside view
 	var ids: Array = c.road_ids
 	var was := ""
 	for i in pts.size():
@@ -27,13 +29,16 @@ static func marks(c: Dictionary, back: bool, pts: PackedVector3Array, roads: Dic
 			var name := ("into_" + on) if on != "" else ("out_of_" + was)
 			for d in AROUND_END_M:
 				out.append([cum[i] + d, "%s_%+03dm" % [name, int(d)], "saddle", -0.06])
+			places.append(cum[i])
 			was = on
 	for x in _crossings(pts, cum, ids, roads):
+		places.append(x[0])
 		for d in AROUND_M:
 			out.append([x[0] + d, "%s_%s_%+03dm" % [x[1], x[2], int(d)], "saddle", -0.06])
 	var corner: Dictionary = c.get("nearest_tile_corner", {})
 	if not corner.is_empty() and float(corner.distance_m) < CORNER_M:
 		var at := _nearest(pts, cum, Vector2(corner.x, corner.z))
+		places.append(at)
 		for d in AROUND_M:
 			out.append([at + d, "corner_%+03dm" % int(d), "saddle", -0.06])
 	if c.name.contains("steep") or c.name.contains("climb"):
@@ -42,6 +47,7 @@ static func marks(c: Dictionary, back: bool, pts: PackedVector3Array, roads: Dic
 			if pts[i].y > pts[top].y:
 				top = i
 		out.append([cum[top] + 2.0, "top_looking_down", "saddle", LOOK_DOWN])
+		places.append(cum[top])
 	if out.is_empty():
 		var t := grid.tile_of(pts[0].x, pts[0].z)
 		for i in pts.size():
@@ -52,8 +58,9 @@ static func marks(c: Dictionary, back: bool, pts: PackedVector3Array, roads: Dic
 				t = u
 	out = out.filter(func(m: Array) -> bool: return m[0] >= 0.0 and m[0] <= cum[-1])
 	out.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+	places.sort()
 	var middle: float = out[out.size() / 2][0] if not out.is_empty() else cum[-1] * 0.5
-	out.append([middle + 0.5, "outside", "outside", 0.0])
+	out.append([places[0] if not places.is_empty() else middle, "outside", "outside", 0.0])
 	out.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
 	return out
 
