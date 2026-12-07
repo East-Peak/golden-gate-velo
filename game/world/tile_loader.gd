@@ -16,8 +16,8 @@ const SKIRT_MIN_M := 3.0
 
 ## {ok, t, heights, cover, road_image, roads, chunks [{detail, coarse, center}], markings [arrays],
 ## structures [arrays], building_groups [{key, geo}], building_count, colliders [{id, faces, base_y}],
-## trees, tree_jobs, patch}.
-static func read(dir: String, grid: TileGrid, t: Vector2i, clear_height_m: float, min_clear_m: float) -> Dictionary:
+## trees, tree_jobs, patch}. apron: (farthest, clear) of each tunnel mouth's apron (TunnelApron).
+static func read(dir: String, grid: TileGrid, t: Vector2i, clear_height_m: float, min_clear_m: float, apron: Vector2 = Vector2.ZERO) -> Dictionary:
 	var out := {"ok": false, "t": t}
 	var n := grid.cells + 1
 	var tiles := {}
@@ -49,13 +49,14 @@ static func read(dir: String, grid: TileGrid, t: Vector2i, clear_height_m: float
 	var near := TiledHeightField.create(grid)  # this tile and its neighbors: the ground over its tunnels
 	for nb: Vector2i in tiles:
 		near.add_tile(nb, tiles[nb])
-	out.chunks = _chunks(grid, patch, TunnelCut.new(roads, clear_height_m, min_clear_m, near))
+	out.chunks = _chunks(grid, patch, TunnelCut.new(roads, clear_height_m, min_clear_m, near, apron.x, apron.y))
 	out.markings = RoadMarkings.build_arrays(ground, patch, rect).values()
 	out.structures = []
 	for r in roads:
 		var tunnel := Route.level_of(r) == "tunnel"
 		var ceilings := TunnelRoof.ceilings(r, near, clear_height_m, min_clear_m) if tunnel else PackedFloat32Array()
-		var s := StructureMesh.build(r, ceilings, rect, TunnelRoof.mouth_steps(r, near) if tunnel else Vector2.ZERO)
+		var aprons := TunnelApron.of(r, near, apron.x, apron.y) if tunnel else []
+		var s := StructureMesh.build(r, ceilings, rect, TunnelRoof.mouth_steps(r, near) if tunnel else Vector2.ZERO, aprons)
 		if not s.is_empty():
 			out.structures.append(s)
 	_buildings(out, buildings_v, patch, ground)
