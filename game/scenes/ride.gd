@@ -113,6 +113,8 @@ func _ready() -> void:
 		add_child(FacadeDriver.new().configured(self, str(args.facades)))
 	elif args.has("seam"):
 		add_child(SeamDriver.new().configured(self, str(args.seam)))
+	elif args.has("landmarkshots"):
+		add_child(LandmarkDriver.new().configured(self, str(args.landmarkshots)))
 	elif args.has("city"):
 		add_child(CityDriver.new().configured(self, str(args.city)))
 	elif args.has("cases"):

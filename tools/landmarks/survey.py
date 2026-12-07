@@ -91,8 +91,8 @@ class Frame:
         return self.point(float(lat), float(lon), **extra)
 
 
-def building_rows(ids: list[str]) -> dict[str, list]:
-    """id -> flat footprint [x0, z0, x1, z1, ...] of each building in data/sf."""
+def building_rows(ids: list[str], strict: bool = True) -> dict[str, list]:
+    """id -> flat footprint [x0, z0, x1, z1, ...] of each building in data/sf (strict: every id must be there)."""
     found: dict[str, list] = {}
     for f in (SF / "tiles").glob("*/buildings.json"):
         d = json.loads(f.read_text())
@@ -101,7 +101,7 @@ def building_rows(ids: list[str]) -> dict[str, list]:
             if str(r[col["id"]]) in ids:
                 found[str(r[col["id"]])] = r[col["footprint"]]
     missing = set(ids) - set(found)
-    assert not missing, f"not in data/sf: {sorted(missing)}"
+    assert not (strict and missing), f"not in data/sf: {sorted(missing)}"
     return found
 
 
@@ -133,8 +133,8 @@ def bridge(fr: Frame) -> dict:
         "anchor": {**{k: anchor[k] for k in ("lat", "lon", "x", "z")}, "what": "center of the south (San Francisco) tower at water level"},
         "base": "datum", "base_y": 0.0, "points": points,
         "ways": {"modeled": "game/landmarks/golden_gate_bridge/modeled.glb", "generated": "game/landmarks/golden_gate_bridge/generated.glb"},
-        "hides": {"buildings": [], "ways": BRIDGE_SLAB_WAYS},
-        "sources": ["OpenStreetMap via Overpass (ODbL): tower, pylon and anchorage footprints; way ids"],
+        "hides": {"buildings": sorted(building_rows([f"osm_{e['id']}" for e in els], strict=False)), "ways": BRIDGE_SLAB_WAYS},
+        "sources": ["OpenStreetMap via Overpass (ODbL): tower, pylon and anchorage footprints (also the buildings the map draws from them); way ids"],
     }
 
 

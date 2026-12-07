@@ -135,7 +135,14 @@
     "generated": "game/landmarks/golden_gate_bridge/generated.glb"
    },
    "hides": {
-    "buildings": [],
+    "buildings": [
+     "osm_1330586852",
+     "osm_1560010162",
+     "osm_1560010163",
+     "osm_1560010164",
+     "osm_1560010165",
+     "osm_1560010167"
+    ],
     "ways": [
      "537838948",
      "595194543",
@@ -145,7 +152,7 @@
     ]
    },
    "sources": [
-    "OpenStreetMap via Overpass (ODbL): tower, pylon and anchorage footprints; way ids"
+    "OpenStreetMap via Overpass (ODbL): tower, pylon and anchorage footprints (also the buildings the map draws from them); way ids"
    ]
   },
   {

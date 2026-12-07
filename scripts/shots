@@ -6,6 +6,10 @@
 #        scripts/shots --trees [out_dir]               every tree model at each level of detail + contact sheet
 #        scripts/shots --seam [out_dir]                ride data/tiletest across tile seams at speed: frame and
 #                                                      height traces, saddle views at each seam + contact sheet
+#        scripts/shots --landmarks [out_dir]           each landmark's far and near views, plain/modeled/generated, in the
+#                                                      running game (--place=sf; one run per way) + a sheet per landmark with
+#                                                      the reference photo (scripts/landmark_sheet.py); non-zero exit on a
+#                                                      missing frame, an unexpected fallback or a script error
 #   The seam ride shrinks the tile radius (--t_tile_load_m) so tiles load and unload during the ride on the
 #   3 x 3 fixture; the machine load (uptime) before and after goes in <out_dir>/load.txt.
 # The window stays on top: macOS stops drawing a covered window and the run would stall. Godot's
@@ -23,6 +27,19 @@ if [ "$1" = "--tour" ]; then
   grep -E "STATS|TOUR saved|SCRIPT ERROR" "$out/run.log"
   python3 scripts/contact_sheet.py "$out"
   exit 0
+fi
+if [ "$1" = "--landmarks" ]; then
+  shift
+  out="${1:-screenshots/0c/sheets}"
+  mkdir -p "$out"
+  out=$(cd "$out" && pwd)
+  rm -f "$out"/capture*.json "$out"/run_*.log "$out"/*/*.png
+  for way in plain modeled generated; do
+    godot --path . --resolution 1440x900 --fixed-fps 60 --disable-vsync --always-on-top -- --place=sf --landmarks=$way --landmarkshots="$out" >"$out/run_$way.log" 2>&1
+    grep -E "LANDMARKS|SCRIPT ERROR" "$out/run_$way.log"
+  done
+  python3 scripts/landmark_sheet.py "$out"
+  exit $?
 fi
 if [ "$1" = "--camera" ]; then
   shift
