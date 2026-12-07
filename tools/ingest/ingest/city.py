@@ -5,7 +5,7 @@
     uv run python -m ingest.city refresh --src data/sf --out X   # new roads/heights/buildings, same cover and trees
     uv run python -m ingest.city tiles       # trees and ground cover per tile (--procs N, --only 5_1,5_2)
     uv run python -m ingest.city assemble    # data/sf/ from the parts (--out DIR)
-    uv run python -m ingest.city exclude --out data/sf   # drop footprints.NOT_BUILDINGS from a built place, no rebuild
+    uv run python -m ingest.city exclude --out data/sf   # drop footprints.NOT_BUILDINGS, garage ramps; lay the Golden Gate deck (no rebuild)
 """
 from __future__ import annotations
 
@@ -20,7 +20,7 @@ from shapely import STRtree, box
 from shapely.geometry import LineString, Polygon, shape
 
 from . import (assemble as asm, build, canopy, cityplan, citytile, dem, ept, fetch, fetchcity, footprints, geo, lidarcheck, naip, osm,
-               ramps, roadnet, tiles, trees as trees_mod)
+               published_decks, ramps, roadnet, tiles, trees as trees_mod)
 
 WORK = fetch.CACHE / "work"
 PARTS = WORK / "parts"
@@ -98,7 +98,8 @@ def stage_world() -> None:
     _timed("world.osm", t)
 
     t = time.time()
-    flat, roads, report = roadnet.build(grid, raw, parsed.network, poly, lidar_deck(proj, grid))
+    flat, roads, report = roadnet.build(grid, raw, parsed.network, poly, lidar_deck(proj, grid),
+                                         published_decks.GoldenGateDeck(proj))
     np.save(WORK / "raw.npy", raw)
     np.save(WORK / "flat.npy", flat.astype(np.float32))
     _dump(WORK / "roads.json", roads)
@@ -412,6 +413,7 @@ def main():
         stage_refresh(a.src, a.out)
     elif a.stage == "exclude":
         print("dropped", tiles.drop_not_buildings_from_place(a.out), tiles.drop_garage_ramps_from_place(a.out))
+        print("redecked", tiles.redeck_from_place(a.out, published_decks.GoldenGateDeck(cityplan.proj())))
     else:
         stage_assemble(a.out, a.partial)
 

@@ -102,6 +102,15 @@ that building, not a bridge structure, and is not exported (`ramps.garage_ramps`
 Stockton tunnel's south mouth (OSM way 28843606, "Garage Exit Ramp"). The same `exclude` stage drops them from a built
 place's roads without a rebuild.
 
+Golden Gate Bridge deck: not read from the lidar (OSM nodes on the suspended spans are 100 to 200 m apart, too far for a
+reading to be backed up, and at the south tower the densest slab of returns is the pier). `published_decks.py` lays every
+`bridge` way named "Golden Gate Bridge ..." on one vertical parabola through published heights (Strauss 1937: roadway 266.70 ft
+above MLLW at mid-span; GGBHTD: roadway 246 ft at each tower; MLLW to NAVD88 +0.018 m; sources in `data/SOURCES.md`), at every
+exported point, and a ground road that ends at the deck rises to it over 20 m with the terrain cut to match (the same ramp as a
+tunnel portal; this removed the 1.7 m pit at the abutment). The data stops at the south tower for the sidewalks (OSM's next node
+is past the city polygon). `uv run python -m ingest.city exclude --out data/sf` applies the same rule to a built place
+(`tiles.redeck_from_place`), without touching `far/`.
+
 ## The hard-case rides (`data/sfcases/`)
 
 `uv run python -m ingest.sfcases build data/sf data/sfcases` routes each ride over the rideable roads (`ingest/cases.py`),
@@ -112,6 +121,6 @@ road}`: the riding surface at that spot is within `tol_m` of `y` (plus 0.04 m pe
 vertex). Inside a tunnel the lidar sees only the ground above, so a checkpoint there has `y_max` instead: the riding
 surface must be at or below it. Ground checkpoints are lidar ground returns; the terrain itself is the 3DEP DEM, which
 comes from the same family of lidar, so they check the flattening and the joins, not the DEM. Rides: `golden_gate_approach`
-(Presidio cycleway onto the deck), `stockton_tunnel`, `bush_over_stockton` (the road over the same bore),
+(Presidio cycleway onto the deck and along it to the south tower, deck checkpoints from the published elevations), `stockton_tunnel`, `bush_over_stockton` (the road over the same bore),
 `division_under_central_freeway`, `filbert_steep`, `climb_green_street`, `corner_corbett` (passes within a meter of a
 four-tile corner and crosses all four tiles) and `market_diagonal` (seam crossings at speed).

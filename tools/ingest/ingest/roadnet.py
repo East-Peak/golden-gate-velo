@@ -246,9 +246,11 @@ def _fit_tunnel_component(grid, flat, ways: list, y: dict, ground_nodes: set, ou
         out.y[s["id"]] = [float(f[k]) for k in q["node_at"]]
 
 
-def solve_structures(grid, flat, ground: list, structures: list, deck: dict | None = None) -> Solved:
+def solve_structures(grid, flat, ground: list, structures: list, deck: dict | None = None,
+                     published: dict | None = None) -> Solved:
     """`deck` is the lidar's deck height at some bridge nodes ({node id: y}); it anchors a structure beside the
-    ground roads (which win where a node is both), wherever the lidar saw a clean deck."""
+    ground roads (which win where a node is both), wherever the lidar saw a clean deck. `published` is the same
+    from a published elevation: it is never doubted, and the lidar is not read where it has a height."""
     anchors = {}
     for g in ground:
         for n, p in zip(g["node_ids"], g["xz"]):
@@ -256,9 +258,10 @@ def solve_structures(grid, flat, ground: list, structures: list, deck: dict | No
     out = Solved()
     ground_nodes = set(anchors)
     for comp in _components(structures):
-        used = {n: y for n, y in _supported_decks(comp, deck or {}).items() if n not in ground_nodes}
+        fixed = {n: y for n, y in (published or {}).items() if n not in ground_nodes}
+        used = {n: y for n, y in _supported_decks(comp, deck or {}).items() if n not in ground_nodes and n not in fixed}
         for _ in range(MAX_DECK_ROUNDS):
-            known = {**{n: y for n, y in anchors.items() if n in ground_nodes}, **used}
+            known = {**{n: y for n, y in anchors.items() if n in ground_nodes}, **fixed, **used}
             y, problem = _solve_component(grid, flat, comp, known)
             bad = _steep_nodes(comp, y) & set(used)
             if not bad:
@@ -440,20 +443,25 @@ def join_height_conflicts(roads: list, tol: float = 0.05) -> list:
     return bad
 
 
-def build(grid, raw: np.ndarray, ways: list, clip_poly, deck_fn=None):
+def build(grid, raw: np.ndarray, ways: list, clip_poly, deck_fn=None, published=None):
     """Roads of a place: ways clipped to the polygon, ground heights flattened into the terrain (portal ramps
-    included), structures solved. `deck_fn(bridge ways, flat)` may give lidar deck heights at their nodes. Returns
+    included), structures solved. `deck_fn(bridge ways, flat)` may give lidar deck heights at their nodes.
+    `published` (published_decks.GoldenGateDeck) lays the decks it covers on their published elevations. Returns
     (flat heights, roads ready for roads.json, report)."""
     from . import assemble, flatten
     runs = [r for w in ways for r in assemble.clip_road(w, clip_poly)]
     ground = [r for r in runs if r["level"] == "ground"]
     structures = [r for r in runs if r["level"] != "ground"]
     tunnel_nodes = {n for r in structures if r["level"] == "tunnel" for n in r["node_ids"]}
-    portal_y: dict = {}
+    ground_nodes = {n for r in ground for n in r["node_ids"]}
+    bridges = [r for r in structures if r["level"] == "bridge"]
+    pub_nodes = published.node_heights(bridges) if published else {}
+    portal_y = {n: y for n, y in pub_nodes.items() if n in ground_nodes}   # a ground road rises to a published deck
+    ramp_nodes = tunnel_nodes | set(portal_y)
     flat, _ = flatten.flatten(grid, raw, ground,
-                              adjust=lambda profiles, rs: carve_portal_ramps(profiles, rs, tunnel_nodes, portal_y))
+                              adjust=lambda profiles, rs: carve_portal_ramps(profiles, rs, ramp_nodes, portal_y))
     deck = deck_fn([r for r in structures if r["level"] == "bridge"], flat) if deck_fn else None
-    solved = solve_structures(grid, flat, ground, structures, deck)
+    solved = solve_structures(grid, flat, ground, structures, deck, pub_nodes)
     roads, vertex_index, ys, final = [], {}, {}, []
     clear_report = []
     for r in runs:
@@ -469,6 +477,8 @@ def build(grid, raw: np.ndarray, ways: list, clip_poly, deck_fn=None):
             else:
                 pts, idx = resample(np.array(r["xz"]), solved.y[r["id"]], step)
                 node_idx = idx
+            if published and published.covers(r):
+                pts = published.lay_on_curve(pts, [k for k, n in zip(node_idx, r["node_ids"]) if n in ground_nodes])
             if np.linalg.norm(np.diff(pts, axis=0), axis=1).max() <= MAX_3D_STEP_M:
                 break
         vertex_index[r["id"]], ys[r["id"]] = node_idx, list(pts[:, 1])

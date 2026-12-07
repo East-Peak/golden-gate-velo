@@ -5,14 +5,14 @@
  "cases": [
   {
    "name": "golden_gate_approach",
-   "description": "From the Presidio cycleway onto the Golden Gate Bridge east sidewalk, up the south approach to the first 170 m of the deck (past it the OSM sidewalk geometry is not resolved).",
+   "description": "From the Presidio cycleway onto the Golden Gate Bridge east sidewalk, up the south approach and along the deck to the south tower, where the OSM sidewalk way ends at the edge of the data (about 680 m of deck); deck heights are the published elevations.",
    "start": {
     "x": -821.3,
     "z": -991.3
    },
    "end": {
-    "x": -992.5,
-    "z": -1155.2
+    "x": -1035.8,
+    "z": -1621.0
    },
    "road_ids": [
     "25822538",
@@ -23,8 +23,12 @@
     "1267474226",
     "970229713"
    ],
-   "length_m": 431.3,
+   "length_m": 908.6,
    "tiles": [
+    [
+     5,
+     0
+    ],
     [
      5,
      1
@@ -58,30 +62,70 @@
     {
      "x": -961.8,
      "z": -1029.5,
-     "y": 59.25,
-     "tol_m": 2.5,
-     "source": "3DEP lidar 2023, densest slab of returns (deck)",
+     "y": 58.12,
+     "tol_m": 0.5,
+     "source": "published deck elevation: Strauss 1937 (roadway 266.70 ft above MLLW at mid-span) and GGBHTD (towers 746 ft above water, 500 ft above the roadway), vertical curve, MLLW to NAVD88 +0.018 m (NOAA 9414290)",
      "road": "1267474226"
     },
     {
      "x": -989.8,
      "z": -1124.9,
-     "y": 62.34,
-     "tol_m": 2.5,
-     "source": "3DEP lidar 2023, densest slab of returns (deck)",
+     "y": 61.66,
+     "tol_m": 0.5,
+     "source": "published deck elevation: Strauss 1937 (roadway 266.70 ft above MLLW at mid-span) and GGBHTD (towers 746 ft above water, 500 ft above the roadway), vertical curve, MLLW to NAVD88 +0.018 m (NOAA 9414290)",
      "road": "1267474226"
     },
     {
-     "x": -992.5,
-     "z": -1155.2,
-     "y": 63.29,
-     "tol_m": 2.5,
-     "source": "3DEP lidar 2023, densest slab of returns (deck)",
-     "road": "1267474226"
+     "x": -998.5,
+     "z": -1224.5,
+     "y": 64.99,
+     "tol_m": 0.5,
+     "source": "published deck elevation: Strauss 1937 (roadway 266.70 ft above MLLW at mid-span) and GGBHTD (towers 746 ft above water, 500 ft above the roadway), vertical curve, MLLW to NAVD88 +0.018 m (NOAA 9414290)",
+     "road": "970229713"
+    },
+    {
+     "x": -1007.5,
+     "z": -1324.1,
+     "y": 68.0,
+     "tol_m": 0.5,
+     "source": "published deck elevation: Strauss 1937 (roadway 266.70 ft above MLLW at mid-span) and GGBHTD (towers 746 ft above water, 500 ft above the roadway), vertical curve, MLLW to NAVD88 +0.018 m (NOAA 9414290)",
+     "road": "970229713"
+    },
+    {
+     "x": -1016.9,
+     "z": -1423.7,
+     "y": 70.71,
+     "tol_m": 0.5,
+     "source": "published deck elevation: Strauss 1937 (roadway 266.70 ft above MLLW at mid-span) and GGBHTD (towers 746 ft above water, 500 ft above the roadway), vertical curve, MLLW to NAVD88 +0.018 m (NOAA 9414290)",
+     "road": "970229713"
+    },
+    {
+     "x": -1026.3,
+     "z": -1523.3,
+     "y": 73.11,
+     "tol_m": 0.5,
+     "source": "published deck elevation: Strauss 1937 (roadway 266.70 ft above MLLW at mid-span) and GGBHTD (towers 746 ft above water, 500 ft above the roadway), vertical curve, MLLW to NAVD88 +0.018 m (NOAA 9414290)",
+     "road": "970229713"
+    },
+    {
+     "x": -1029.4,
+     "z": -1618.0,
+     "y": 75.1,
+     "tol_m": 0.5,
+     "source": "published deck elevation: Strauss 1937 (roadway 266.70 ft above MLLW at mid-span) and GGBHTD (towers 746 ft above water, 500 ft above the roadway), vertical curve, MLLW to NAVD88 +0.018 m (NOAA 9414290)",
+     "road": "970229713"
+    },
+    {
+     "x": -1035.8,
+     "z": -1621.0,
+     "y": 75.17,
+     "tol_m": 0.5,
+     "source": "published deck elevation: Strauss 1937 (roadway 266.70 ft above MLLW at mid-span) and GGBHTD (towers 746 ft above water, 500 ft above the roadway), vertical curve, MLLW to NAVD88 +0.018 m (NOAA 9414290)",
+     "road": "970229713"
     }
    ],
    "nearest_tile_corner": {
-    "distance_m": 250.8,
+    "distance_m": 69.1,
     "x": -1083.0,
     "z": -1389.0
    }

@@ -1,5 +1,5 @@
 """data/sfcases/: the hard-case rides cut out of data/sf. Routes come from the road joins (ingest.cases), the
-checkpoints from the lidar (ingest.lidarcheck): a source the game does not read at run time.
+checkpoints from the lidar (ingest.lidarcheck), or from the published elevations where there is a published deck: a source the game does not read at run time.
 
     uv run python -m ingest.sfcases route data/sf          # print each ride's roads and tiles (no lidar)
     uv run python -m ingest.sfcases build data/sf data/sfcases
@@ -13,12 +13,12 @@ from pathlib import Path
 
 import numpy as np
 
-from . import cases, cityplan, lidarcheck, placeview, tiles
+from . import cases, cityplan, lidarcheck, placeview, published_decks, tiles
 
 # name, description, waypoints (lon, lat). The ride is the shortest one over rideable roads through them.
 CASES: list[dict] = [
-    {"name": "golden_gate_approach", "xz": [(-821, -991), (-992, -1155)],
-     "description": "From the Presidio cycleway onto the Golden Gate Bridge east sidewalk, up the south approach to the first 170 m of the deck (past it the OSM sidewalk geometry is not resolved)."},
+    {"name": "golden_gate_approach", "xz": [(-821, -991), (-1036, -1621)],
+     "description": "From the Presidio cycleway onto the Golden Gate Bridge east sidewalk, up the south approach and along the deck to the south tower, where the OSM sidewalk way ends at the edge of the data (about 680 m of deck); deck heights are the published elevations."},
     {"name": "stockton_tunnel", "xz": [(5190, 1110), (5150, 770)],
      "description": "North on Stockton Street into and through the Stockton Tunnel (a tunnel road under Bush Street)."},
     {"name": "bush_over_stockton", "xz": [(5042, 1034), (5392, 978)],
@@ -82,27 +82,37 @@ def route_case(root: Path, spec: dict) -> dict:
     return {**spec, "ride": ride, "roads": {i: roads[i] for i in ride["road_ids"]}}
 
 
-def checkpoints_for(ride: dict, roads: dict, proj) -> list:
-    """Lidar heights at spots along the ride: ground returns on ground roads, the deck on bridges; inside a tunnel the
-    lidar sees only the ground above, so there the checkpoint is a ceiling (the road must be at least 3 m below it)."""
+PUBLISHED_TOL_M = 0.5
+PUBLISHED_SOURCE = ("published deck elevation: Strauss 1937 (roadway 266.70 ft above MLLW at mid-span) and GGBHTD (towers "
+                    "746 ft above water, 500 ft above the roadway), vertical curve, MLLW to NAVD88 +0.018 m (NOAA 9414290)")
+
+
+def checkpoints_for(ride: dict, roads: dict, proj, published=None) -> list:
+    """Heights at spots along the ride: lidar ground returns on ground roads, the lidar's deck on bridges; inside a
+    tunnel the lidar sees only the ground above, so there the checkpoint is a ceiling (the road must be at least 3 m
+    below it). A deck `published` covers is checked against its published elevation instead, never the lidar."""
     pts = ride["points"]
-    spots = spots_along(pts)
-    level_at = []
-    for x, z in spots:
-        best = min((np.hypot(q[0] - x, q[2] - z), rid) for rid in ride["road_ids"] for q in roads[rid]["points"])
-        level_at.append((best[1], roads[best[1]]["level"]))
-    asks = [(x, z, "deck" if lv == "bridge" else "ground") for (x, z), (_, lv) in zip(spots, level_at)]
-    ys = lidarcheck.checkpoints(proj, asks)
-    out = []
+    spots = []
+    for x, z in spots_along(pts):
+        _, rid = min((np.hypot(q[0] - x, q[2] - z), rid) for rid in ride["road_ids"] for q in roads[rid]["points"])
+        lv = roads[rid]["level"]
+        py = float(published.y_at(np.array([[x, z]]))[0]) if published and lv == "bridge" and published.covers(roads[rid]) else np.nan
+        spots.append((x, z, rid, lv, py))
+    asks = [(x, z, "deck" if lv == "bridge" else "ground") for x, z, _, lv, py in spots if np.isnan(py)]
+    ys = iter(lidarcheck.checkpoints(proj, asks) if asks else [])
     tunnel_pts = np.array([q for rid in ride["road_ids"] if roads[rid]["level"] == "tunnel" for q in roads[rid]["points"]]
                           or [[1e9, 0, 1e9]])
-    for (x, z), (rid, lv), y in zip(spots, level_at, ys):
+    out = []
+    for x, z, rid, lv, py in spots:
+        if np.isfinite(py):
+            out.append({"x": round(x, 1), "z": round(z, 1), "y": round(py, 2), "tol_m": PUBLISHED_TOL_M,
+                        "source": PUBLISHED_SOURCE, "road": rid})
+            continue
+        y = next(ys)
         if y is None:
             continue
         if lv != "tunnel" and np.hypot(tunnel_pts[:, 0] - x, tunnel_pts[:, 2] - z).min() < 15.0:
             continue                                  # a portal's cut face: the lidar sees the hillside, not the road
-        road = roads[rid]
-        riding = float(min(road["points"], key=lambda q: np.hypot(q[0] - x, q[2] - z))[1])
         if lv == "tunnel":
             out.append({"x": round(x, 1), "z": round(z, 1), "y_max": round(y - 3.0, 2),
                         "source": "3DEP lidar 2023 ground above the tunnel minus 3 m: the riding surface must be at or below this",
@@ -111,6 +121,7 @@ def checkpoints_for(ride: dict, roads: dict, proj) -> list:
             out.append({"x": round(x, 1), "z": round(z, 1), "y": round(y, 2), "tol_m": 2.5 if lv == "bridge" else 0.75,
                         "source": "3DEP lidar 2023, " + ("densest slab of returns (deck)" if lv == "bridge" else "ground class median"),
                         "road": rid})
+    return out
     return out
 
 
@@ -135,7 +146,7 @@ def build(src: Path, dst: Path) -> list:
         c = route_case(src, spec)
         ride = c["ride"]
         t = ride_tiles(scheme, ride["points"])
-        cps = checkpoints_for(ride, c["roads"], proj)
+        cps = checkpoints_for(ride, c["roads"], proj, published_decks.GoldenGateDeck(proj))
         case = {"name": spec["name"], "description": spec["description"],
                 "start": dict(zip(("x", "z"), map(lambda v: round(float(v), 1), (ride["points"][0][0], ride["points"][0][2])))),
                 "end": dict(zip(("x", "z"), map(lambda v: round(float(v), 1), (ride["points"][-1][0], ride["points"][-1][2])))),
