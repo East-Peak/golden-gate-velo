@@ -11,10 +11,13 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
+import shapely
 from shapely import box
+from shapely.ops import unary_union
 from shapely.geometry import LineString, Polygon
 
-from . import footprints, ramps
+from . import footprints, geo, ramps
+from .roadnet import ease_into_portal
 
 FORMAT = 1
 CELLS = 256                  # height cells per tile side
@@ -206,6 +209,116 @@ def drop_garage_ramps_from_place(root: Path) -> list:
         if fresh != held:
             _dump(d / "roads.json", fresh)
     return gone
+
+
+ABUTMENT_TOL_M = 0.2   # a ground road that ends this near its deck's height is already joined to it
+
+
+def redeck_from_place(root: Path, published) -> list:
+    """Lay the decks `published` covers on their published elevations in a written place without rebuilding it, as
+    the build does: a ground road that ends at a deck rises to the deck's height over PORTAL_EASE_M, the terrain under
+    the change is cut to it (far/ is left as it is), every ground road in the cut takes the new terrain's height, and
+    the deck's vertex at a join with a ground road has that road's height. Every tile's copy of a road is rewritten
+    alike. Returns the ids of the roads that changed."""
+    from . import flatten
+    meta = json.loads((root / "meta.json").read_text())["tiles"]
+    folders = {(tx, tz): root / "tiles" / f"{tx}_{tz}" for tx, tz in meta["present"]}
+    held = {d: json.loads((d / "roads.json").read_text()) for d in folders.values()}
+    deck_at: dict = {}
+    for roads in held.values():
+        for r in roads:
+            if published.covers(r):
+                laid = published.lay_on_curve(np.array(r["points"], float))
+                deck_at.update({n: float(laid[i, 1]) for i, n in r["joins"]})
+    ramps_by_id: dict = {}
+    for roads in held.values():
+        for r in roads:
+            pts = np.array(r["points"], float)
+            for i, n in r["joins"]:
+                if r["level"] == "ground" and n in deck_at and i in (0, len(pts) - 1) \
+                        and abs(pts[i, 1] - deck_at[n]) > ABUTMENT_TOL_M:
+                    pts[:, 1] = ease_into_portal(pts[:, [0, 2]], pts[:, 1], i != 0, deck_at[n])
+                    ramps_by_id[str(r["id"])] = (r, pts)
+    cut = []
+    for road, pts in ramps_by_id.values():
+        before = np.array(road["points"], float)
+        moved = np.flatnonzero(np.abs(pts[:, 1] - before[:, 1]) > 0.005)
+        if len(moved):
+            lo, hi = max(moved[0] - 1, 0), min(moved[-1] + 2, len(pts))
+            core = max(road["width_m"] / 2 + flatten.CORE_EXTRA_M, flatten.MIN_CORE_HALF_M)
+            cut.append((pts[lo:hi], core + flatten.SHOULDER_M))
+            _cut_terrain(meta, folders, pts[lo:hi], core)
+    tile_heights: dict = {}
+    n, sp = meta["cells"] + 1, meta["spacing_m"]
+
+    def terrain(x: float, z: float) -> float:
+        tx, tz = int(np.floor((x - meta["x0"]) / meta["size_m"])), int(np.floor((z - meta["z0"]) / meta["size_m"]))
+        if (tx, tz) not in tile_heights:
+            tile_heights[(tx, tz)] = np.fromfile(folders[(tx, tz)] / "height.bin", "<f4").reshape(n, n)
+        h = tile_heights[(tx, tz)]
+        c, r = (x - meta["x0"] - tx * meta["size_m"]) / sp, (z - meta["z0"] - tz * meta["size_m"]) / sp
+        c0, r0 = min(int(c), n - 2), min(int(r), n - 2)
+        fc, fr = c - c0, r - r0
+        return float(h[r0, c0] * (1 - fc) * (1 - fr) + h[r0, c0 + 1] * fc * (1 - fr)
+                     + h[r0 + 1, c0] * (1 - fc) * fr + h[r0 + 1, c0 + 1] * fc * fr)
+
+    region = unary_union([LineString(seg[:, [0, 2]]).buffer(reach) for seg, reach in cut]) if cut else None
+
+    def in_cut(pts: np.ndarray) -> np.ndarray:
+        return shapely.contains_xy(region, pts[:, 0], pts[:, 2]) if cut else np.zeros(len(pts), bool)
+
+    ground_y: dict = {}
+    for roads in held.values():
+        for r in roads:
+            if r["level"] == "ground":
+                pts = np.array(r["points"], float)
+                near = in_cut(pts)
+                if near.any():
+                    pts[near, 1] = [terrain(p[0], p[2]) for p in pts[near]]
+                for i, node in r["joins"]:
+                    ground_y.setdefault(node, round(float(pts[i, 1]), 2))
+    ids: list = []
+    for d, roads in held.items():
+        fresh = []
+        for r in roads:
+            pts = np.array(r["points"], float)
+            if published.covers(r):
+                pts = published.lay_on_curve(pts)
+                for i, node in r["joins"]:
+                    if node in ground_y:
+                        pts[i, 1] = ground_y[node]
+            elif r["level"] == "ground" and cut:
+                near = in_cut(pts)
+                if near.any():
+                    pts[near, 1] = [terrain(p[0], p[2]) for p in pts[near]]
+            else:
+                fresh.append(r)
+                continue
+            pts = np.round(pts, 2).tolist()
+            if pts != r["points"]:
+                ids.append(str(r["id"]))
+                r = dict(r, points=pts)
+            fresh.append(r)
+        if fresh != roads:
+            _dump(d / "roads.json", fresh)
+    return list(dict.fromkeys(ids))
+
+
+def _cut_terrain(meta: dict, folders: dict, pts: np.ndarray, core: float) -> None:
+    """Blend the terrain of every tile the stretch `pts` (x, y, z) of a ground road touches toward the road's heights,
+    with the weights flatten used for the road's core and shoulder."""
+    from . import flatten
+    xz, y = pts[:, [0, 2]], pts[:, 1]
+    n, sp = meta["cells"] + 1, meta["spacing_m"]
+    for (tx, tz), d in folders.items():
+        grid = geo.Grid(cols=n, rows=n, spacing_m=sp, x0=meta["x0"] + tx * meta["size_m"], z0=meta["z0"] + tz * meta["size_m"])
+        idx, dist, yy = flatten._road_cells(grid, xz, y, core + flatten.SHOULDER_M)
+        if not len(idx):
+            continue
+        w = np.clip(1.0 - (dist - core) / flatten.SHOULDER_M, 0.0, 1.0)
+        h = np.fromfile(d / "height.bin", "<f4").astype(np.float64)
+        h[idx] = h[idx] * (1 - w) + yy * w
+        h.astype("<f4").tofile(d / "height.bin")
 
 
 def write_place(out: Path, scheme: TileScheme, heights: np.ndarray, cover: np.ndarray, roads: list,
