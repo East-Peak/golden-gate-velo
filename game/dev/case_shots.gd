@@ -13,6 +13,7 @@ const ON_ROAD_M := 0.3
 const CROSS_DY_M := 3.0
 const CORNER_M := 5.0
 const LOOK_DOWN := -0.3
+const END_CLEAR_M := 5.0  # a place this near the end is not reached before the ride stops
 
 
 static func marks(c: Dictionary, back: bool, pts: PackedVector3Array, roads: Dictionary, grid: TileGrid) -> Array:
@@ -58,6 +59,7 @@ static func marks(c: Dictionary, back: bool, pts: PackedVector3Array, roads: Dic
 				t = u
 	out = out.filter(func(m: Array) -> bool: return m[0] >= 0.0 and m[0] <= cum[-1])
 	out.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+	places = places.filter(func(m: float) -> bool: return m <= cum[-1] - END_CLEAR_M)
 	places.sort()
 	var middle: float = out[out.size() / 2][0] if not out.is_empty() else cum[-1] * 0.5
 	out.append([places[0] if not places.is_empty() else middle, "outside", "outside", 0.0])
