@@ -267,10 +267,16 @@ def redeck_from_place(root: Path, published) -> list:
     def in_cut(pts: np.ndarray) -> np.ndarray:
         return shapely.contains_xy(region, pts[:, 0], pts[:, 2]) if cut else np.zeros(len(pts), bool)
 
-    ground_y: dict = {}
+    # The eased roads keep the ramp they were given (it is built from the deck's height and the road's own far end, so
+    # a second run finds the join already met and changes nothing); the terrain was cut to it. Every other ground road
+    # in the cut takes the new terrain's height, except at a node it shares with a ramp, where it takes the ramp's.
+    ramp_y: dict = {}
+    for road, pts in ramps_by_id.values():
+        ramp_y.update({node: round(float(pts[i, 1]), 2) for i, node in road["joins"]})
+    ground_y = dict(ramp_y)
     for roads in held.values():
         for r in roads:
-            if r["level"] == "ground":
+            if r["level"] == "ground" and str(r["id"]) not in ramps_by_id:
                 pts = np.array(r["points"], float)
                 near = in_cut(pts)
                 if near.any():
@@ -287,10 +293,15 @@ def redeck_from_place(root: Path, published) -> list:
                 for i, node in r["joins"]:
                     if node in ground_y:
                         pts[i, 1] = ground_y[node]
+            elif str(r["id"]) in ramps_by_id:
+                pts = ramps_by_id[str(r["id"])][1]
             elif r["level"] == "ground" and cut:
                 near = in_cut(pts)
                 if near.any():
                     pts[near, 1] = [terrain(p[0], p[2]) for p in pts[near]]
+                for i, node in r["joins"]:
+                    if node in ground_y and near[i]:
+                        pts[i, 1] = ground_y[node]
             else:
                 fresh.append(r)
                 continue
