@@ -385,13 +385,14 @@ func _shoot() -> void:
 	var mark: Array = _marks[0]
 	var eye := bike.global_position + Vector3(0.0, 1.55, 0.0) + Vector3(fwd.x, 0.0, fwd.y) * EYE_AHEAD_M
 	if mark.size() > 2 and mark[2] == "outside":
-		# above the way OUTSIDE_BACK_M behind the place, looking at it along the street (clear of buildings)
+		# OUTSIDE_UP_M above the ground OUTSIDE_BACK_M behind the place, looking at it along the street (clear of buildings)
 		var world: WorldBuilder = _ride.world
 		var at := _path.point_at(float(mark[0]))
 		var from := _path.point_at(maxf(float(mark[0]) - OUTSIDE_BACK_M, 0.0))
 		if Vector2(at.x - from.x, at.z - from.z).length() < 1.0:
 			from -= Vector3(fwd.x, 0.0, fwd.y) * OUTSIDE_BACK_M
-		eye = Vector3(from.x, world.visual_y(from.y + OUTSIDE_UP_M), from.z)
+		var under := maxf(from.y, world.height_field.height_at(from.x, from.z))  # off the way, the ground may stand higher
+		eye = Vector3(from.x, world.visual_y(under + OUTSIDE_UP_M), from.z)
 		cam.fixed_view = Transform3D(Basis(), eye).looking_at(Vector3(at.x, world.visual_y(at.y + 1.0), at.z), Vector3.UP)
 	else:
 		var tilt: float = mark[3] if mark.size() > 3 else -0.06
