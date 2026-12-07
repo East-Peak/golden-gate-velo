@@ -48,21 +48,25 @@ from palace_geometry import Mesh, column, figure, polar, shade, small_figure, ur
 ROOT = HERE.parents[1]
 OUT = ROOT / "game/landmarks/palace_of_fine_arts/modeled.glb"
 
-# ---- colors (sRGB)
-STONE = (0.86, 0.73, 0.55)
-STONE_LIGHT = (0.90, 0.79, 0.62)
-STONE_DARK = (0.66, 0.53, 0.39)
-PANEL = (0.60, 0.48, 0.36)
-RELIEF = (0.83, 0.73, 0.57)
-INTERIOR = (0.34, 0.26, 0.21)
-DOME = (0.94, 0.88, 0.72)
-DOME_BAND = (0.76, 0.62, 0.45)
-FRIEZE = (0.70, 0.57, 0.42)
+# ---- colors (sRGB), sampled from the sunlit stone in the far photo (the game's light adds the shade)
+STONE = (0.90, 0.77, 0.65)         # sunlit peach-buff sandstone: pier wall 230,200,173; attic wall 225,194,169
+STONE_LIGHT = (0.95, 0.84, 0.72)
+STONE_DARK = (0.76, 0.63, 0.53)
+PANEL = (0.76, 0.63, 0.53)
+RELIEF = (0.96, 0.87, 0.76)
+INTERIOR = (0.44, 0.34, 0.30)
+DOME = (0.95, 0.92, 0.84)          # sunlit dome 241,239,233 to shaded 220,212,200
+DOME_BAND = (0.88, 0.78, 0.66)
+FRIEZE = (0.80, 0.67, 0.56)
 
-# ---- rotunda dimensions (meters)
-FLOOR = 7.0              # podium top, where the columns stand
-CAP_TOP = FLOOR + 17.25  # top of the outer columns
+# ---- rotunda dimensions (meters above the anchor terrain)
+FLOOR = 5.2                  # podium top; the arches open down to it
+PEDESTAL = 1.6               # the pedestal under each column pair
+CAP_TOP = FLOOR + PEDESTAL + 17.25   # top of the outer columns, where the entablature starts
+ENT = 3.55                   # entablature height
 APEX = 48.7
+R_COL = 22.4                 # column-pair center radius at each pier
+PAIR = 1.95                  # half the spacing of a pair
 VERTEX_DEG = [22.5 + 45.0 * k for k in range(8)]
 
 
@@ -88,56 +92,63 @@ def vertex_frame(k):
 # ---------------------------------------------------------------- rotunda
 def rotunda_body() -> list:
     m = Mesh()
-    # podium: wall, key band, ledge, floor
-    m.loft(stack([(27.0, 0.0), (27.0, 4.5), (27.0, 5.8), (27.0, 6.2), (27.5, 6.2), (27.5, FLOOR), (14.0, FLOOR)]),
-           [STONE_DARK, shade(FRIEZE, 0.85), STONE_DARK, shade(STONE, 0.8), STONE_LIGHT, STONE], cap_start=STONE_DARK, cap_end=STONE)
-    # entablature: architrave, frieze, cornice
-    m.loft(stack([(23.8, CAP_TOP), (23.8, 25.5), (24.3, 25.5), (24.3, 26.6), (25.0, 26.6), (25.0, 27.1), (25.9, 27.1), (25.9, 27.8),
-                  (14.0, 27.8)]),
-           [STONE, shade(STONE, 0.8), FRIEZE, shade(STONE, 0.8), STONE, shade(STONE, 0.75), STONE_LIGHT, STONE_LIGHT],
-           cap_start=INTERIOR, cap_end=STONE_LIGHT)
-    # ceiling under the entablature, seen through the arches
-    m.face(octagon(17.5, CAP_TOP - 0.3), INTERIOR, toward=(0, 0, -1))
-    # attic plinth, and the crown cornice with the shoulder the dome springs from (drum faces are per face below)
-    m.loft(stack([(23.2, 27.8), (23.2, 28.7), (21.0, 28.7)]), [STONE, STONE_LIGHT], cap_start=STONE)
-    m.loft(stack([(21.0, 36.4), (23.0, 36.4), (23.0, 37.2), (24.0, 37.2), (24.0, 38.0), (17.3, 38.0)]),
-           [shade(STONE, 0.75), STONE, shade(STONE, 0.75), STONE_LIGHT, STONE_LIGHT], cap_start=STONE)
+    ct = CAP_TOP
+    # stepped base down to the water, then the podium wall with its key band and ledge, and the floor
+    m.loft(stack([(27.6, 0.0), (27.6, 1.5), (26.5, 1.5), (26.5, 3.0), (25.4, 3.0), (25.4, 3.6), (25.4, 4.3),
+                  (25.4, 4.6), (25.9, 4.6), (25.9, FLOOR), (14.0, FLOOR)]),
+           [STONE_DARK, shade(STONE, 0.7), STONE_DARK, shade(STONE, 0.7), STONE_DARK, STONE_DARK,
+            shade(FRIEZE, 0.9), STONE_DARK, shade(STONE, 0.8), STONE_LIGHT, STONE], cap_start=STONE_DARK, cap_end=STONE)
+    # the continuous entablature steps back between the pier breaks; its cornice is a stack of thin moldings
+    m.loft(stack([(22.0, ct), (22.0, ct + 1.2), (22.15, ct + 1.2), (22.15, ct + 2.3), (22.5, ct + 2.3), (22.5, ct + 2.6),
+                  (22.9, ct + 2.6), (22.9, ct + 2.9), (23.4, ct + 2.9), (23.4, ct + ENT), (14.0, ct + ENT)]),
+           [shade(STONE, 0.9), shade(STONE, 0.7), FRIEZE, shade(STONE, 0.7), STONE, shade(STONE, 0.7), STONE_LIGHT, shade(STONE, 0.7),
+            STONE_LIGHT, STONE_LIGHT], cap_start=INTERIOR, cap_end=STONE_LIGHT)
+    m.face(octagon(17.5, ct - 0.3), INTERIOR, toward=(0, 0, -1))   # ceiling seen through the arches
+    top = ct + ENT
+    m.loft(stack([(23.0, top), (23.0, top + 1.0), (20.7, top + 1.0)]), [STONE, STONE_LIGHT], cap_start=STONE)  # attic plinth
+    m.loft(stack([(20.7, 36.0), (21.6, 36.0), (21.6, 36.4), (22.2, 36.4), (22.2, 36.7), (23.0, 36.7), (23.0, 37.6), (22.6, 37.6)]),
+           [shade(STONE, 0.7), STONE, shade(STONE, 0.7), STONE_LIGHT, shade(STONE, 0.7), STONE, STONE_LIGHT], cap_start=STONE)  # crown moldings
     for k in range(8):
         m.merge(arch_wall(), face_frame(k))
         m.merge(attic_face(), face_frame(k))
-        m.merge(pier(), vertex_frame(k))
-        m.merge(attic_pedestal(), vertex_frame(k))
+        m.merge(pier_break(), vertex_frame(k))
     return [m]
 
 
 def arch_wall() -> Mesh:
-    """One face's arch wall in the face frame (x along, y out): spandrel, reveal, archivolt, inner face."""
+    """One face's arcade bay in the face frame (x along, y out): the arch fills the bay, thin piers either side, spandrels
+    only in the corners, a two-step molded archivolt, the reveal and the inner face."""
     m = Mesh()
-    yf, yb, half, zt = 18.5, 16.2, 4.5, CAP_TOP
-    zs = 22.0 - half
-    n = 12
+    yf, yb = 19.5, 17.3
+    half = 5.25
+    hwall = yf * math.tan(math.radians(22.5))
+    zt = CAP_TOP
+    zs = 22.9 - half
+    n = 10
     arc = [(half * math.cos(math.pi * i / n), zs + half * math.sin(math.pi * i / n)) for i in range(n + 1)]
     out, inn = (0, 1, 0), (0, -1, 0)
     for (x0, z0), (x1, z1) in zip(arc, arc[1:]):
         m.face([(x0, yf, z0), (x1, yf, z1), (x1, yf, zt), (x0, yf, zt)], STONE, toward=out)
-        m.face([(x0, yb, z0), (x1, yb, z1), (x1, yb, zt), (x0, yb, zt)], shade(STONE, 0.7), toward=inn)
+        m.face([(x0, yb, z0), (x1, yb, z1), (x1, yb, zt), (x0, yb, zt)], shade(STONE, 0.75), toward=inn)
+    for sx in (-1, 1):  # the thin piers
+        m.face([(sx * half, yf, FLOOR), (sx * hwall, yf, FLOOR), (sx * hwall, yf, zt), (sx * half, yf, zt)], STONE, toward=out)
+        m.face([(sx * half, yb, FLOOR), (sx * hwall, yb, FLOOR), (sx * hwall, yb, zt), (sx * half, yb, zt)], shade(STONE, 0.75), toward=inn)
     reveal = [(half, yf, FLOOR), (half, yf, zs)] + [(x, yf, z) for x, z in arc[1:-1]] + [(-half, yf, zs), (-half, yf, FLOOR)]
     back = [(x, yb, z) for x, y, z in reveal]
     for i in range(len(reveal) - 1):
-        shadow = 0.5 if i > 0 else 0.55
-        m.face([reveal[i], reveal[i + 1], back[i + 1], back[i]], shade(STONE, shadow), toward=_into_opening(reveal[i], reveal[i + 1], zs))
-    # archivolt: a raised ring around the opening
-    ro = half + 0.9
-    ring_o = [(ro * math.cos(math.pi * i / n), zs + ro * math.sin(math.pi * i / n)) for i in range(n + 1)]
-    for i in range(n):
-        (a0, a1), (b0, b1) = (arc[i], arc[i + 1]), (ring_o[i], ring_o[i + 1])
-        m.face([(a0[0], yf + 0.4, a0[1]), (a1[0], yf + 0.4, a1[1]), (b1[0], yf + 0.4, b1[1]), (b0[0], yf + 0.4, b0[1])],
-               STONE_LIGHT, toward=out)
-        m.face([(b0[0], yf, b0[1]), (b1[0], yf, b1[1]), (b1[0], yf + 0.4, b1[1]), (b0[0], yf + 0.4, b0[1])], shade(STONE, 0.8),
-               toward=(b0[0] + b1[0], 0, b0[1] + b1[1] - 2 * zs))
-        m.face([(a0[0], yf, a0[1]), (a1[0], yf, a1[1]), (a1[0], yf + 0.4, a1[1]), (a0[0], yf + 0.4, a0[1])], shade(STONE, 0.7),
-               toward=(-(a0[0] + a1[0]), 0, -(a0[1] + a1[1] - 2 * zs)))
-    m.box((-0.5, yf + 0.4, zs + half + 0.2), (0.5, yf + 0.8, zs + half + 0.9), shade(STONE, 0.9), STONE_LIGHT)
+        m.face([reveal[i], reveal[i + 1], back[i + 1], back[i]], shade(STONE, 0.6), toward=_into_opening(reveal[i], reveal[i + 1], zs))
+    for width, proud in ((0.6, 0.3), (1.15, 0.65)):  # archivolt, two molded steps, outer last so it reads deepest
+        inner = half + (0.0 if width < 1 else 0.55)
+        ro = half + width
+        r_in = [(inner * math.cos(math.pi * i / n), zs + inner * math.sin(math.pi * i / n)) for i in range(n + 1)]
+        r_out = [(ro * math.cos(math.pi * i / n), zs + ro * math.sin(math.pi * i / n)) for i in range(n + 1)]
+        for i in range(n):
+            (a0, a1), (b0, b1) = (r_in[i], r_in[i + 1]), (r_out[i], r_out[i + 1])
+            m.face([(a0[0], yf + proud, a0[1]), (a1[0], yf + proud, a1[1]), (b1[0], yf + proud, b1[1]), (b0[0], yf + proud, b0[1])],
+                   STONE_LIGHT, toward=out)
+            m.face([(b0[0], yf, b0[1]), (b1[0], yf, b1[1]), (b1[0], yf + proud, b1[1]), (b0[0], yf + proud, b0[1])], shade(STONE, 0.78),
+                   toward=(b0[0] + b1[0], 0, b0[1] + b1[1] - 2 * zs))
+    m.box((-0.5, yf + 0.65, zs + half + 0.3), (0.5, yf + 1.0, zs + half + 1.15), shade(STONE, 0.95), STONE_LIGHT)  # keystone
     return m
 
 
@@ -147,19 +158,35 @@ def _into_opening(a, b, zs):
     return (-mx, 0.0, zs - mz) if mz > zs else (-math.copysign(1.0, mx), 0.0, 0.0)
 
 
-def pier() -> Mesh:
-    """The solid pier at a vertex (vertex frame: x radial, y tangent), under the column pair."""
+def pier_break() -> Mesh:
+    """Everything at one pier (vertex frame: x radial, y tangent): the pedestal under the column pair, the entablature that
+    breaks forward over the pair as a stack of thin moldings, the attic pedestal with the standing figure and its urn, and the
+    two flanking urn pedestals."""
     m = Mesh()
-    m.prism([(17.0, -3.1), (21.0, -3.1), (21.0, 3.1), (17.0, 3.1)], FLOOR, CAP_TOP, STONE)
+    m.box((19.6, -3.5, FLOOR), (24.7, 3.5, FLOOR + PEDESTAL), STONE, STONE_LIGHT)
+    for sy in (-1, 1):
+        m.box((21.7, sy * 5.2 - 0.95, FLOOR), (23.5, sy * 5.2 + 0.95, FLOOR + 1.2), STONE, STONE_LIGHT)
+    ct = CAP_TOP
+    layers = [((19.0, 24.0, 3.4), 0.0, 1.2, shade(STONE, 0.9)), ((19.0, 24.1, 3.45), 1.2, 2.3, FRIEZE),
+              ((19.0, 24.4, 3.7), 2.3, 2.6, STONE), ((19.0, 24.7, 4.0), 2.6, 2.9, STONE_LIGHT), ((19.0, 25.1, 4.3), 2.9, ENT, STONE_LIGHT)]
+    for (r0, r1, t), z0, z1, col in layers:
+        m.box((r0, -t, ct + z0), (r1, t, ct + z1), col, STONE_LIGHT)
+    top = ct + ENT
+    m.box((17.0, -2.8, top), (24.2, 2.8, top + 1.6), STONE, STONE_LIGHT)          # base of the attic pedestal
+    m.box((17.0, -2.3, top + 1.6), (22.4, 2.3, 36.0), STONE, STONE_LIGHT)         # pilaster behind the figure
+    m.box((22.4, -1.7, top + 1.7), (22.6, 1.7, 35.6), shade(PANEL, 0.7))                       # niche back
+    m.merge(figure(5.8, RELIEF), xf(23.0, 0.0, top + 1.6, rot_deg=-90.0))
+    m.merge(urn(STONE_LIGHT), xf(21.4, 0.0, 37.6, scale=0.75))
     return m
 
 
 def attic_face() -> Mesh:
-    """One drum face in the face frame: frame strips around a recessed panel carrying a figure band."""
+    """One drum face in the face frame: a recessed panel with a low-relief frieze (a lighter irregular band with figure-like
+    bumps) between the pilasters."""
     m = Mesh()
-    y, yr = 18.9, 18.4
-    hw, pw = 7.83, 4.7
-    z0, z1, p0, p1 = 28.7, 36.4, 30.2, 34.8
+    y, yr = 19.1, 18.6
+    hw, pw = 19.1 * math.tan(math.radians(22.5)), 4.9
+    z0, z1, p0, p1 = 28.6, 36.0, 30.0, 34.6
     out = (0, 1, 0)
     m.face([(hw, y, z0), (-hw, y, z0), (-hw, y, p0), (hw, y, p0)], STONE, toward=out)
     m.face([(hw, y, p1), (-hw, y, p1), (-hw, y, z1), (hw, y, z1)], STONE, toward=out)
@@ -170,31 +197,26 @@ def attic_face() -> Mesh:
     m.face([(pw, y, p1), (-pw, y, p1), (-pw, yr, p1), (pw, yr, p1)], shade(STONE, 0.65), toward=(0, 0, -1))
     for sx in (-1, 1):
         m.face([(sx * pw, y, p0), (sx * pw, y, p1), (sx * pw, yr, p1), (sx * pw, yr, p0)], shade(STONE, 0.75), toward=(-sx, 0, 0))
-    # the figure band: relief figures (body and head) of different heights, standing on the panel floor
-    for i, h in enumerate((2.8, 3.5, 3.0, 3.6, 2.7, 3.5, 3.1, 3.4)):
-        x = -4.0 + 1.14 * i
-        m.box((x - 0.34, yr, p0 + 0.2), (x + 0.34, yr + 0.3, p0 + 0.2 + h * 0.8), RELIEF, shade(RELIEF, 1.08))
-        m.box((x - 0.2, yr, p0 + 0.2 + h * 0.8), (x + 0.2, yr + 0.3, p0 + 0.2 + h), shade(RELIEF, 1.05), shade(RELIEF, 1.1))
-    return m
-
-
-def attic_pedestal() -> Mesh:
-    """The drum's corner pedestal (vertex frame: x radial, y tangent) with the tall standing figure, and an urn on the crown."""
-    m = Mesh()
-    m.box((17.5, -2.5, 28.7), (22.0, 2.5, 36.4), STONE, STONE_LIGHT)
-    m.box((22.0, -1.8, 29.3), (22.25, 1.8, 36.0), PANEL)  # niche back
-    m.merge(figure(6.3, RELIEF), xf(22.1, 0.0, 29.6, rot_deg=-90.0))
-    m.merge(urn(STONE_LIGHT), xf(22.4, 0.0, 38.0, scale=0.7))
+    # the frieze: a lighter band of uneven top edge, and a few figure-like bumps (body and head) rising out of it
+    band = [(-4.6, 32.3), (-3.8, 33.2), (-2.9, 32.5), (-1.7, 33.4), (-0.6, 32.6), (0.5, 33.5), (1.6, 32.7), (2.7, 33.3), (3.6, 32.4), (4.6, 33.0)]
+    for (xa, za), (xb, zb) in zip(band, band[1:]):
+        m.face([(xa, yr + 0.12, 30.6), (xb, yr + 0.12, 30.6), (xb, yr + 0.12, zb), (xa, yr + 0.12, za)], RELIEF, toward=out)
+    for x, top, w in ((-3.3, 34.0, 0.32), (-1.2, 34.3, 0.35), (0.5, 34.2, 0.3), (2.2, 34.1, 0.34), (3.9, 33.9, 0.3)):  # heads and raised arms
+        m.box((x - w, yr, 33.0), (x + w, yr + 0.3, top), shade(RELIEF, 1.02), shade(RELIEF, 1.05))
+    for x, top, w in ((-4.2, 33.4, 0.5), (-2.2, 33.6, 0.45), (-0.1, 33.7, 0.5), (1.4, 33.5, 0.45), (3.2, 33.6, 0.5)):  # shoulders
+        m.box((x - w, yr, 32.6), (x + w, yr + 0.25, top), RELIEF, shade(RELIEF, 1.05))
     return m
 
 
 def dome() -> Mesh:
+    """The dome as the crown: a low stepped ring, then a shallow cap of radius 24.5 m whose base (r=18 m, z=40.8 m) and apex
+    (48.7 m) fit the lidar ring and profile."""
     m = Mesh()
-    m.lathe([(15.8, 38.0), (15.8, 38.8), (15.0, 39.0), (15.0, 39.7), (14.8, 40.4)], 32,
-            [shade(DOME_BAND, 1.1), DOME_BAND, shade(DOME_BAND, 1.1), DOME_BAND])
-    radius, rings, segs = 17.4, 8, 32
+    m.lathe([(20.8, 37.6), (20.8, 38.2), (19.8, 38.4), (19.8, 39.2), (18.9, 39.4), (18.9, 40.1), (18.0, 40.8)], 32,
+            [DOME_BAND, shade(DOME_BAND, 0.85), DOME_BAND, shade(DOME_BAND, 0.85), DOME_BAND, shade(DOME_BAND, 0.85)])
+    radius, rings, segs = 24.5, 8, 32
     zc = APEX - radius
-    theta_max = math.asin(14.8 / radius)
+    theta_max = math.asin(18.0 / radius)
     pts = []
     for j in range(rings + 1):
         th = theta_max * j / rings
@@ -204,7 +226,7 @@ def dome() -> Mesh:
     for j in range(rings):
         for i in range(segs):
             i2 = (i + 1) % segs
-            rib = DOME if i % 2 == 0 else shade(DOME, 0.9)
+            rib = DOME if i % 2 == 0 else shade(DOME, 0.95)
             a, b, c, d = pts[j][i], pts[j][i2], pts[j + 1][i2], pts[j + 1][i]
             m.face([d, c, b, a] if j else [d, c, a], rib, toward=(a[0] + c[0], a[1] + c[1], a[2] + c[2] - 2 * zc))
     return m
@@ -258,7 +280,7 @@ RUNS = {
                   (24.0, -75.0), (32.0, -75.2), (42.0, -75.5)],
     "south_tail": [(42.0, -75.5), (45.0, -90.0), (48.0, -104.5)],
 }
-BAY = 4.9
+BAY = 4.5
 ROW = 1.9
 LOW_TOP = 17.7           # top of the continuous entablature (lidar: 17.7 m over local ground)
 PIER_TOP = 18.4          # top of the raised block over a pier cluster; the box above tops out at 22.3 m (lidar)
@@ -361,11 +383,11 @@ def build():
     rot_cols = []
     for k, deg in enumerate(VERTEX_DEG):
         for side in (-1, 1):
-            r, t = 21.9, side * 1.85
+            r, t = R_COL, side * PAIR
             c, s_ = math.cos(math.radians(deg)), math.sin(math.radians(deg))
             obj = bpy.data.objects.new("rotunda_column", shared)
             bpy.context.scene.collection.objects.link(obj)
-            obj.location = (r * c - t * s_, r * s_ + t * c, FLOOR)
+            obj.location = (r * c - t * s_, r * s_ + t * c, FLOOR + PEDESTAL)
             obj.rotation_euler = (0, 0, math.radians(deg))
             rot_cols.append(obj)
     bpy.data.objects.remove(col_mesh)
@@ -378,11 +400,11 @@ def build():
     for deg in VERTEX_DEG:
         c, s_ = math.cos(math.radians(deg)), math.sin(math.radians(deg))
         for side in (-1, 1):
-            r, t = 23.0, side * 4.6
+            r, t = 22.6, side * 5.2
             obj = bpy.data.objects.new("podium_urn", ushared)
             bpy.context.scene.collection.objects.link(obj)
-            obj.location = (r * c - t * s_, r * s_ + t * c, FLOOR)
-            obj.scale = (1.25, 1.25, 1.25)
+            obj.location = (r * c - t * s_, r * s_ + t * c, FLOOR + 1.2)
+            obj.scale = (1.15, 1.15, 1.15)
             groups["rotunda"].append(obj)
     bpy.data.objects.remove(template)
 

@@ -35,9 +35,10 @@ def add_preview_world():
     sh.show_backface_culling = True
     sh.show_cavity = False
     scene.view_settings.view_transform = "Standard"
+    scene.view_settings.exposure = 0.7   # Workbench studio light is dim; this stands in for sun
     scene.world = bpy.data.worlds.new("sky")
     scene.world.color = (0.45, 0.62, 0.9)
-    for name, size, z, color in (("ground", 900.0, -0.05, (0.35, 0.5, 0.25, 1)), ):
+    for name, size, z, color in (("ground", 900.0, -0.05, (0.30, 0.42, 0.47, 1)), ):
         bpy.ops.mesh.primitive_plane_add(size=size, location=(0, 0, z))
         ob = bpy.context.object
         ob.name = "preview_" + name

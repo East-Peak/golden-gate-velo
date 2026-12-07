@@ -213,9 +213,9 @@ def column(kind: str) -> Mesh:
     """One column, base of the plinth at z=0, axis on Z, abacus sides along X and Y. kind: 'rotunda' (outer pair columns,
     detail 2), 'pier' (colonnade end piers, detail 2) or 'bay' (ordinary colonnade columns, detail 1)."""
     spec = {
-        "rotunda": dict(rb=0.94, rt=0.84, base=0.61, shaft=14.51, cap=2.13, abacus=2.5, flutes=12, detail=2, rings=3, plinth=2.5),
-        "pier": dict(rb=0.77, rt=0.79, base=0.6, shaft=13.97, cap=2.19, abacus=2.3, flutes=6, detail=1, rings=2, plinth=2.2),
-        "bay": dict(rb=0.81, rt=0.64, base=0.64, shaft=11.91, cap=1.9, abacus=1.95, flutes=6, detail=1, rings=2, plinth=1.9),
+        "rotunda": dict(rb=0.96, rt=0.86, base=0.61, shaft=14.51, cap=2.13, abacus=2.6, flutes=12, detail=2, rings=3, plinth=2.6),
+        "pier": dict(rb=0.88, rt=0.9, base=0.6, shaft=13.97, cap=2.19, abacus=2.5, flutes=6, detail=1, rings=2, plinth=2.4),
+        "bay": dict(rb=0.9, rt=0.72, base=0.64, shaft=11.91, cap=1.9, abacus=2.2, flutes=6, detail=1, rings=2, plinth=2.2),
     }[kind]
     color = COLUMN_COLORS["rotunda" if kind == "rotunda" else "colonnade"]
     m = Mesh()
@@ -234,7 +234,7 @@ def column(kind: str) -> Mesh:
     return m
 
 
-COLUMN_COLORS = {"rotunda": (0.72, 0.41, 0.37), "colonnade": (0.86, 0.74, 0.57)}
+COLUMN_COLORS = {"rotunda": (0.79, 0.52, 0.46), "colonnade": (0.88, 0.75, 0.62)}
 
 
 def urn(color) -> Mesh:
