@@ -113,7 +113,7 @@ func test_every_hidden_way_is_in_the_cases_data_and_has_a_mesh() -> void:
 	for id: String in ways:
 		bases[id.get_slice(".", 0)] = true
 		assert_true(MESH_OF_WAY.has(id.get_slice(".", 0)), "hidden way %s has no mesh assigned in this test" % id)
-	for id: String in _spec()._hidden_ways:
+	for id: String in _spec().hidden_for("modeled").ways:
 		assert_true(bases.has(id), "hidden way %s is not in the cases data" % id)
 
 
