@@ -56,3 +56,18 @@ func test_points_beyond_a_distance_are_named() -> void:
 		"points": {"near": {"x": 100, "z": 0}, "far": {"x": 3000, "z": 0}}, "ways": {}, "hides": {}})
 	assert_eq(s.points_beyond(Vector2.ZERO, 1500.0), ["far"])
 	assert_eq(s.points_beyond(Vector2(3000, 0), 1500.0), ["near"])
+
+
+func test_the_real_file_answers_the_generated_way_for_every_landmark_with_a_made_by_line() -> void:
+	for s in LandmarkSpec.load_all(FILE):
+		assert_eq(s.way_path("generated"), "res://game/landmarks/%s/generated.glb" % s.id)
+		assert_true(ResourceLoader.exists(s.way_path("generated")), "%s: the generated model is committed" % s.id)
+		assert_string_contains(s.made_by("generated"), "Direct3D-S2")
+		assert_eq(s.made_by("modeled"), "", "only the generated way carries a made-by line")
+
+
+func test_a_made_by_line_is_text_or_empty() -> void:
+	var s := LandmarkSpec.from_dict({"id": "x", "name": "X", "anchor": {"x": 0, "z": 0}, "base": "datum", "base_y": 0, "points": {},
+		"ways": {}, "made_by": {"generated": "a model on a GPU"}, "hides": {}})
+	assert_eq(s.made_by("generated"), "a model on a GPU")
+	assert_eq(s.made_by("plain"), "")

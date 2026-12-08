@@ -19,7 +19,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MANIFEST = os.path.expanduser("~/assets-src/landmarks/manifest.json")
 WAYS = ["plain", "modeled", "generated"]
 VIEWS = ["far", "near"]
-TILE_W, TILE_H, LABEL_H = 640, 400, 46
+TILE_W, TILE_H, LABEL_H = 640, 400, 62
 BG, EMPTY, BAD = (20, 20, 24), (44, 44, 52), (120, 20, 20)
 
 
@@ -83,6 +83,13 @@ def tile(label, image=None, fill=BG):
     return t
 
 
+def way_label(lm, way, frame):
+    """The line under a way's tile: its triangle count, then what made it when landmarks.json says (the generated way)."""
+    label = triangles_label(way, frame)
+    made_by = lm.get("made_by", {}).get(way)
+    return f"{label} | made by: {made_by}" if made_by else label
+
+
 def triangles_label(way, frame):
     n = frame["triangles"]
     if n < 0:
@@ -118,7 +125,7 @@ def landmark_tiles(lm, views, frames, manifest, errors):
                 errors.append(f"{lm['id']} {view} {way}: unexpected fallback to {f['shown']}")
                 row.append(tile(f"{way}: UNEXPECTED FALLBACK", Image.open(f["file"]), fill=BAD))
             else:
-                row.append(tile(triangles_label(way, f), Image.open(f["file"])))
+                row.append(tile(way_label(lm, way, f), Image.open(f["file"])))
         rows.append(row)
     return rows
 

@@ -132,7 +132,10 @@
    },
    "ways": {
     "modeled": "game/landmarks/golden_gate_bridge/modeled.glb",
-    "generated": {"unanswered": "Waiting for the owner's yes to rent a GPU machine; the model that passed the license check is Direct3D-S2 (MIT)."}
+    "generated": "game/landmarks/golden_gate_bridge/generated.glb"
+   },
+   "made_by": {
+    "generated": "Direct3D-S2 (MIT), image to 3D from one photo (Christoph Str\u00e4ssler, CC BY-SA 2.0), geometry only, one rented NVIDIA H100 GPU; cleaned up to true size and north-up, colored by a height rule, nothing modeled by hand"
    },
    "hides": {
     "buildings": [
@@ -149,7 +152,18 @@
      "368049578",
      "1267474226",
      "970229713"
-    ]
+    ],
+    "generated": {
+     "buildings": [
+      "osm_1330586852",
+      "osm_1560010162",
+      "osm_1560010163",
+      "osm_1560010164",
+      "osm_1560010165",
+      "osm_1560010167"
+     ],
+     "ways": []
+    }
    },
    "sources": [
     "OpenStreetMap via Overpass (ODbL): tower, pylon and anchorage footprints (also the buildings the map draws from them); way ids"
@@ -192,7 +206,10 @@
    },
    "ways": {
     "modeled": "game/landmarks/palace_of_fine_arts/modeled.glb",
-    "generated": {"unanswered": "Waiting for the owner's yes to rent a GPU machine; the model that passed the license check is Direct3D-S2 (MIT)."}
+    "generated": "game/landmarks/palace_of_fine_arts/generated.glb"
+   },
+   "made_by": {
+    "generated": "Direct3D-S2 (MIT), image to 3D from one photo (Gregory Varnum, CC BY-SA 4.0), geometry only, one rented NVIDIA H100 GPU; cleaned up to true size and north-up, colored by a height rule, nothing modeled by hand"
    },
    "hides": {
     "buildings": [
@@ -208,7 +225,13 @@
      "osm_288371323",
      "osm_288371325"
     ],
-    "ways": []
+    "ways": [],
+    "generated": {
+     "buildings": [
+      "201006.0000986"
+     ],
+     "ways": []
+    }
    },
    "sources": [
     "DataSF building footprints (PDDL) as built into data/sf: ids",
@@ -252,7 +275,10 @@
    },
    "ways": {
     "modeled": "game/landmarks/sutro_tower/modeled.glb",
-    "generated": {"unanswered": "Waiting for the owner's yes to rent a GPU machine; the model that passed the license check is Direct3D-S2 (MIT)."}
+    "generated": "game/landmarks/sutro_tower/generated.glb"
+   },
+   "made_by": {
+    "generated": "Direct3D-S2 (MIT), image to 3D from one photo (Carol M. Highsmith, public domain), geometry only, one rented NVIDIA H100 GPU; cleaned up to true size and north-up, colored by a height rule, nothing modeled by hand"
    },
    "hides": {
     "buildings": [],

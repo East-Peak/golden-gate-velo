@@ -1,7 +1,7 @@
 class_name LandmarkHides
 extends RefCounted
 ## What the tiles leave out: the buildings (exact ids) and the bridge slab ways (id before any .k) of every
-## landmark that is drawn as a model. Read-only after creation, so a tile worker thread may ask it.
+## landmark that is drawn as a model, as listed for the way it is drawn (a generated model may replace less than a modeled one). Read-only after creation, so a tile worker thread may ask it.
 
 var _buildings := {}
 var _ways := {}
@@ -11,8 +11,9 @@ static func for_shown(specs: Array, shown: Dictionary) -> LandmarkHides:
 	var h := LandmarkHides.new()
 	for spec: LandmarkSpec in specs:
 		if shown.get(spec.id, "plain") != "plain":
-			h._buildings.merge(spec._hidden_buildings)
-			h._ways.merge(spec._hidden_ways)
+			var hidden := spec.hidden_for(shown[spec.id])
+			h._buildings.merge(hidden.buildings)
+			h._ways.merge(hidden.ways)
 	return h
 
 
