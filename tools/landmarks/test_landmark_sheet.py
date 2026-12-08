@@ -59,3 +59,17 @@ def test_a_glb_gone_since_the_capture_is_refused(tmp_path):
 def test_a_frame_older_than_its_run_is_refused(tmp_path):
     errors = _errors(*_write_run(tmp_path, frame_time=NOW - 3600))
     assert any("older" in e for e in errors)
+
+
+def test_a_way_label_ends_with_the_made_by_line_the_file_gives_for_that_way():
+    lm = {"id": "x", "made_by": {"generated": "Direct3D-S2 (MIT) on one H100 GPU"}}
+    frame = {"triangles": 40000, "glb_bytes": 2_000_000}
+    label = landmark_sheet.way_label(lm, "generated", frame)
+    assert label.startswith("generated: 40,000 triangles, 2.00 MB")
+    assert label.endswith("made by: Direct3D-S2 (MIT) on one H100 GPU")
+
+
+def test_a_way_label_without_a_made_by_line_is_the_triangle_label():
+    frame = {"triangles": 40000}
+    assert landmark_sheet.way_label({"id": "x"}, "modeled", frame) == landmark_sheet.triangles_label("modeled", frame)
+    assert landmark_sheet.way_label({"id": "x", "made_by": {"generated": "t"}}, "modeled", frame) == landmark_sheet.triangles_label("modeled", frame)
